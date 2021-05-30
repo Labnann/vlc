@@ -82,6 +82,10 @@ ifeq ($(ARCH),aarch64)
 endif
 endif
 
+ifdef HAVE_EMSCRIPTEN
+	GNUTLS_CONF += --disable-hardware-acceleration
+endif
+
 .gnutls: gnutls
 	cd $< && $(GNUTLS_ENV) ./configure $(GNUTLS_CONF)
 	$(call pkg_static,"lib/gnutls.pc")

@@ -710,7 +710,8 @@ opengl_interop_generic_init(struct vlc_gl_interop *interop, bool allow_dr)
         || vlc_gl_HasExtension(&extension_vt, "GL_EXT_unpack_subimage");
 
     /* RG textures are available natively since OpenGL 3.0 and OpenGL ES 3.0 */
-    priv->has_gl_3 = vlc_gl_GetVersionMajor(&extension_vt) >= 3;
+    priv->has_gl_3 = vlc_gl_IsWebGL(&extension_vt) == false &&
+                     vlc_gl_GetVersionMajor(&extension_vt) >= 3;
 
     priv->has_texture_rg =
         (interop->gl->api_type == VLC_OPENGL

@@ -32,6 +32,7 @@
 
 #import "views/VLCBottomBarView.h"
 
+#import "windows/video/VLCMainVideoViewOverlayView.h"
 #import "windows/video/VLCVideoWindowCommon.h"
 
 #import <vlc_common.h>
@@ -39,6 +40,10 @@
 @interface VLCMainVideoViewController()
 {
     NSTimer *_hideControlsTimer;
+    NSLayoutConstraint *_returnButtonBottomConstraint;
+    NSLayoutConstraint *_playlistButtonBottomConstraint;
+
+    BOOL _isFadingIn;
 }
 @end
 
@@ -57,13 +62,31 @@
 
     [self setDisplayLibraryControls:NO];
     [self updatePlaylistToggleState];
-    [self updateLibraryControlsTopConstraint];
+    [self updateLibraryControls];
 
     NSNotificationCenter *notificationCenter = [NSNotificationCenter defaultCenter];
     [notificationCenter addObserver:self
                            selector:@selector(shouldShowControls:)
                                name:VLCVideoWindowShouldShowFullscreenController
                              object:nil];
+
+    _returnButtonBottomConstraint = [NSLayoutConstraint constraintWithItem:_returnButton
+                                                                 attribute:NSLayoutAttributeBottom
+                                                                 relatedBy:NSLayoutRelationEqual
+                                                                    toItem:_fakeTitleBar
+                                                                 attribute:NSLayoutAttributeBottom
+                                                                multiplier:1.
+                                                                  constant:0];
+    _playlistButtonBottomConstraint = [NSLayoutConstraint constraintWithItem:_playlistButton
+                                                                   attribute:NSLayoutAttributeBottom
+                                                                   relatedBy:NSLayoutRelationEqual
+                                                                      toItem:_fakeTitleBar
+                                                                   attribute:NSLayoutAttributeBottom
+                                                                  multiplier:1.
+                                                                    constant:0];
+
+    _returnButtonBottomConstraint.active = NO;
+    _playlistButtonBottomConstraint.active = NO;
 }
 
 - (BOOL)mouseOnControls
@@ -93,24 +116,31 @@
 
     _hideControlsTimer = [NSTimer scheduledTimerWithTimeInterval:timeToKeepVisibleInSec
                                                           target:self
-                                                        selector:@selector(hideControls:)
+                                                        selector:@selector(shouldHideControls:)
                                                         userInfo:nil
                                                          repeats:NO];
 }
 
-- (void)hideControls:(id)sender
+- (void)shouldHideControls:(id)sender
+{
+    [self hideControls];
+}
+
+- (void)hideControls
 {
     [self stopAutohideTimer];
 
     NSPoint mousePos = [self.view.window mouseLocationOutsideOfEventStream];
 
-    if ([self mouseOnControls] ||
-        VLCMain.sharedInstance.playlistController.playerController.playerState == VLC_PLAYER_STATE_PAUSED) {
+    if ([self mouseOnControls]) {
         [self showControls];
         return;
     }
 
-    _mainControlsView.hidden = YES;
+    [NSAnimationContext runAnimationGroup:^(NSAnimationContext * _Nonnull context) {
+        [context setDuration:[VLCLibraryUIUnits controlsFadeAnimationDuration]];
+        [self->_mainControlsView.animator setAlphaValue:0.0f];
+    } completionHandler:nil];
 }
 
 - (void)setAutohideControls:(BOOL)autohide
@@ -137,17 +167,21 @@
 {
     [self stopAutohideTimer];
     [self updatePlaylistToggleState];
-    [self updateLibraryControlsTopConstraint];
+    [self updateLibraryControls];
 
-    if (!_mainControlsView.hidden && !_autohideControls) {
+    if (!_autohideControls) {
+        _mainControlsView.alphaValue = 1.0f;
         return;
     }
 
-    _mainControlsView.hidden = NO;
-
-    if (_autohideControls) {
+    [NSAnimationContext runAnimationGroup:^(NSAnimationContext * _Nonnull context) {
+        self->_isFadingIn = YES;
+        [context setDuration:[VLCLibraryUIUnits controlsFadeAnimationDuration]];
+        [self->_mainControlsView.animator setAlphaValue:1.0f];
+    } completionHandler:^{
+        self->_isFadingIn = NO;
         [self startAutohideTimer];
-    }
+    }];
 }
 
 - (void)setDisplayLibraryControls:(BOOL)displayLibraryControls
@@ -167,7 +201,30 @@
     }
 }
 
-- (void)updateLibraryControlsTopConstraint
+- (NSRect)windowButtonsRect
+{
+    NSWindow * const window = self.view.window;
+    NSRect buttonBox = NSZeroRect;
+
+    NSButton * const closeButton = [window standardWindowButton:NSWindowCloseButton];
+    if (closeButton) {
+        buttonBox = NSUnionRect(buttonBox, closeButton.frame);
+    }
+
+    NSButton * const minimizeButton = [window standardWindowButton:NSWindowMiniaturizeButton];
+    if (minimizeButton) {
+        buttonBox = NSUnionRect(buttonBox, minimizeButton.frame);
+    }
+
+    NSButton * const zoomButton = [window standardWindowButton:NSWindowZoomButton];
+    if (zoomButton) {
+        buttonBox = NSUnionRect(buttonBox, zoomButton.frame);
+    }
+
+    return buttonBox;
+}
+
+- (void)updateLibraryControls
 {
     if (!_displayLibraryControls) {
         return;
@@ -177,20 +234,56 @@
     const NSView * const titlebarView = [viewWindow standardWindowButton:NSWindowCloseButton].superview;
     const CGFloat windowTitlebarHeight = titlebarView.frame.size.height;
 
-    const BOOL windowFullscreen = [(VLCWindow*)viewWindow isInNativeFullscreen] || [(VLCWindow*)viewWindow fullscreen];
-    const CGFloat spaceToTitlebar = viewWindow.titlebarAppearsTransparent ? [VLCLibraryUIUnits smallSpacing] : [VLCLibraryUIUnits mediumSpacing];
-    const CGFloat topSpaceWithTitlebar = windowTitlebarHeight + spaceToTitlebar;
+    const BOOL windowFullscreen = [(VLCWindow*)viewWindow isInNativeFullscreen] ||
+                                  [(VLCWindow*)viewWindow fullscreen];
+    const BOOL placeInFakeToolbar = viewWindow.titlebarAppearsTransparent &&
+                                    !windowFullscreen;
 
-    // Since the close/maximise/minimise buttons go on the left, we want to make sure the return
-    // button does not overlap. But for the playlist button, as long as the toolbar and titlebar
-    // appears fully transparent, it looks nicer to leave it at the top
-    const CGFloat returnButtonTopSpace = titlebarView.hidden || windowFullscreen ?
-        [VLCLibraryUIUnits mediumSpacing] : topSpaceWithTitlebar;
-    const CGFloat playlistButtonTopSpace = viewWindow.toolbar.visible && viewWindow.titlebarAppearsTransparent && !windowFullscreen ?
-        topSpaceWithTitlebar : [VLCLibraryUIUnits mediumSpacing];
+    const CGFloat buttonTopSpace = placeInFakeToolbar ? 0 : [VLCLibraryUIUnits largeSpacing];
 
-    _returnButtonTopConstraint.constant = returnButtonTopSpace;
-    _playlistButtonTopConstraint.constant = playlistButtonTopSpace;
+    _fakeTitleBarHeightConstraint.constant = windowFullscreen ? 0 : windowTitlebarHeight;
+
+    _returnButtonTopConstraint.constant = buttonTopSpace;
+    _playlistButtonTopConstraint.constant = buttonTopSpace;
+    _returnButtonBottomConstraint.active = placeInFakeToolbar;
+    _playlistButtonBottomConstraint.active = placeInFakeToolbar;
+
+    NSControlSize buttonSize = NSControlSizeRegular;
+
+    if (@available(macOS 11.0, *)) {
+        if (!placeInFakeToolbar) {
+            buttonSize = NSControlSizeLarge;
+        } else if (viewWindow.toolbarStyle != NSWindowToolbarStyleUnified) {
+            buttonSize = NSControlSizeMini;
+        }
+    } else if (placeInFakeToolbar) {
+        buttonSize = NSControlSizeMini;
+    }
+
+    NSControlSize previousButtonSize = _playlistButton.controlSize;
+    _returnButton.controlSize = buttonSize;
+    _playlistButton.controlSize = buttonSize;
+
+    // HACK: Upon changing the control size the actual highlight of toggled/hovered buttons doesn't change
+    // properly, at least for recessed buttons. This is most obvious on the toggleable playlist button.
+    // So reset the state and then retoggle once done.
+    if (previousButtonSize != buttonSize) {
+        NSControlStateValue returnButtonControlState = _returnButton.state;
+        NSControlStateValue playlistButtonControlState = _playlistButton.state;
+        _returnButton.state = NSControlStateValueOff;
+        _playlistButton.state = NSControlStateValueOff;
+        _returnButton.state = returnButtonControlState;
+        _playlistButton.state = playlistButtonControlState;
+    }
+
+    const CGFloat realButtonSpace = (windowTitlebarHeight - _playlistButton.cell.cellSize.height) / 2;
+    const NSRect windowButtonBox = [self windowButtonsRect];
+
+    _returnButtonLeadingConstraint.constant = placeInFakeToolbar ? windowButtonBox.size.width + [VLCLibraryUIUnits mediumSpacing] + realButtonSpace : [VLCLibraryUIUnits largeSpacing];
+    _playlistButtonTrailingConstraint.constant = placeInFakeToolbar ? realButtonSpace: [VLCLibraryUIUnits largeSpacing];
+
+    _overlayView.drawGradientForTopControls = !placeInFakeToolbar;
+    [_overlayView drawRect:_overlayView.frame];
 }
 
 - (IBAction)togglePlaylist:(id)sender

@@ -24,6 +24,8 @@
 
 #import "VLCMainVideoViewController.h"
 
+#import "library/VLCLibraryUIUnits.h"
+
 #import "main/VLCMain.h"
 
 #import "playlist/VLCPlaylistController.h"
@@ -33,6 +35,7 @@
 {
     BOOL _autohideTitlebar;
     NSTimer *_hideTitlebarTimer;
+    BOOL _isFadingIn;
 }
 @end
 
@@ -50,6 +53,8 @@
                              object:nil];
 
     self.titleVisibility = NSWindowTitleHidden;
+    self.ignoresMouseEvents = NO;
+    self.acceptsMouseMovedEvents = YES;
 }
 
 - (void)stopTitlebarAutohideTimer
@@ -78,16 +83,21 @@
 {
     [self stopTitlebarAutohideTimer];
 
-    NSView *titlebarView =  [self standardWindowButton:NSWindowCloseButton].superview;
-    if (!titlebarView.hidden && !_autohideTitlebar) {
+    NSView *titlebarView = [self standardWindowButton:NSWindowCloseButton].superview;
+
+    if (!_autohideTitlebar) {
+        titlebarView.alphaValue = 1.0f;
         return;
     }
 
-    titlebarView.hidden = NO;
-
-    if (_autohideTitlebar) {
+    [NSAnimationContext runAnimationGroup:^(NSAnimationContext * _Nonnull context) {
+        self->_isFadingIn = YES;
+        [context setDuration:[VLCLibraryUIUnits controlsFadeAnimationDuration]];
+        [titlebarView.animator setAlphaValue:1.0f];
+    } completionHandler:^{
+        self->_isFadingIn = NO;
         [self startTitlebarAutohideTimer];
-    }
+    }];
 }
 
 - (void)hideTitleBar:(id)sender
@@ -95,12 +105,20 @@
     [self stopTitlebarAutohideTimer];
 
     if (self.videoViewController.mouseOnControls ||
-        VLCMain.sharedInstance.playlistController.playerController.playerState == VLC_PLAYER_STATE_PAUSED) {
+        !_autohideTitlebar ||
+        self.isInNativeFullscreen ||
+        self.videoViewController.view.hidden) {
+
         [self showTitleBar];
         return;
     }
 
-    [self standardWindowButton:NSWindowCloseButton].superview.hidden = YES;
+    NSView *titlebarView = [self standardWindowButton:NSWindowCloseButton].superview;
+
+    [NSAnimationContext runAnimationGroup:^(NSAnimationContext * _Nonnull context) {
+        [context setDuration:[VLCLibraryUIUnits controlsFadeAnimationDuration]];
+        [titlebarView.animator setAlphaValue:0.0f];
+    } completionHandler:nil];
 }
 
 - (void)enableVideoTitleBarMode
@@ -126,6 +144,23 @@
 - (void)shouldShowFullscreenController:(NSNotification *)aNotification
 {
     [self showTitleBar];
+}
+
+- (void)mouseMoved:(NSEvent *)event
+{
+    [super mouseExited:event];
+
+    NSPoint mouseLocation = [event locationInWindow];
+
+    BOOL mouseOutsideWindow = ![self.contentView mouse:mouseLocation inRect:self.contentView.frame];
+
+    if (_autohideTitlebar && mouseOutsideWindow) {
+        [self hideTitleBar:self];
+    }
+
+    if (self.videoViewController.autohideControls && mouseOutsideWindow) {
+        [self.videoViewController hideControls];
+    }
 }
 
 @end

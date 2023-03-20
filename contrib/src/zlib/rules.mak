@@ -18,7 +18,7 @@ ZLIB_CONFIG_VARS=CHOST=$(HOST)
 endif
 endif
 
-$(TARBALLS)/zlib-$(ZLIB_VERSION).tar.gz:
+$(TARBALLS)/zlib-$(ZLIB_VERSION).tar.xz:
 	$(call download_pkg,$(ZLIB_URL),zlib)
 
 .sum-zlib: zlib-$(ZLIB_VERSION).tar.xz

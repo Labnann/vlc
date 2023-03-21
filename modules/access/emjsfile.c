@@ -33,14 +33,14 @@
 typedef struct
 {
     uint64_t offset;
-    uint64_t js_file_size;
+    uint64_t alignas(8) js_file_size;
 } access_sys_t;
 
 static ssize_t Read (stream_t *p_access, void *buffer, size_t size) {
     access_sys_t *p_sys = p_access->p_sys;
 
     size_t offset = p_sys->offset;
-    size_t js_file_size = p_sys->js_file_size;
+    size_t js_file_size = p_sys->js_file_size; 
 
     if (offset >= js_file_size)
         return 0;
@@ -96,7 +96,7 @@ static int Control( stream_t *p_access, int i_query, va_list args )
     switch( i_query )
     {
         case STREAM_CAN_SEEK:
-        case STREAM_CAN_FASTSEEK:
+            case STREAM_CAN_FASTSEEK:
             pb_bool = va_arg( args, bool * );
             *pb_bool = true;
             break;
@@ -183,7 +183,7 @@ static void EmFileClose (vlc_object_t * p_this) {
     stream_t *p_access = (stream_t*)p_this;
     EM_ASM({
             Module.vlcAccess[$0].worker_js_file = undefined;
-            Module.vlcAccess[$0].reader = undefined;
+            Module.vlcAccess[$0].reader = undefined;            
         }, p_access);
 }
 
@@ -195,7 +195,7 @@ static int EmFileOpen( vlc_object_t *p_this ) {
             if (Module.vlcAccess === undefined) {
                 Module.vlcAccess = {};
             }
-            (Module.vlcAccess[$0] = {worker_js_file: undefined, reader: undefined});
+            (Module.vlcAccess[$0] = {worker_js_file: undefined, reader: undefined});            
     }, p_access);
 
     /*
@@ -208,7 +208,8 @@ static int EmFileOpen( vlc_object_t *p_this ) {
     */
     MAIN_THREAD_EM_ASM({
         const thread_id = $0;
-        let w = Module.PThread.pthreads[thread_id].worker;
+        let w = Module.PThread.pthreads[thread_id];
+
         function handleFileRequest(e) {
             const msg = e.data;
             if (msg.type === "requestFile") {

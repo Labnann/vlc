@@ -178,6 +178,11 @@ if [ $BUILD_MODE -eq 1 ]; then
                         --disable-sout --disable-vlm --disable-a52 --disable-xcb --disable-lua \
                         --disable-addonmanagermodules --disable-ssp --disable-nls \
                         --enable-gles2 \
+                        ac_cv_func_if_nameindex=yes ac_cv_header_sys_shm_h=no \
+                        ac_cv_func_accept4=no \
+                        ac_cv_func_pipe2=no \
+                        --enable-gles2 \
+                        --disable-nvdec \
                         --with-contrib="$VLC_SRCPATH"/contrib/wasm32-unknown-emscripten \
                         "${SANITIZER_OPTIONS}"
 fi

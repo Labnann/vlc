@@ -7,6 +7,17 @@ ifeq ($(call need_pkg,"zlib"),)
 PKGS_FOUND += zlib
 endif
 
+
+ifdef HAVE_EMSCRIPTEN
+CFLAGS+="-pthread"
+endif
+
+ifeq ($(shell uname),Darwin) # zlib tries to use libtool on Darwin
+ifdef HAVE_CROSS_COMPILE
+ZLIB_CONFIG_VARS=CHOST=$(HOST)
+endif
+endif
+
 $(TARBALLS)/zlib-$(ZLIB_VERSION).tar.xz:
 	$(call download_pkg,$(ZLIB_URL),zlib)
 

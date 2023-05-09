@@ -163,6 +163,12 @@ _Noreturn sout_stream_t *sout_StreamChainNew(vlc_object_t *sout,
     (void) sout; (void) chain; (void) next;
     vlc_assert_unreachable ();
 }
+
+noreturn void sout_StreamSetPCR(sout_stream_t *stream, vlc_tick_t pcr)
+{
+    (void) stream; (void) pcr;
+    vlc_assert_unreachable ();
+}
 #endif /* !ENABLE_SOUT */
 
 #ifndef ENABLE_VLM

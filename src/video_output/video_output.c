@@ -2221,11 +2221,6 @@ int vout_Request(const vout_configuration_t *cfg, vlc_video_context *vctx, input
     sys->cfg_vout_start = cfg;
     sys->vctx_vout_start = vctx;
 
-    if (vout_Start(vout, vctx, cfg))
-    {
-        msg_Err(cfg->vout, "video output display creation failed");
-        goto error_display;
-    }
     atomic_store(&sys->control_is_terminated, false);
 
     if (vlc_clone(&sys->thread, Thread, vout)) {

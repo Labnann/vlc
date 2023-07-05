@@ -1,0 +1,21 @@
+    diff --git a/m4/libtool.m4 b/m4/libtool.m4
+    index da0eec54..0611559e 100644
+    --- a/m4/libtool.m4
+    +++ b/m4/libtool.m4
+    @@ -3101,6 +3101,16 @@ uts4*)
+       shlibpath_var=LD_LIBRARY_PATH
+       ;;
+
+    +emscripten)
+    +  version_type=none
+    +  need_lib_prefix=no
+    +  need_version=no
+    +  library_names_spec='$libname$release$shared_ext'
+    +  soname_spec='$libname$release$shared_ext'
+    +  finish_cmds=
+    +  dynamic_linker="Emscripten linker"
+    +  ;;
+    +
+     *)
+       dynamic_linker=no
+       ;;

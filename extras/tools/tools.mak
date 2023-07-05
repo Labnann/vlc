@@ -118,6 +118,7 @@ libtool: libtool-$(LIBTOOL_VERSION).tar.gz
 	$(APPLY) $(TOOLS)/libtool-2.4.6-response-files.patch
 	$(APPLY) $(TOOLS)/libtool-2.4.6-lpthread.patch
 	$(APPLY) $(TOOLS)/libtool-2.4.6-embed-bitcode.patch
+	$(APPLY) $(TOOLS)/libtool-2.4.6-emscripten-dlinker.patch
 	$(MOVE)
 
 .buildlibtool: libtool .automake .help2man

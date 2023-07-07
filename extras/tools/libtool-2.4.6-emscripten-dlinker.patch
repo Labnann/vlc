@@ -14,8 +14,8 @@ index da0eec54..0611559e 100644
 +  soname_spec='$libname$release$shared_ext'
 +  finish_cmds=
 +  dynamic_linker="Emscripten linker"
-+  _LT_TAGVAR(archive_cmds, $1)='$CC -sSIDE_MODULE=1 -shared $libobjs $deplibs $compiler_flags -o $lib'
-+  _LT_TAGVAR(archive_expsym_cmds, $1)='$CC -sSIDE_MODULE=1 -shared $libobjs $deplibs $compiler_flags -o $lib'
++  _LT_TAGVAR(archive_cmds, $1)='$CC -sSIDE_MODULE=2 -shared $libobjs $deplibs $compiler_flags -o $lib'
++  _LT_TAGVAR(archive_expsym_cmds, $1)='$CC -sSIDE_MODULE=2 -shared $libobjs $deplibs $compiler_flags -o $lib'
 +  _LT_TAGVAR(archive_cmds_need_lc, $1)=no
 +  ;;
 +

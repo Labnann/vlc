@@ -1,8 +1,8 @@
 diff --git a/m4/libtool.m4 b/m4/libtool.m4
-index da0eec54..0611559e 100644
+index 009155ee..797604af 100644
 --- a/m4/libtool.m4
 +++ b/m4/libtool.m4
-@@ -3101,6 +3101,19 @@ uts4*)
+@@ -3081,6 +3081,21 @@ uts4*)
    shlibpath_var=LD_LIBRARY_PATH
    ;;
 
@@ -14,9 +14,11 @@ index da0eec54..0611559e 100644
 +  soname_spec='$libname$release$shared_ext'
 +  finish_cmds=
 +  dynamic_linker="Emscripten linker"
-+  _LT_TAGVAR(archive_cmds, $1)='$CC -sSIDE_MODULE=2 -shared $libobjs $deplibs $compiler_flags -o $lib'
-+  _LT_TAGVAR(archive_expsym_cmds, $1)='$CC -sSIDE_MODULE=2 -shared $libobjs $deplibs $compiler_flags -o $lib'
++  _LT_COMPILER_PIC($1)='-fPIC'
++  _LT_TAGVAR(archive_cmds, $1)='$CC -sSIDE_MODULE=2 -shared -fPIC $libobjs $deplibs $compiler_flags -o $lib'
++  _LT_TAGVAR(archive_expsym_cmds, $1)=
 +  _LT_TAGVAR(archive_cmds_need_lc, $1)=no
++  _LT_TAGVAR(no_undefined_flag, $1)=
 +  ;;
 +
  *)

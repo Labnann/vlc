@@ -24,8 +24,10 @@ libfilesystem_plugin_la_CPPFLAGS = $(AM_CPPFLAGS)
 access_LTLIBRARIES += libfilesystem_plugin.la
 
 if HAVE_EMSCRIPTEN
+if !HAVE_DYNAMIC_PLUGINS
 libemjsfile_plugin_la_SOURCES = access/emjsfile.c
 access_LTLIBRARIES += libemjsfile_plugin.la
+endif
 endif
 
 libidummy_plugin_la_SOURCES = access/idummy.c

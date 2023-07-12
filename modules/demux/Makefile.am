@@ -196,12 +196,22 @@ libmkv_plugin_la_SOURCES = \
 	demux/mkv/mkv.hpp demux/mkv/mkv.cpp \
         demux/av1_unpack.h codec/webvtt/helpers.h \
 	demux/windows_audio_commons.h
+
 libmkv_plugin_la_SOURCES += packetizer/dts_header.h packetizer/dts_header.c
 libmkv_plugin_la_CPPFLAGS = $(AM_CPPFLAGS) $(CFLAGS_mkv)
 libmkv_plugin_la_LDFLAGS = $(AM_LDFLAGS) -rpath '$(demuxdir)'
 libmkv_plugin_la_LIBADD = $(LIBS_mkv) $(LIBZ) libvlc_mp4.la
 demux_LTLIBRARIES += $(LTLIBmkv)
+
+if !HAVE_EMSCRIPTEN
 EXTRA_LTLIBRARIES += libmkv_plugin.la
+endif
+
+if HAVE_EMSCRIPTEN
+if !HAVE_DYNAMIC_PLUGINS
+EXTRA_LTLIBRARIES += libmkv_plugin.la
+endif
+endif
 
 libvlc_mp4_la_SOURCES = demux/mp4/libmp4.c demux/mp4/libmp4.h
 libvlc_mp4_la_CPPFLAGS = $(AM_CPPFLAGS) -I$(srcdir)/demux/mp4
@@ -495,9 +505,18 @@ endif
 noinst_LTLIBRARIES += libvlc_adaptive.la
 
 libadaptive_plugin_la_SOURCES = demux/adaptive/adaptive.cpp
+
 libadaptive_plugin_la_CXXFLAGS = $(libvlc_adaptive_la_CXXFLAGS)
 libadaptive_plugin_la_LIBADD = libvlc_adaptive.la
+if !HAVE_EMSCRIPTEN
 demux_LTLIBRARIES += libadaptive_plugin.la
+endif
+
+if HAVE_EMSCRIPTEN
+if !HAVE_DYNAMIC_PLUGINS
+demux_LTLIBRARIES += libadaptive_plugin.la
+endif
+endif
 
 adaptive_test_SOURCES = \
     demux/adaptive/test/logic/BufferingLogic.cpp \

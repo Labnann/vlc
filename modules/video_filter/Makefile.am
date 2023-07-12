@@ -224,7 +224,16 @@ EXTRA_LTLIBRARIES += libpostproc_plugin.la
 
 # misc
 libblend_plugin_la_SOURCES = video_filter/blend.cpp
+
+if !HAVE_EMSCRIPTEN
 video_filter_LTLIBRARIES += libblend_plugin.la
+endif
+
+if HAVE_EMSCRIPTEN
+if !HAVE_DYNAMIC_PLUGINS
+video_filter_LTLIBRARIES += libblend_plugin.la
+endif
+endif
 
 libopencv_example_plugin_la_SOURCES = video_filter/opencv_example.cpp video_filter/filter_event_info.h
 libopencv_example_plugin_la_CPPFLAGS = $(AM_CPPFLAGS) $(OPENCV_CFLAGS)

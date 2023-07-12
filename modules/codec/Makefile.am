@@ -656,8 +656,16 @@ libvlc_vtutils_la_SOURCES = codec/vt_utils.c codec/vt_utils.h
 libvlc_vtutils_la_LDFLAGS = -static -no-undefined
 EXTRA_LTLIBRARIES += libvlc_vtutils.la
 
+if !HAVE_EMSCRIPTEN
 libwebcodec_plugin_la_SOURCES = codec/webcodec.cpp video_output/emscripten/common.cpp
 libwebcodec_plugin_la_LDFLAGS = $(AM_LDFLAGS)
+endif
+
 if HAVE_EMSCRIPTEN
+if !HAVE_DYNAMIC_PLUGINS
+libwebcodec_plugin_la_SOURCES = codec/webcodec.cpp video_output/emscripten/common.cpp
+libwebcodec_plugin_la_LDFLAGS = $(AM_LDFLAGS)
+
 codec_LTLIBRARIES += libwebcodec_plugin.la
+endif
 endif

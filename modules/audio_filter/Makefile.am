@@ -21,9 +21,10 @@ libscaletempo_pitch_plugin_la_SOURCES = $(libscaletempo_plugin_la_SOURCES)
 libscaletempo_pitch_plugin_la_LIBADD = $(libscaletempo_plugin_la_LIBADD)
 libscaletempo_pitch_plugin_la_CFLAGS = $(AM_CFLAGS) -DPITCH_SHIFTER
 libstereo_widen_plugin_la_SOURCES = audio_filter/stereo_widen.c
+
 libspatializer_plugin_la_SOURCES = \
-	audio_filter/spatializer/allpass.cpp \
-	audio_filter/spatializer/allpass.hpp \
+	#audio_filter/spatializer/allpass.cpp \
+	#audio_filter/spatializer/allpass.hpp \
 	audio_filter/spatializer/comb.cpp \
 	audio_filter/spatializer/comb.hpp \
 	audio_filter/spatializer/denormals.h \

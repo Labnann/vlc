@@ -175,8 +175,8 @@ libh26x_plugin_la_SOURCES = demux/mpeg/h26x.c \
 libh26x_plugin_la_LIBADD = $(LIBM)
 demux_LTLIBRARIES += libh26x_plugin.la
 
-libmkv_plugin_la_SOURCES = \
-	demux/mkv/util.hpp demux/mkv/util.cpp \
+libmkv_plugin_la_SOURCES = #\
+	#demux/mkv/util.hpp demux/mkv/util.cpp \
 	demux/mkv/dvd_types.hpp \
 	demux/mkv/virtual_segment.hpp demux/mkv/virtual_segment.cpp \
 	demux/mkv/matroska_segment.hpp demux/mkv/matroska_segment.cpp \
@@ -494,7 +494,7 @@ libvlc_adaptive_la_LIBADD += $(GCRYPT_LIBS)
 endif
 noinst_LTLIBRARIES += libvlc_adaptive.la
 
-libadaptive_plugin_la_SOURCES = demux/adaptive/adaptive.cpp
+libadaptive_plugin_la_SOURCES = #demux/adaptive/adaptive.cpp
 libadaptive_plugin_la_CXXFLAGS = $(libvlc_adaptive_la_CXXFLAGS)
 libadaptive_plugin_la_LIBADD = libvlc_adaptive.la
 demux_LTLIBRARIES += libadaptive_plugin.la

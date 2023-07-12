@@ -314,7 +314,7 @@ if HAVE_TVOS
 noinst_PROGRAMS += vlccoreios
 endif
 
-vlc_window_SOURCES = vlc-window.c
+vlc_window_SOURCES = #vlc-window.c  libvlc_new and others not found hunch
 vlc_window_CPPFLAGS = $(AM_CPPFLAGS) -I../include/ \
 	-DTOP_BUILDDIR=\"$$(cd "$(top_builddir)"; pwd)\" \
 	-DTOP_SRCDIR=\"$$(cd "$(top_srcdir)"; pwd)\"

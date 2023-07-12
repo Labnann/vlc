@@ -111,7 +111,7 @@ vlc_win32_rc.$(OBJEXT): vlc_win32_rc.rc $(top_srcdir)/extras/package/win32/vlc.e
 if HAVE_DYNAMIC_PLUGINS
 pkglibexec_PROGRAMS = vlc-cache-gen
 endif
-vlc_cache_gen_SOURCES = cachegen.c
+vlc_cache_gen_SOURCES = #cachegen.c #commented as libvlc_new not found
 vlc_cache_gen_LDADD = \
 	$(GNUGETOPT_LIBS) \
 	../compat/libcompat.la \

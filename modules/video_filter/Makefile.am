@@ -220,7 +220,7 @@ video_filter_LTLIBRARIES += $(LTLIBpostproc)
 EXTRA_LTLIBRARIES += libpostproc_plugin.la
 
 # misc
-libblend_plugin_la_SOURCES = video_filter/blend.cpp
+libblend_plugin_la_SOURCES = #video_filter/blend.cpp
 video_filter_LTLIBRARIES += libblend_plugin.la
 
 libopencv_example_plugin_la_SOURCES = video_filter/opencv_example.cpp video_filter/filter_event_info.h

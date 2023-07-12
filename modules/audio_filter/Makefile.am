@@ -21,6 +21,8 @@ libscaletempo_pitch_plugin_la_SOURCES = $(libscaletempo_plugin_la_SOURCES)
 libscaletempo_pitch_plugin_la_LIBADD = $(libscaletempo_plugin_la_LIBADD)
 libscaletempo_pitch_plugin_la_CFLAGS = $(AM_CFLAGS) -DPITCH_SHIFTER
 libstereo_widen_plugin_la_SOURCES = audio_filter/stereo_widen.c
+
+if !HAVE_EMSCRIPTEN
 libspatializer_plugin_la_SOURCES = \
 	audio_filter/spatializer/allpass.cpp \
 	audio_filter/spatializer/allpass.hpp \
@@ -33,6 +35,25 @@ libspatializer_plugin_la_SOURCES = \
 	audio_filter/spatializer/revmodel.hpp \
 	audio_filter/spatializer/spatializer.cpp
 libspatializer_plugin_la_LIBADD = $(LIBM)
+endif
+
+if HAVE_EMSCRIPTEN
+if !HAVE_DYNAMIC_PLUGINS
+libspatializer_plugin_la_SOURCES = \
+	audio_filter/spatializer/allpass.cpp \
+	audio_filter/spatializer/allpass.hpp \
+	audio_filter/spatializer/comb.cpp \
+	audio_filter/spatializer/comb.hpp \
+	audio_filter/spatializer/denormals.h \
+	audio_filter/spatializer/denormals.c \
+	audio_filter/spatializer/tuning.h \
+	audio_filter/spatializer/revmodel.cpp \
+	audio_filter/spatializer/revmodel.hpp \
+	audio_filter/spatializer/spatializer.cpp
+libspatializer_plugin_la_LIBADD = $(LIBM)
+endif
+endif
+
 libcenter_plugin_la_SOURCES = audio_filter/center.c
 libcenter_plugin_la_LIBADD  = $(LIBM)
 libstereopan_plugin_la_SOURCES = audio_filter/stereo_pan.c
@@ -49,10 +70,19 @@ audio_filter_LTLIBRARIES = \
 	libparam_eq_plugin.la \
 	libscaletempo_plugin.la \
 	libscaletempo_pitch_plugin.la \
-	libspatializer_plugin.la \
 	libstereo_widen_plugin.la \
 	libcenter_plugin.la \
 	libstereopan_plugin.la
+
+if !HAVE_EMSCRIPTEN
+audio_filter_LTLIBRARIES += libspatializer_plugin.la
+endif
+
+if HAVE_EMSCRIPTEN
+if !HAVE_DYNAMIC_PLUGINS
+audio_filter_LTLIBRARIES += libspatializer_plugin.la
+endif
+endif
 
 # Channel mixers
 libdolby_surround_decoder_plugin_la_SOURCES = \

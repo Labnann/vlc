@@ -15,7 +15,7 @@ CLEANFILES = vlc_win32_rc.rc
 SUFFIXES = .rc.in .rc
 
 AM_CPPFLAGS = $(CPPFLAGS_vlc)
-AM_CFLAGS = $(CFLAGS_vlc)
+AM_CFLAGS = $(CFLAGS_vlc) -sMAIN_MODULE=1
 if HAVE_DBUS
 AM_CPPFLAGS += -DHAVE_DBUS
 endif

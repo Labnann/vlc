@@ -36,6 +36,9 @@
 
 #if defined (_WIN32) && defined (LIBVLC_DLL_EXPORT)
 # define LIBVLC_API __declspec(dllexport)
+#elif defined(__EMSCRIPTEN__)
+# include <emscripten.h>
+# define LIBVLC_API EMSCRIPTEN_KEEPALIVE
 #elif defined (__GNUC__) && (__GNUC__ >= 4)
 # define LIBVLC_API __attribute__((visibility("default")))
 #else

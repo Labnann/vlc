@@ -310,6 +310,9 @@
 
 #if defined (_WIN32) && defined (VLC_DLL_EXPORT)
 # define VLC_EXPORT __declspec(dllexport)
+#elif defined(__EMSCRIPTEN__)
+# include <emscripten.h>
+# define VLC_EXPORT EMSCRIPTEN_KEEPALIVE
 #elif defined (__GNUC__)
 # define VLC_EXPORT __attribute__((visibility("default")))
 #else

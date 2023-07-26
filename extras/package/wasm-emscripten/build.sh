@@ -160,7 +160,7 @@ if [ $BUILD_MODE -eq 1 ]; then
 
     # shm.h is a blacklisted module
     emconfigure "$VLC_SRCPATH"/configure --host=wasm32-unknown-emscripten --enable-debug \
-                        --enable-shared --disable-vlc \
+                        --enable-shared --enable-vlc --disable-qt \
                         --disable-avcodec --disable-avformat --disable-swscale --disable-postproc \
                         --disable-sout --disable-vlm --disable-a52 --disable-xcb --disable-lua \
                         --disable-addonmanagermodules --disable-ssp --disable-nls \

@@ -64,6 +64,13 @@ libvlc_la_LDFLAGS = \
 	-version-info 12:0:0 \
 	-export-symbols $(srcdir)/libvlc.sym
 libvlc_la_DEPENDENCIES = libvlc.sym
+if HAVE_EMSCRIPTEN
+libvlc_la_LDFLAGS = \
+	$(LDFLAGS_libvlc) \
+	-no-undefined \
+	-sEXPORTED_FUNCTIONS=@$(srcdir)/libvlc_wasm.sym
+libvlc_la_DEPENDENCIES = libvlc_wasm.sym
+endif
 if HAVE_WIN32
 libvlc_la_DEPENDENCIES += ../src/libvlc_win32_rc.$(OBJEXT)
 libvlc_la_LDFLAGS += -Wl,../src/libvlc_win32_rc.$(OBJEXT) -avoid-version -Wc,-static

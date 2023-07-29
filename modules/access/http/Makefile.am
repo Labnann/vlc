@@ -17,7 +17,7 @@ libvlc_http_la_SOURCES = \
 	access/http/chunked.c access/http/tunnel.c access/http/conn.h \
 	access/http/connmgr.c access/http/connmgr.h
 libvlc_http_la_CPPFLAGS = -Dneedsomethinghere
-libvlc_http_la_LIBADD = $(LTLIBVLCCORE) ../compat/libcompat.la $(SOCKET_LIBS)
+libvlc_http_la_LIBADD = $(LTLIBVLCCORE) $(SOCKET_LIBS)
 #libvlc_http_la_LDFLAGS = -no-undefined -export-symbols-regex ^vlc_http_
 #pkglib_LTLIBRARIES += libvlc_http.la
 libvlc_http_la_LDFLAGS = -static

@@ -94,7 +94,7 @@ TESTS = $(check_PROGRAMS) check_POTFILES.sh
 
 AM_CFLAGS = -DSRCDIR=\"$(srcdir)\"
 if HAVE_EMSCRIPTEN
-AM_CFLAGS += -sMAIN_MODULE=1
+AM_CFLAGS += -sMAIN_MODULE=1 -s FETCH
 endif
 
 AM_LDFLAGS = -no-install $(LDFLAGS_vlc)

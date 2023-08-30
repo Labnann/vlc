@@ -55,8 +55,252 @@ static inline void vlc_cloexec(int fd)
 # define MSG_NOSIGNAL 0
 #endif
 
+#if defined (__EMSCRIPTEN__)
+#include <emscripten/fetch.h>
+#include <regex.h>
+
+struct wasmfs_element {
+    const char* name;
+    int isDirectory; 
+};
+
+char* fetchDirectoryListing(const char* url) {
+    emscripten_fetch_attr_t attr;
+    emscripten_fetch_attr_init(&attr);
+    strcpy(attr.requestMethod, "GET");
+
+    attr.attributes =EMSCRIPTEN_FETCH_LOAD_TO_MEMORY|EMSCRIPTEN_FETCH_SYNCHRONOUS; // Synchronous fetch
+
+    emscripten_fetch_t* fetch = emscripten_fetch(&attr, url);
+
+    printf("status: %d\n", fetch->status);
+    if (fetch->status == 200) {
+        return fetch->data;
+    }
+
+    return NULL;
+}
+
+
+int isUrlDirectory(const char* url_in) {
+   
+    char* url = url_in;
+    printf("%s", url);
+    emscripten_fetch_attr_t attr;
+    emscripten_fetch_attr_init(&attr);
+    strcpy(attr.requestMethod, "HEAD");
+    attr.attributes = EMSCRIPTEN_FETCH_SYNCHRONOUS; 
+    emscripten_fetch_t* fetch = emscripten_fetch(&attr, url);
+
+    if (fetch->status == 200) {
+        const char content[250]; 
+        emscripten_fetch_get_response_headers(fetch, content, 251);
+        if (strstr(content, "text/html") != NULL) {
+            emscripten_fetch_close(fetch);
+            printf(content);
+            return 1; 
+        }
+        printf("fetch says not a dir: %s:: %s\n", url,content);
+    }
+
+    printf("fetch says not a dir: fetch error %d: %s\n", fetch->status, url);
+    emscripten_fetch_close(fetch);
+    return 0; 
+}
+
+
+char** get_regex_matches(const char* text, const char* pattern, int* match_count) {
+    int ret;
+    regex_t preg;
+    regmatch_t matches[2];
+    int array_size = 10; // Initial size of the array
+    int array_capacity = array_size;
+    char** match_array = (char**)malloc(array_size * sizeof(char*));
+    int match_index = 0;
+
+    ret = regcomp(&preg, pattern, REG_EXTENDED);
+    if (ret != 0) {
+        printf("Regex compilation failed\n");
+        return NULL;
+    }
+
+    while (regexec(&preg, text, 2, matches, 0) == 0) {
+        if (match_index >= array_capacity) {
+            array_capacity *= 2;
+            match_array = (char**)realloc(match_array, array_capacity * sizeof(char*));
+        }
+        
+        int match_length = matches[1].rm_eo - matches[1].rm_so;
+        match_array[match_index] = (char*)malloc((match_length + 1) * sizeof(char));
+        snprintf(match_array[match_index], match_length + 1, "%.*s", match_length, text + matches[1].rm_so);
+
+        text += matches[0].rm_eo;
+        match_index++;
+    }
+
+    *match_count = match_index;
+
+    return match_array;
+
+}
+
+char* string_clone(const char* original) {
+    if (original == NULL) {
+        return NULL;  
+    }
+    
+    size_t len = strlen(original) + 1; 
+    
+    char* cloned = (char*)malloc(len * sizeof(char));
+    
+    if (cloned) {
+        strcpy(cloned, original);
+    }
+    
+    return cloned;
+}
+
+
+struct wasmfs_element* get_elements(const char* url, int* element_count) {
+    char* directoryListing = fetchDirectoryListing(url);
+    int match_count;
+    char** list_of_elements = get_regex_matches(directoryListing,"href=\"([^\"]*)\"", &match_count);
+
+    if (!directoryListing) return NULL;
+
+    struct wasmfs_element* elements = malloc(match_count * sizeof(struct wasmfs_element));
+
+    for (int i = 0; i < match_count; i++) {
+        char* element = list_of_elements[i];
+        elements[i].name =  string_clone(element);
+        elements[i].isDirectory = element[strlen(element)-1] == '/';
+        free(element);
+    }
+
+    *element_count = match_count;
+
+    
+
+    return elements;
+
+}
+
+
+
+int directory_exists(const char* dir){
+    struct stat info;
+    int exists =  stat(dir, &info) == 0 && S_ISDIR(info.st_mode);
+
+    if (exists) printf("exists in wasmfs: %s\n", dir);
+    if (!exists) printf("Does not exist in wasmfs: %s\n", dir);
+    return exists;
+
+}
+
+int touchFile(const char *filename) {
+    FILE *file = fopen(filename, "a"); 
+    if (file == NULL) {
+        printf("Error opening file: %s", filename);
+        return 1; 
+    }
+    fclose(file);
+
+    return 0; 
+}
+
+void ensure_directory_loaded_to_wasmfs(const char* dir) {
+    printf("Trying to open directory: %s\n",dir);
+    if (directory_exists(dir)) return;
+    if (!isUrlDirectory (dir)) return;
+    printf("directory %s is not loaded. loading... \n", dir);
+
+    int element_count;
+
+    struct wasmfs_element* elements = get_elements(dir, &element_count);
+
+    for(int i=0; i<element_count; i++){
+        char* path;
+        asprintf(path, "%s/%s",dir, elements[i].name);
+        printf("creating link: %s", path);
+
+        if (elements[i].isDirectory) {
+            if(mkdir(path, 0777)) {
+                perror("Error creating directory in dir\n");
+                printf("The error occured for: %s\n", path);
+            };
+        }
+        else {
+            touchFile(path);
+        }
+    }
+    
+}
+
+int saveToFile(const char* file_name, const unsigned char* data, size_t size){
+	FILE *fp = fopen(file_name, "wb");
+
+	if (fp) {
+		fwrite(data, sizeof(unsigned char),size, fp);
+		fclose(fp);
+                printf("saved\n");
+	}
+	else return -1;
+
+	return 0;
+
+}
+
+int is_file_loaded(const char *filename) {
+    FILE *file = fopen(filename, "r"); 
+    if (file == NULL) {
+        printf("Error opening file: %s", filename);
+        return 0; 
+    }
+    
+    fseek(file, 0, SEEK_END); 
+    long file_size = ftell(file); 
+    
+    fclose(file); 
+    
+    if (file_size == 0) {
+        return 0; 
+    } else {
+        return 1; 
+    }
+}
+
+
+void emscripten_ensure_loaded_to_wasmfs(const char* filename) {
+ 
+  if (is_file_loaded(filename))
+        return;
+
+ 
+  emscripten_fetch_attr_t attr;
+  emscripten_fetch_attr_init(&attr);
+  strcpy(attr.requestMethod, "GET");
+  attr.attributes = EMSCRIPTEN_FETCH_LOAD_TO_MEMORY | EMSCRIPTEN_FETCH_SYNCHRONOUS;
+  
+
+  emscripten_fetch_t *fetch = emscripten_fetch(&attr, filename); // Blocks here until the operation is complete.
+  if (fetch->status == 200) {
+    printf("Finished downloading %llu bytes from URL %s.\n", fetch->numBytes, fetch->url);
+    // The data is now available at fetch->data[0] through fetch->data[fetch->numBytes-1];
+    saveToFile(filename, fetch->data, fetch->numBytes);
+  } else {
+    printf("Downloading %s failed, HTTP failure status code: %d.\n", fetch->url, fetch->status);
+  }
+  emscripten_fetch_close(fetch);
+}
+#endif
+
+
 int vlc_open (const char *filename, int flags, ...)
 {
+#if defined (__EMSCRIPTEN__)
+    printf("trying to open file %s\n", filename);
+    emscripten_ensure_loaded_to_wasmfs(filename);
+#endif
     unsigned int mode = 0;
     va_list ap;
 
@@ -70,6 +314,10 @@ int vlc_open (const char *filename, int flags, ...)
 
 int vlc_openat (int dir, const char *filename, int flags, ...)
 {
+#if defined (__EMSCRIPTEN__)
+    printf("trying to openATdir %s\n", filename);
+    emscripten_ensure_loaded_to_wasmfs(filename);
+#endif
     unsigned int mode = 0;
     va_list ap;
 
@@ -123,6 +371,11 @@ int vlc_mkdir (const char *dirname, mode_t mode)
 
 DIR *vlc_opendir (const char *dirname)
 {
+
+#if defined (__EMSCRIPTEN__)
+    printf("trying to opendir %s\n", dirname);
+    ensure_directory_loaded_to_wasmfs(dirname);
+#endif
     return opendir (dirname);
 }
 

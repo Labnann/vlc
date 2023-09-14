@@ -183,6 +183,9 @@ static ssize_t vlc_tls_SocketRead(vlc_tls_t *tls, struct iovec *iov,
                                   unsigned count)
 {
     vlc_tls_socket_t *sock = (struct vlc_tls_socket *)tls;
+#ifdef __EMSCRIPTEN__
+    return recv(sock->fd, iov->iov_base, iov->iov_len, 0);
+#else
     struct msghdr msg =
     {
         .msg_iov = iov,
@@ -190,6 +193,7 @@ static ssize_t vlc_tls_SocketRead(vlc_tls_t *tls, struct iovec *iov,
     };
 
     return recvmsg(sock->fd, &msg, 0);
+#endif
 }
 
 static ssize_t vlc_tls_SocketWrite(vlc_tls_t *tls, const struct iovec *iov,

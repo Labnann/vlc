@@ -387,7 +387,13 @@ struct vlc_http_stream *vlc_h1_request(void *ctx, const char *hostname,
 
     for (const struct addrinfo *p = res; p != NULL; p = p->ai_next)
     {
-        vlc_tls_t *tcp = vlc_tls_SocketOpenAddrInfo(p, idempotent);
+        vlc_tls_t *tcp = vlc_tls_SocketOpenAddrInfo(p,
+#ifdef __EMSCRIPTEN__
+              false
+#else
+              idempotent
+#endif
+              );
         if (tcp == NULL)
         {
             vlc_http_err(ctx, "socket error: %s", vlc_strerror_c(errno));
@@ -418,7 +424,9 @@ struct vlc_http_stream *vlc_h1_request(void *ctx, const char *hostname,
 
         vlc_http_conn_release(conn);
 
+#ifndef __EMSCRIPTEN__
         if (!idempotent)
+#endif
             break; /* If the request is nonidempotent, it cannot be resent. */
     }
 

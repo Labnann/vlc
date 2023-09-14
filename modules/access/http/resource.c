@@ -182,7 +182,11 @@ int vlc_http_res_init(struct vlc_http_resource *restrict res,
     }
 
     if (!vlc_ascii_strcasecmp(url.psz_protocol, "https"))
+#ifdef __EMSCRIPTEN__
+        secure = false;
+#else
         secure = true;
+#endif
     else if (!vlc_ascii_strcasecmp(url.psz_protocol, "http"))
         secure = false;
     else

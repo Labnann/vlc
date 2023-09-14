@@ -48,7 +48,9 @@
 #if !defined(HAVE_ACCEPT4)
 static inline void vlc_cloexec(int fd)
 {
+#ifndef __EMSCRIPTEN__
     fcntl(fd, F_SETFD, FD_CLOEXEC | fcntl(fd, F_GETFD));
+#endif
 }
 #endif
 #if !defined(MSG_NOSIGNAL) && defined(SO_NOSIGPIPE)
@@ -111,6 +113,9 @@ int vlc_close (int fd)
      * Also emulate the correct error code as per newer POSIX versions. */
     if (unlikely(ret != 0) && unlikely(errno == EINTR))
         errno = EINPROGRESS;
+#endif
+#ifdef __EMSCRIPTEN__
+    ret = 0;
 #endif
     assert(ret == 0 || errno != EBADF); /* something is corrupt? */
     return ret;
@@ -266,8 +271,10 @@ static void vlc_socket_setup(int fd, bool nonblock)
 {
     vlc_cloexec(fd);
 
+#ifndef __EMSCRIPTEN__
     if (nonblock)
         fcntl(fd, F_SETFL, fcntl(fd, F_GETFL, 0) | O_NONBLOCK);
+#endif
 
 #ifdef SO_NOSIGPIPE
     setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &(int){ 1 }, sizeof (int));
@@ -277,7 +284,7 @@ static void vlc_socket_setup(int fd, bool nonblock)
 
 int vlc_socket (int pf, int type, int proto, bool nonblock)
 {
-#ifdef SOCK_CLOEXEC
+#if defined(SOCK_CLOEXEC) && !defined(__EMSCRIPTEN__)
     if (nonblock)
         type |= SOCK_NONBLOCK;
 
@@ -296,7 +303,7 @@ int vlc_socket (int pf, int type, int proto, bool nonblock)
 
 int vlc_socketpair(int pf, int type, int proto, int fds[2], bool nonblock)
 {
-#ifdef SOCK_CLOEXEC
+#if defined(SOCK_CLOEXEC) && !defined(__EMSCRIPTEN__)
     if (nonblock)
         type |= SOCK_NONBLOCK;
 
@@ -323,7 +330,7 @@ int vlc_socketpair(int pf, int type, int proto, int fds[2], bool nonblock)
 
 int vlc_accept (int lfd, struct sockaddr *addr, socklen_t *alen, bool nonblock)
 {
-#ifdef HAVE_ACCEPT4
+#if defined(HAVE_ACCEPT4) && !defined(__EMSCRIPTEN__)
     int flags = SOCK_CLOEXEC;
     if (nonblock)
         flags |= SOCK_NONBLOCK;
@@ -343,12 +350,19 @@ int vlc_accept (int lfd, struct sockaddr *addr, socklen_t *alen, bool nonblock)
 
 ssize_t vlc_send(int fd, const void *buf, size_t len, int flags)
 {
-    return vlc_sendto(fd, buf, len, flags, NULL, 0);
+#ifdef __EMSCRIPTEN__
+   return send(fd, buf, len, flags | MSG_NOSIGNAL);
+#else
+   return vlc_sendto(fd, buf, len, flags, NULL, 0);
+#endif
 }
 
 ssize_t vlc_sendto(int fd, const void *buf, size_t len, int flags,
                    const struct sockaddr *dst, socklen_t dstlen)
 {
+#ifdef __EMSCRIPTEN__
+    return vlc_send(fd, buf, len, flags);
+#else
     struct iovec iov = {
         .iov_base = (void *)buf,
         .iov_len = len,
@@ -361,9 +375,14 @@ ssize_t vlc_sendto(int fd, const void *buf, size_t len, int flags,
     };
 
     return vlc_sendmsg(fd, &msg, flags);
+#endif
 }
 
 ssize_t vlc_sendmsg(int fd, const struct msghdr *msg, int flags)
 {
+#ifdef __EMSCRIPTEN__
+    return vlc_send(fd, msg->msg_iov->iov_base, msg->msg_iov->iov_len, flags);
+#else
     return sendmsg(fd, msg, flags | MSG_NOSIGNAL);
+#endif
 }

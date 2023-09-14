@@ -75,6 +75,10 @@ int vlc_getaddrinfo_i11e(const char *name, unsigned port,
         req.service = portbuf;
     }
 
+#ifdef __EMSCRIPTEN__
+    req.error = EAI_SYSTEM;
+    req.error = getaddrinfo(req.name, req.service, req.hints, req.result);
+#else
     vlc_sem_init(&req.done, 0);
 
     if (vlc_clone(&th, vlc_gai_thread, &req))
@@ -84,6 +88,6 @@ int vlc_getaddrinfo_i11e(const char *name, unsigned port,
 
     vlc_cancel(th);
     vlc_join(th, NULL);
-
+#endif
     return req.error;
 }

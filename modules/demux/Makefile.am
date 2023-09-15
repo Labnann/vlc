@@ -175,7 +175,6 @@ libh26x_plugin_la_SOURCES = demux/mpeg/h26x.c \
 libh26x_plugin_la_LIBADD = $(LIBM)
 demux_LTLIBRARIES += libh26x_plugin.la
 
-if !HAVE_EMSCRIPTEN
 libmkv_plugin_la_SOURCES = \
 	demux/mkv/util.hpp demux/mkv/util.cpp \
 	demux/mkv/dvd_types.hpp \
@@ -203,39 +202,6 @@ libmkv_plugin_la_LDFLAGS = $(AM_LDFLAGS) -rpath '$(demuxdir)'
 libmkv_plugin_la_LIBADD = $(LIBS_mkv) $(LIBZ) libvlc_mp4.la
 demux_LTLIBRARIES += $(LTLIBmkv)
 EXTRA_LTLIBRARIES += libmkv_plugin.la
-endif
-
-if HAVE_EMSCRIPTEN
-if !HAVE_DYNAMIC_PLUGINS
-libmkv_plugin_la_SOURCES = \
-	demux/mkv/util.hpp demux/mkv/util.cpp \
-	demux/mkv/dvd_types.hpp \
-	demux/mkv/virtual_segment.hpp demux/mkv/virtual_segment.cpp \
-	demux/mkv/matroska_segment.hpp demux/mkv/matroska_segment.cpp \
-	demux/mkv/matroska_segment_parse.cpp \
-	demux/mkv/matroska_segment_seeker.hpp demux/mkv/matroska_segment_seeker.cpp \
-	demux/mkv/demux.hpp demux/mkv/demux.cpp \
-	demux/mkv/events.hpp demux/mkv/events.cpp \
-	demux/mkv/dispatcher.hpp \
-	demux/mkv/string_dispatcher.hpp \
-	demux/mkv/Ebml_parser.hpp demux/mkv/Ebml_parser.cpp \
-	demux/mkv/Ebml_dispatcher.hpp \
-	demux/mkv/chapters.hpp demux/mkv/chapters.cpp \
-	demux/mkv/chapter_command.hpp demux/mkv/chapter_command.cpp \
-	demux/mkv/stream_io_callback.hpp demux/mkv/stream_io_callback.cpp \
-	demux/mkv/vlc_colors.c demux/mkv/vlc_colors.h \
-	demux/vobsub.h \
-	demux/mkv/mkv.hpp demux/mkv/mkv.cpp \
-        demux/av1_unpack.h codec/webvtt/helpers.h \
-	demux/windows_audio_commons.h
-libmkv_plugin_la_SOURCES += packetizer/dts_header.h packetizer/dts_header.c
-libmkv_plugin_la_CPPFLAGS = $(AM_CPPFLAGS) $(CFLAGS_mkv)
-libmkv_plugin_la_LDFLAGS = $(AM_LDFLAGS) -rpath '$(demuxdir)'
-libmkv_plugin_la_LIBADD = $(LIBS_mkv) $(LIBZ) libvlc_mp4.la
-demux_LTLIBRARIES += $(LTLIBmkv)
-EXTRA_LTLIBRARIES += libmkv_plugin.la
-endif
-endif
 
 libvlc_mp4_la_SOURCES = demux/mp4/libmp4.c demux/mp4/libmp4.h
 libvlc_mp4_la_CPPFLAGS = $(AM_CPPFLAGS) -I$(srcdir)/demux/mp4
@@ -528,21 +494,10 @@ libvlc_adaptive_la_LIBADD += $(GCRYPT_LIBS)
 endif
 noinst_LTLIBRARIES += libvlc_adaptive.la
 
-if !HAVE_EMSCRIPTEN
 libadaptive_plugin_la_SOURCES = demux/adaptive/adaptive.cpp
 libadaptive_plugin_la_CXXFLAGS = $(libvlc_adaptive_la_CXXFLAGS)
 libadaptive_plugin_la_LIBADD = libvlc_adaptive.la
 demux_LTLIBRARIES += libadaptive_plugin.la
-endif
-
-if HAVE_EMSCRIPTEN
-if !HAVE_DYNAMIC_PLUGINS
-libadaptive_plugin_la_SOURCES = demux/adaptive/adaptive.cpp
-libadaptive_plugin_la_CXXFLAGS = $(libvlc_adaptive_la_CXXFLAGS)
-libadaptive_plugin_la_LIBADD = libvlc_adaptive.la
-demux_LTLIBRARIES += libadaptive_plugin.la
-endif
-endif
 
 adaptive_test_SOURCES = \
     demux/adaptive/test/logic/BufferingLogic.cpp \

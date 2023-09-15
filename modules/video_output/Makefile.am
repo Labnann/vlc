@@ -332,19 +332,11 @@ endif
 endif
 
 ### Emscripten
-if !HAVE_EMSCRIPTEN
 libglinterop_emscripten_plugin_la_SOURCES = video_output/opengl/interop_emscripten.cpp \
 	video_output/opengl/interop.h
 libglinterop_emscripten_plugin_la_CXXFLAGS = $(AM_CXXFLAGS) -DUSE_OPENGL_ES2
-endif
-
 if HAVE_EMSCRIPTEN
-if !HAVE_DYNAMIC_PLUGINS
-libglinterop_emscripten_plugin_la_SOURCES = video_output/opengl/interop_emscripten.cpp \
-	video_output/opengl/interop.h
-libglinterop_emscripten_plugin_la_CXXFLAGS = $(AM_CXXFLAGS) -DUSE_OPENGL_ES2
 vout_LTLIBRARIES += libglinterop_emscripten_plugin.la
-endif
 endif
 
 ### Direct Rendering Manager (DRM) ###
@@ -383,15 +375,10 @@ EXTRA_LTLIBRARIES += libcaca_plugin.la
 vout_LTLIBRARIES += $(LTLIBcaca)
 
 ### Emscripten ###
-if !HAVE_EMSCRIPTEN
 libemscripten_window_plugin_la_SOURCES = video_output/emscripten.cpp
-endif
 
 if HAVE_EMSCRIPTEN
-if !HAVE_DYNAMIC_PLUGINS
-libemscripten_window_plugin_la_SOURCES = video_output/emscripten.cpp
 vout_LTLIBRARIES += libemscripten_window_plugin.la
-endif
 endif
 
 ### Common ###

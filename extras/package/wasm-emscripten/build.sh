@@ -170,8 +170,8 @@ echo "$BUILD_PATH";
 
 if [ "$VLC_COMPILE_SHARED" -eq "1" ]; then
 #enable shared, while disabling some of the incompatible dependencies
-    SHARED_CONFIGURE_FLAGS="--enable-shared --disable-avcodec --disable-avformat \
-                            --disable-swscale --disable-soxr --disable-postproc "
+    SHARED_CONFIGURE_FLAGS="--enable-shared --enable-avcodec --enable-avformat \
+                            --enable-swscale --enable-soxr --enable-postproc "
 else
     SHARED_CONFIGURE_FLAGS=" --disable-shared --enable-avcodec --enable-avformat \
                              --enable-swscale --enable-postproc "

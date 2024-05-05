@@ -1,6 +1,6 @@
 snap:
 	export SNAPCRAFT_BUILD_INFO=1
-	snapcraft snap
+	snapcraft snap --debug
 
 snap-clean:
 	snapcraft clean

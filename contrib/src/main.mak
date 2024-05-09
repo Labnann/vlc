@@ -38,8 +38,7 @@ XORG := https://www.x.org/releases/individual
 
 PREFIX ?= $(TOPDST)/$(HOST)
 PREFIX := $(abspath $(PREFIX))
-BUILDPREFIX ?= $(PREFIX)/..
-BUILDPREFIX := $(abspath $(BUILDPREFIX))
+BUILDPREFIX := $(abspath $(TOPDST))
 BUILDBINDIR ?= $(BUILDPREFIX)/bin
 ifneq ($(HOST),$(BUILD))
 HAVE_CROSS_COMPILE = 1

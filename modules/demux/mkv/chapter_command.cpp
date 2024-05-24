@@ -683,23 +683,48 @@ bool dvd_command_interpretor_c::MatchCellNumber( const chapter_codec_cmds_c &dat
 }
 
 const std::string matroska_script_interpretor_c::CMD_MS_GOTO_AND_PLAY = "GotoAndPlay";
+const std::string matroska_script_interpretor_c::CMD_MS_LOG_MSG = "LogMsg";
 
 // see http://www.matroska.org/technical/specs/chapters/index.html#mscript
 //  for a description of existing commands
-bool matroska_script_interpretor_c::Interpret( const binary * p_command, size_t i_size )
-{
-    bool b_result = false;
 
-    std::string sz_command( reinterpret_cast<const char*> (p_command), i_size );
+bool matroska_script_interpretor_c::_execute_LogMsg(std::string arg)
+{
+    msg_Info(&sys.demuxer, "%s\n", arg.c_str());
+    return true;
+}
+
+bool matroska_script_interpretor_c::_execute_GotoAndPlay(std::string arg)
+{
+    bool b_result =  false;
+    int64_t i_chapter_uid = atoll( arg.c_str() );
+
+    virtual_segment_c *p_vsegment;
+    virtual_chapter_c *p_vchapter = sys.FindChapter( i_chapter_uid, p_vsegment );
+
+    if ( p_vchapter == NULL )
+        msg_Dbg( &sys.demuxer, "Chapter %" PRId64 " not found", i_chapter_uid);
+    else
+    {
+        if ( !p_vchapter->EnterAndLeave( sys.p_current_vsegment->CurrentChapter() ) )
+            p_vsegment->Seek( sys.demuxer, p_vchapter->i_mk_virtual_start_time, p_vchapter );
+        b_result = true;
+    }
+    return b_result;
+}
+
+
+bool matroska_script_interpretor_c::_interpret_by_command(std::string sz_command, std::string compare_command ){
+    bool b_result = false;
 
     msg_Dbg( &sys.demuxer, "command : %s", sz_command.c_str() );
 
-    if ( sz_command.compare( 0, CMD_MS_GOTO_AND_PLAY.size(), CMD_MS_GOTO_AND_PLAY ) == 0 )
+    if ( sz_command.compare( 0, compare_command.size(), compare_command ) == 0 )
     {
         size_t i,j;
 
         // find the (
-        for ( i=CMD_MS_GOTO_AND_PLAY.size(); i<sz_command.size(); i++)
+        for ( i=compare_command.size(); i<sz_command.size(); i++)
         {
             if ( sz_command[i] == '(' )
             {
@@ -718,23 +743,45 @@ bool matroska_script_interpretor_c::Interpret( const binary * p_command, size_t 
         }
 
         std::string st = sz_command.substr( i+1, j-i-1 );
-        int64_t i_chapter_uid = atoll( st.c_str() );
 
-        virtual_segment_c *p_vsegment;
-        virtual_chapter_c *p_vchapter = sys.FindChapter( i_chapter_uid, p_vsegment );
+        if (compare_command.compare(CMD_MS_GOTO_AND_PLAY) == 0)
+            b_result = _execute_GotoAndPlay(st);
+        else if (compare_command.compare(CMD_MS_LOG_MSG) == 0)
+            b_result = _execute_LogMsg(st);
 
-        if ( p_vchapter == NULL )
-            msg_Dbg( &sys.demuxer, "Chapter %" PRId64 " not found", i_chapter_uid);
-        else
-        {
-            if ( !p_vchapter->EnterAndLeave( sys.p_current_vsegment->CurrentChapter() ) )
-                p_vsegment->Seek( sys.demuxer, p_vchapter->i_mk_virtual_start_time, p_vchapter );
-            b_result = true;
-        }
     }
 
     return b_result;
 }
+
+std::string matroska_script_interpretor_c::_extract_command_name(std::string sz_command)
+{
+    size_t parenthesis_position= 0;
+
+    const char *command_str = sz_command.c_str();
+    const char *p_first_parenthesis = strchr(command_str, '(');
+
+    if (p_first_parenthesis == NULL)
+        return sz_command;
+
+    parenthesis_position = p_first_parenthesis - command_str;
+
+    if (parenthesis_position)
+        return sz_command.substr(0, parenthesis_position);
+
+    return "";
+}
+
+
+bool matroska_script_interpretor_c::Interpret( const binary * p_command, size_t i_size )
+{
+    std::string sz_command( reinterpret_cast<const char*> (p_command), i_size );
+    std::string command_name = _extract_command_name(sz_command);
+    bool b_result = _interpret_by_command(sz_command, command_name);
+
+    return b_result;
+}
+
 
 bool matroska_script_codec_c::Enter()
 {

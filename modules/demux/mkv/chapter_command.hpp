@@ -265,6 +265,13 @@ protected:
 
 class matroska_script_interpretor_c
 {
+private:
+    bool _interpret_by_command( std::string sz_command, std::string compare_command );
+    std::string _extract_command_name( std::string sz_command);
+
+    bool _execute_GotoAndPlay(std::string arg);
+    bool _execute_LogMsg(std::string arg);
+
 public:
     matroska_script_interpretor_c( demux_sys_t & demuxer )
     :sys( demuxer )
@@ -274,6 +281,7 @@ public:
 
     // DVD command IDs
     static const std::string CMD_MS_GOTO_AND_PLAY;
+    static const std::string CMD_MS_LOG_MSG;
 
 protected:
     demux_sys_t  & sys;

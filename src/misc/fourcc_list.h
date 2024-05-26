@@ -521,8 +521,14 @@ static const staticentry_t p_list_video[] = {
     B(VLC_CODEC_VP8, "Google/On2's VP8 Video"),
         A("VP80"),
 
+    B(VLC_CODEC_VP8ALPHA_ES, "Google/On2's VP8 Alpha"),
+        A("VP8a"),
+
     B(VLC_CODEC_VP9, "Google/On2's VP9 Video"),
         A("VP90"),
+
+    B(VLC_CODEC_VP9ALPHA_ES, "Google/On2's VP9 Alpha"),
+        A("VP9a"),
 
     B(VLC_CODEC_AV1, "AOMedia's AV1 Video"),
         A("av10"),
@@ -969,7 +975,9 @@ static const staticentry_t p_list_video[] = {
 
 
     /* XYZ color space */
-    B(VLC_CODEC_XYZ12, "Packed XYZ 12-bit BE"),
+    B(VLC_CODEC_XYZ_12L, "Packed XYZ 12-bit LE"),
+
+    B(VLC_CODEC_XYZ_12B, "Packed XYZ 12-bit BE"),
         A("XY12"),
 
     /* Videogames Codecs */
@@ -1253,6 +1261,9 @@ static const staticentry_t p_list_video[] = {
 
     B(VLC_CODEC_D3D11_OPAQUE_BGRA, "BGRA D3D11 opaque"),
         A("DAGR"),
+
+    B(VLC_CODEC_D3D11_OPAQUE_ALPHA, "4:2:0 D3D11 opaque with alpha"),
+        A("DA11"),
 
     B(VLC_CODEC_NVDEC_OPAQUE, "4:2:0 NVDEC opaque"),
         A("NVD8"),

@@ -16,9 +16,11 @@
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
-import QtQml 2.11
+import QtQml
 
 import org.videolan.vlc 0.1
+import org.videolan.medialib 0.1
+
 
 import "qrc:///util/Helpers.js" as Helpers
 
@@ -28,7 +30,7 @@ NativeMenu {
 
     // Properties
 
-    /* required */ property var model: null
+    required property MLBaseModel model
 
     property string idDataRole: "id"
 
@@ -41,48 +43,48 @@ NativeMenu {
     // Settings
 
     actions: [{
-            "text": I18n.qtr("Play"),
+            "text": qsTr("Play"),
             "action": addAndPlay
         }, {
-            "text": I18n.qtr("Play as audio"),
+            "text": qsTr("Play as audio"),
             "action": playAsAudio,
             "visible": root.showPlayAsAudioAction
         }, {
-            "text": I18n.qtr("Enqueue"),
+            "text": qsTr("Enqueue"),
             "action": enqueue
         }, {
-            "text": I18n.qtr("Add to favorites"),
+            "text": qsTr("Add to favorites"),
             "action": addFavorite,
             "visible": _showAddFavorite
         }, {
-            "text": I18n.qtr("Remove from favorites"),
+            "text": qsTr("Remove from favorites"),
             "action": removeFavorite,
             "visible": _showRemoveFavorite
         }, {
-            "text": I18n.qtr("Add to a playlist"),
+            "text": qsTr("Add to a playlist"),
             "action": addToAPlaylist
         }, {
-            "text": I18n.qtr("Mark as seen"),
+            "text": qsTr("Mark as seen"),
             "action": markSeen,
             "visible": _showSeen
         }, {
-            "text": I18n.qtr("Mark as unseen"),
+            "text": qsTr("Mark as unseen"),
             "action": markUnseen,
             "visible": _showUnseen
         }, {
-            "text": I18n.qtr("Open Containing Folder"),
+            "text": qsTr("Open Containing Folder"),
             "action": openContainingFolder,
             "visible": _openContainingFolder
         }, {
-            "text": I18n.qtr("Delete"),
+            "text": qsTr("Delete"),
             "action": deleteStream,
             "visible": _deleteStream
         }, {
-            "text": I18n.qtr("Information"),
+            "text": qsTr("Information"),
             "action": _signalShowInformation,
             "visible": showInformationAvailable
         }, {
-            "text": I18n.qtr("Media Information"),
+            "text": qsTr("Media Information"),
             "action": function(dataList, options, indexes) {
                 DialogsProvider.mediaInfoDialog(dataList[0][idDataRole])
             },
@@ -95,7 +97,7 @@ NativeMenu {
 
     // Events
 
-    onRequestData: {
+    onRequestData: (requestID, indexes) => {
         model.getData(indexes, function (data) {
             setData(requestID, data)
         })
@@ -147,7 +149,7 @@ NativeMenu {
 
     function showInformationAvailable(dataList, options, indexes) {
         return indexes.length === 1
-                && Helpers.isInteger(Helpers.get(options, "information", null))
+                && Helpers.isInteger(options?.["information"] ?? null)
     }
 
     // Private
@@ -187,13 +189,13 @@ NativeMenu {
     }
 
     function _signalShowInformation(dataList, options) {
-        const index = Helpers.get(options, "information", null)
+        const index = options?.["information"] ?? null
         console.assert(Helpers.isInteger(index))
         showMediaInformation(index)
     }
 
     function _playerOptions(options, extraOptions) {
-        const playerOpts = Helpers.get(options, "player-options", [])
+        const playerOpts = options?.["player-options"] ?? []
         return playerOpts.concat(extraOptions)
     }
 

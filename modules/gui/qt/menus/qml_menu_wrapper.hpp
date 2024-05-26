@@ -27,6 +27,13 @@
 #include "maininterface/mainctx.hpp"
 #include "util/list_selection_model.hpp"
 
+Q_MOC_INCLUDE("playlist/playlist_controller.hpp")
+Q_MOC_INCLUDE("playlist/playlist_model.hpp")
+Q_MOC_INCLUDE("network/networkdevicemodel.hpp")
+Q_MOC_INCLUDE("network/networkmediamodel.hpp")
+Q_MOC_INCLUDE("medialibrary/mlplaylistlistmodel.hpp")
+Q_MOC_INCLUDE("medialibrary/mlplaylistmodel.hpp")
+
 class MediaLib;
 class MLPlaylistListModel;
 class MLPlaylistModel;
@@ -377,6 +384,9 @@ class PlaylistContextMenu : public QObject {
     SIMPLE_MENU_PROPERTY(ListSelectionModel*, selectionModel, nullptr)
 public:
     PlaylistContextMenu(QObject* parent = nullptr);
+
+signals:
+    void jumpToCurrentPlaying();
 
 public slots:
     void popup(int currentIndex, QPoint pos );

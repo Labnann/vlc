@@ -15,9 +15,9 @@
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
-import QtQuick 2.12
-import QtQuick.Controls 2.12
-import QtQml.Models 2.12
+import QtQuick
+import QtQuick.Controls
+import QtQml.Models
 
 import org.videolan.vlc 0.1
 
@@ -29,6 +29,9 @@ FocusScope {
     id: root
 
     // Properties
+
+    //behave like a Page
+    property var pagePrefix: []
 
     readonly property bool hasGridListMode: false
     readonly property bool isSearchable: urlListDisplay.active
@@ -61,7 +64,7 @@ FocusScope {
             focus: true
 
             Navigation.parentItem:  root
-            Navigation.downItem: (!!urlListDisplay.item) ? urlListDisplay.item : null
+            Navigation.downItem: urlListDisplay.item ?? null
 
             Widgets.TextFieldExt {
                 id: searchField
@@ -70,7 +73,7 @@ FocusScope {
                 anchors.centerIn: parent
                 height: VLCStyle.dp(32, VLCStyle.scale)
                 width: VLCStyle.colWidth(Math.max(VLCStyle.gridColumnsForWidth(root.width * .6), 2))
-                placeholderText: I18n.qtr("Paste or write the URL here")
+                placeholderText: qsTr("Paste or write the URL here")
                 selectByMouse: true
 
                 onAccepted: {
@@ -81,7 +84,7 @@ FocusScope {
                 }
 
                 Keys.priority: Keys.AfterItem
-                Keys.onPressed: searchFieldContainer.Navigation.defaultKeyAction(event)
+                Keys.onPressed: (event) => searchFieldContainer.Navigation.defaultKeyAction(event)
 
                 //ideally we should use Keys.onShortcutOverride but it doesn't
                 //work with TextField before 5.13 see QTBUG-68711

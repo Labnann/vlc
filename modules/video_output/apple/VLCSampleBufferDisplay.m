@@ -296,7 +296,6 @@ shouldInheritContentsScale:(CGFloat)newScale
 
 @interface VLCSampleBufferDisplay: NSObject {
     @public
-    vout_display_place_t place;
     filter_t *converter;
 }
     @property (nonatomic) id<VLCOpenGLVideoViewEmbedding> container;
@@ -403,21 +402,17 @@ static void RenderPicture(vout_display_t *vd, picture_t *pic, vlc_tick_t date) {
     CFRelease(sampleBuffer);
 }
 
-static CGRect RegionBackingFrame(VLCSampleBufferDisplay* sys,
-                                 const vlc_render_subpicture *subpicture,
-                                 const subpicture_region_t *r)
+static CGRect RegionBackingFrame(unsigned display_height,
+                                 const struct subpicture_region_rendered *r)
 {
-    const float scale_w = (float)(sys->place.width)  / subpicture->i_original_picture_width;
-    const float scale_h = (float)(sys->place.height) / subpicture->i_original_picture_height;
-
     // Invert y coords for CoreGraphics
-    const float y = subpicture->i_original_picture_height - r->fmt.i_visible_height - r->i_y;
+    const int y = display_height - r->place.height - r->place.y;
 
     return CGRectMake(
-        scale_w * r->i_x + sys->place.x,
-        scale_h * y + sys->place.y,
-        scale_w * r->fmt.i_visible_width,
-        scale_h * r->fmt.i_visible_height
+        r->place.x,
+        y,
+        r->place.width,
+        r->place.height
     );
 }
 
@@ -432,12 +427,12 @@ static void UpdateSubpictureRegions(vout_display_t *vd,
 
     NSMutableArray *regions = [NSMutableArray new];
     CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
-    const subpicture_region_t *r;
-    vlc_spu_regions_foreach_const(r, &subpicture->regions) {
-        CFIndex length = r->fmt.i_height * r->p_picture->p->i_pitch;
+    const struct subpicture_region_rendered *r;
+    vlc_vector_foreach(r, &subpicture->regions) {
+        CFIndex length = r->p_picture->format.i_height * r->p_picture->p->i_pitch;
         const size_t pixels_offset =
-                r->fmt.i_y_offset * r->p_picture->p->i_pitch +
-                r->fmt.i_x_offset * r->p_picture->p->i_pixel_pitch;
+                r->p_picture->format.i_y_offset * r->p_picture->p->i_pitch +
+                r->p_picture->format.i_x_offset * r->p_picture->p->i_pixel_pitch;
 
         CFDataRef data = CFDataCreate(
             NULL,
@@ -445,7 +440,7 @@ static void UpdateSubpictureRegions(vout_display_t *vd,
             length - pixels_offset);
         CGDataProviderRef provider = CGDataProviderCreateWithCFData(data);
         CGImageRef image = CGImageCreate(
-            r->fmt.i_visible_width, r->fmt.i_visible_height,
+            r->p_picture->format.i_visible_width, r->p_picture->format.i_visible_height,
             8, 32, r->p_picture->p->i_pitch,
             space, kCGImageAlphaFirst,
             provider, NULL, true, kCGRenderingIntentDefault
@@ -455,7 +450,7 @@ static void UpdateSubpictureRegions(vout_display_t *vd,
         region.subpicture = sys.subpicture;
         region.image = image;
 
-        region.backingFrame = RegionBackingFrame(sys, subpicture, r);
+        region.backingFrame = RegionBackingFrame(vd->cfg->display.height, r);
         [regions addObject:region];
         CGDataProviderRelease(provider);
         CFRelease(data);
@@ -479,10 +474,8 @@ static bool IsSubpictureDrawNeeded(vout_display_t *vd, const vlc_render_subpictu
         return true;
     }
 
-    size_t count = 0;
-    const subpicture_region_t *r;
-    vlc_spu_regions_foreach_const(r, &subpicture->regions)
-        count++;
+    size_t count = subpicture->regions.size;
+    const struct subpicture_region_rendered *r;
 
     if (!sys.subpicture || subpicture->i_order != sys.subpicture.order)
     {
@@ -499,12 +492,12 @@ static bool IsSubpictureDrawNeeded(vout_display_t *vd, const vlc_render_subpictu
     if (count == sys.subpicture.regions.count)
     {
         size_t i = 0;
-        vlc_spu_regions_foreach_const(r, &subpicture->regions)
+        vlc_vector_foreach(r, &subpicture->regions)
         {
             VLCSampleBufferSubpictureRegion *region =
                 sys.subpicture.regions[i++];
 
-            CGRect newRegion = RegionBackingFrame(sys, subpicture, r);
+            CGRect newRegion = RegionBackingFrame(vd->cfg->display.height, r);
 
             if ( !CGRectEqualToRect(region.backingFrame, newRegion) )
             {
@@ -575,8 +568,6 @@ static void PrepareDisplay (vout_display_t *vd) {
             spuView = nil;
         }
 
-        vout_display_PlacePicture(&sys->place, vd->source, &vd->cfg->display);
-
         sys.displayView = displayView;
         sys.spuView = spuView;
         @synchronized(sys.displayLayer) {
@@ -608,15 +599,10 @@ static int Control (vout_display_t *vd, int query)
     switch (query)
     {
         case VOUT_DISPLAY_CHANGE_DISPLAY_SIZE:
-        case VOUT_DISPLAY_CHANGE_DISPLAY_FILLED:
-        case VOUT_DISPLAY_CHANGE_ZOOM:
         case VOUT_DISPLAY_CHANGE_SOURCE_ASPECT:
         case VOUT_DISPLAY_CHANGE_SOURCE_CROP:
-        {
-            vout_display_PlacePicture(
-                &sys->place, vd->source, &vd->cfg->display);
+        case VOUT_DISPLAY_CHANGE_SOURCE_PLACE:
             break;
-        }
         default:
             msg_Err (vd, "Unhandled request %d", query);
             return VLC_EGENERIC;

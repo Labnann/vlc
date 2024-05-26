@@ -46,6 +46,16 @@ typedef struct aout_dev
 
 /* Local functions */
 
+static inline float clampf(const float value, const float min, const float max)
+{
+    if (value < min)
+        return min;
+    else if (value > max)
+        return max;
+    else
+        return value;
+}
+
 static int var_Copy (vlc_object_t *src, const char *name, vlc_value_t prev,
                      vlc_value_t value, void *data)
 {
@@ -155,16 +165,21 @@ out:
     vlc_mutex_unlock (&owner->dev.lock);
 }
 
-static void aout_RestartNotify (audio_output_t *aout, unsigned mode)
+static void aout_RestartNotify (audio_output_t *aout, bool restart_dec)
 {
     aout_owner_t *owner = aout_owner (aout);
     if (owner->main_stream)
+    {
+        unsigned mode = restart_dec ? AOUT_RESTART_OUTPUT_DEC : AOUT_RESTART_OUTPUT;
         vlc_aout_stream_RequestRestart(owner->main_stream, mode);
+    }
 }
 
 void aout_InputRequestRestart(audio_output_t *aout)
 {
-    aout_RestartNotify(aout, AOUT_RESTART_FILTERS);
+    aout_owner_t *owner = aout_owner (aout);
+    if (owner->main_stream)
+        vlc_aout_stream_RequestRestart(owner->main_stream, AOUT_RESTART_FILTERS);
 }
 
 static int aout_GainNotify (audio_output_t *aout, float gain)
@@ -210,7 +225,8 @@ static int StereoModeCallback (vlc_object_t *obj, const char *varname,
     owner->requested_stereo_mode = newval.i_int;
     vlc_mutex_unlock (&owner->lock);
 
-    aout_RestartRequest (aout, AOUT_RESTART_STEREOMODE);
+    if (owner->main_stream)
+        vlc_aout_stream_RequestRestart(owner->main_stream, AOUT_RESTART_OUTPUT);
     return 0;
 }
 
@@ -225,7 +241,8 @@ static int MixModeCallback (vlc_object_t *obj, const char *varname,
     owner->requested_mix_mode = newval.i_int;
     vlc_mutex_unlock (&owner->lock);
 
-    aout_RestartRequest (aout, AOUT_RESTART_STEREOMODE);
+    if (owner->main_stream)
+        vlc_aout_stream_RequestRestart(owner->main_stream, AOUT_RESTART_OUTPUT);
     return 0;
 }
 
@@ -380,9 +397,10 @@ audio_output_t *aout_New (vlc_object_t *parent)
     var_Change(aout, "mix-mode", VLC_VAR_SETTEXT, _("Audio mix mode"));
 
     /* Equalizer */
-    var_Create (aout, "equalizer-preamp", VLC_VAR_FLOAT | VLC_VAR_DOINHERIT);
-    var_Create (aout, "equalizer-bands", VLC_VAR_STRING | VLC_VAR_DOINHERIT);
-    var_Create (aout, "equalizer-preset", VLC_VAR_STRING | VLC_VAR_DOINHERIT);
+    int doinherit = module_exists("equalizer") ? VLC_VAR_DOINHERIT : 0;
+    var_Create (aout, "equalizer-preamp", VLC_VAR_FLOAT | doinherit);
+    var_Create (aout, "equalizer-bands", VLC_VAR_STRING | doinherit);
+    var_Create (aout, "equalizer-preset", VLC_VAR_STRING | doinherit);
 
     owner->bitexact = var_InheritBool (aout, "audio-bitexact");
 
@@ -830,18 +848,15 @@ int aout_VolumeSet (audio_output_t *aout, float vol)
 int aout_VolumeUpdate (audio_output_t *aout, int value, float *volp)
 {
     int ret = -1;
-    float stepSize = var_InheritFloat (aout, "volume-step") / (float)AOUT_VOLUME_DEFAULT;
-    float delta = value * stepSize;
+    const float defaultVolume = (float)AOUT_VOLUME_DEFAULT;
+    const float stepSize = var_InheritFloat (aout, "volume-step") / defaultVolume;
     float vol = aout_VolumeGet (aout);
 
     if (vol >= 0.f)
     {
-        vol += delta;
-        if (vol < 0.f)
-            vol = 0.f;
-        if (vol > 2.f)
-            vol = 2.f;
+        vol += (value * stepSize);
         vol = (roundf (vol / stepSize)) * stepSize;
+        vol = clampf(vol, 0.f, AOUT_VOLUME_MAX / defaultVolume);
         if (volp != NULL)
             *volp = vol;
         ret = aout_VolumeSet (aout, vol);

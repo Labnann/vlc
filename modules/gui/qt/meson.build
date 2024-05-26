@@ -2,19 +2,22 @@
 # Qt-based interface module
 #
 
-qt5 = import('qt5')
+qt6 = import('qt6')
 
 qt_include_dir = include_directories('.')
 
 qt_extra_deps = []
 qt_extra_flags = ['-DQT_STRICT_ITERATORS']
 qt_cppargs = []
+qt_link_args = []
 
-qt5_dep = dependency('qt5',
-    version: '>=5.12.0',
+qt6_dep = dependency('qt6',
+    # Note that Qt < 6.2.5 does not provide pc files!
+    version: '>=6.2',
     modules: [
-        'Core', 'Gui', 'Widgets', 'Svg', 'Qml',
-        'Quick', 'QuickWidgets', 'QuickControls2',
+        'Core', 'Gui', 'Widgets', 'Svg', 'Qml', 'QmlModels',
+        'QuickLayouts', 'QuickTemplates2', 'QmlWorkerScript',
+        'Quick', 'QuickControls2', 'ShaderTools'
         ],
     private_headers: true,
     required: get_option('qt'))
@@ -120,12 +123,13 @@ moc_headers = files(
     'util/base_model.hpp',
     'util/color_scheme_model.hpp',
     'util/color_svg_image_provider.hpp',
+    'util/vlcaccess_image_provider.hpp',
     'util/csdbuttonmodel.hpp',
     'util/imageluminanceextractor.hpp',
-    'util/i18n.hpp',
     'util/keyhelper.hpp',
     'util/listcache.hpp',
     'util/locallistcacheloader.hpp',
+    'util/locallistbasemodel.hpp',
     'util/navigation_history.hpp',
     'util/item_key_event_filter.hpp',
     'util/effects_image_provider.hpp',
@@ -158,12 +162,12 @@ if host_system == 'windows'
         moc_headers += files(
             'maininterface/compositor_dcomp.hpp',
             'maininterface/compositor_dcomp_acrylicsurface.hpp',
-            'maininterface/compositor_dcomp_uisurface.hpp',
         )
     endif
 endif
 
-if (xcb_dep.found() and
+if (x11_dep.found() and
+    xcb_dep.found() and
     xcb_damage_dep.found() and
     xcb_xfixes_dep.found())
     moc_headers += files(
@@ -288,6 +292,7 @@ some_sources = files(
     'maininterface/videosurface.hpp',
     'maininterface/video_window_handler.cpp',
     'maininterface/video_window_handler.hpp',
+    'maininterface/windoweffects_module.hpp',
     'medialibrary/medialib.cpp',
     'medialibrary/medialib.hpp',
     'medialibrary/mlalbum.cpp',
@@ -407,6 +412,8 @@ some_sources = files(
     'util/color_scheme_model.hpp',
     'util/color_svg_image_provider.cpp',
     'util/color_svg_image_provider.hpp',
+    'util/vlcaccess_image_provider.cpp',
+    'util/vlcaccess_image_provider.hpp',
     'util/covergenerator.cpp',
     'util/covergenerator.hpp',
     'util/csdbuttonmodel.cpp',
@@ -415,8 +422,6 @@ some_sources = files(
     'util/imageluminanceextractor.hpp',
     'util/imagehelper.cpp',
     'util/imagehelper.hpp',
-    'util/i18n.cpp',
-    'util/i18n.hpp',
     'util/keyhelper.cpp',
     'util/keyhelper.hpp',
     'util/listcache.hpp',
@@ -449,6 +454,7 @@ some_sources = files(
     'util/vlctick.cpp',
     'util/vlctick.hpp',
     'util/shared_input_item.hpp',
+    'util/fast_gaussian_blur_template.h',
     'util/effects_image_provider.cpp',
     'util/effects_image_provider.hpp',
     'util/qsgroundedrectangularimagenode.cpp',
@@ -492,12 +498,12 @@ if host_system == 'windows'
         some_sources += files(
             'maininterface/compositor_dcomp.cpp',
             'maininterface/compositor_dcomp_acrylicsurface.cpp',
-            'maininterface/compositor_dcomp_uisurface.cpp',
         )
     endif
 endif
 
-if (xcb_dep.found() and
+if (x11_dep.found() and
+    xcb_dep.found() and
     xcb_damage_dep.found() and
     xcb_xfixes_dep.found())
     some_sources += files(
@@ -534,24 +540,31 @@ ui_sources = files(
     'dialogs/vlm/vlm.ui',
 )
 
-qrc_files = files('vlc.qrc')
+qrc_files = files('assets.qrc', 'qml.qrc')
 if host_system == 'windows'
   qrc_files += files('windows.qrc')
 endif
 
-if qt5_dep.found()
-    qt5pre_qrc = qt5.preprocess(
+qml_tests = {
+    'tst_FSM': files('tests/tst_FSM.qml'),
+}
+
+if qt6_dep.found()
+    qt6pre_qrc = qt6.preprocess(
         qresources: qrc_files,
         include_directories: qt_include_dir,
-        dependencies: qt5_dep)
+        dependencies: qt6_dep)
 
-
-    qt5pre_files = qt5.preprocess(ui_files: ui_sources,
+    qt6pre_files = qt6.preprocess(ui_files: ui_sources,
         moc_headers: moc_headers,
         include_directories: qt_include_dir,
-        dependencies: qt5_dep)
+        dependencies: qt6_dep)
+
+    qt_bin_directory = qt6_dep.get_variable(pkgconfig: 'bindir')
 
     qt_sources = files('qt.cpp')
+
+    subdir('shaders')
 
     # Qt plugins
     qt_static_check = '''
@@ -560,68 +573,21 @@ if qt5_dep.found()
     #error Qt using shared libraries
     #endif
     '''
-    if cpp.compiles(qt_static_check, dependencies: qt5_dep, name: 'Qt5 compiled with static libraries')
-        qt_extra_deps += [
-            dependency('qtgraphicaleffectsplugin',  required: false),
-            dependency('qtquick2plugin ',           required: false),
-            dependency('qtquickcontrols2plugin',    required: false),
-            dependency('qtquicktemplates2plugin',   required: false),
-            dependency('qquicklayoutsplugin',       required: false),
-            dependency('windowplugin',              required: false),
-            dependency('qmlshapesplugin',           required: false),
-            dependency('qmlplugin',                 required: false),
-            dependency('modelsplugin',              required: false),
-            dependency('qsvg',                      required: false),
-            dependency('qsvgicon',                  required: false),
-            dependency('qtgraphicaleffectsprivate', required: false),
-            dependency('qjpeg',                     required: false),
-        ]
-
-        qt_extra_deps += [
-            dependency('qxcb-glx-integration',      required: false),
-            dependency('qxcb',                      required: false),
-        ]
-
-        qt_extra_deps += [
-            dependency('qwayland-generic',          required: false),
-            dependency('qwayland-egl',              required: false),
-            dependency('xdg-shell',                 required: false),
-        ]
-
-        if host_system == 'windows'
-            qt_extra_deps += [
-                dependency('qwindows',              required: false),
-                dependency('qwindowsvistastyle',    required: false),
-            ]
-        endif
-
-        if host_system == 'darwin'
-            qt_extra_deps += [
-                dependency('qcocoa',                required: false),
-            ]
-        endif
+    if cpp.compiles(qt_static_check, dependencies: qt6_dep, name: 'Qt6 compiled with static libraries')
+        qt_extra_deps += dependency('qtvlcdeps', required: true)
     endif
 
     if host_system == 'windows'
         qt_extra_deps += [
             cc.find_library('dwmapi'),
             cc.find_library('comctl32'),
-            cc.find_library('d3d11'),
         ]
     endif
 
-    if x11_dep.found()
-        qt5_x11_dep = dependency('qt5',
-            modules: ['X11Extras'],
-            required: get_option('qt'))
-
-        qt_extra_flags += '-DQT5_HAS_X11'
-        qt_extra_deps += [x11_dep, qt5_x11_dep]
-    endif
-
-    if xcb_dep.found()
+    if x11_dep.found() and xcb_dep.found()
         qt_extra_deps += xcb_dep
-        qt_extra_flags += '-DQT5_HAS_XCB'
+        qt_extra_deps += x11_dep
+        qt_extra_flags += '-DQT_HAS_XCB'
         if xcb_damage_dep.found() and xcb_xfixes_dep.found()
             qt_extra_deps += [
                 xcb_render_dep,
@@ -629,16 +595,8 @@ if qt5_dep.found()
                 xcb_damage_dep,
                 xcb_xfixes_dep
             ]
-            qt_extra_flags += '-DQT5_HAS_X11_COMPOSITOR'
+            qt_extra_flags += '-DQT_HAS_X11_COMPOSITOR'
         endif
-    endif
-
-    # Qt5 wayland
-    wayland_qt5_dep = dependency('qt5', modules: ['WaylandClient'], required: false)
-
-    if wayland_qt5_dep.found()
-        qt_extra_deps += [wayland_qt5_dep]
-        qt_extra_flags += '-DQT5_HAS_WAYLAND'
     endif
 
     if get_option('qt_qml_debug')
@@ -646,14 +604,22 @@ if qt5_dep.found()
     endif
 
     #check private headers
-    if cpp.has_header('private/qquickitem_p.h', dependencies: qt5_dep) \
-      and cpp.has_header('private/qquickwindow_p.h', dependencies: qt5_dep)
-        qt_extra_flags += '-DQT5_DECLARATIVE_PRIVATE'
+    if cpp.has_header('private/qquickitem_p.h', dependencies: qt6_dep) \
+      and cpp.has_header('private/qquickwindow_p.h', dependencies: qt6_dep)
+        qt_extra_flags += '-DQT_DECLARATIVE_PRIVATE'
+    endif
+
+    if cpp.has_header('qpa/qplatformnativeinterface.h', dependencies: qt6_dep)
+        qt_extra_flags += '-DQT_GUI_PRIVATE'
+    endif
+
+    if cpp.has_header('private/qobject_p.h', dependencies: qt6_dep)
+        qt_extra_flags += '-DQT_CORE_PRIVATE'
     endif
 
     if host_system == 'windows'
         qt_cppargs += libcom_cppflags
-        qt_extra_flags += '-DQPNI_HEADER=<' + qt5_dep.version() + '/QtGui/qpa/qplatformnativeinterface.h>'
+        qt_extra_flags += '-DQPNI_HEADER=<' + qt6_dep.version() + '/QtGui/qpa/qplatformnativeinterface.h>'
     endif
 
     if not (host_system in ['windows', 'darwin'])
@@ -680,7 +646,26 @@ if qt5_dep.found()
                 'dependencies' : [gtk_dep]
             }
 
-            qt_extra_flags += '-DQT5_HAS_GTK'
+            qt_extra_flags += '-DQT_HAS_GTK'
+        endif
+    endif
+
+    if host_system == 'windows'
+        some_sources += files('maininterface/win32windoweffects_module.cpp',
+                              'maininterface/win32windoweffects_module.hpp')
+    else
+        kf6WindowSystem_dep = dependency('KF6WindowSystem',
+                                         version: '>=6.0.0',
+                                         required: false)
+        if (kf6WindowSystem_dep.found())
+            vlc_modules += {
+                'name' : 'qtwindoweffects',
+                'sources' : files(
+                    'maininterface/windoweffects_module.hpp',
+                    'maininterface/kwindowsystem_module.cpp',
+                ),
+                'dependencies' : [kf6WindowSystem_dep, qt6_dep]
+            }
         endif
     endif
 
@@ -688,23 +673,43 @@ if qt5_dep.found()
 
     vlc_modules += {
         'name' : 'qt',
-        'sources' : [qt5pre_files, qt5pre_qrc, qt_sources, some_sources],
-        'dependencies' : [qt_extra_deps, qt5_dep],
+        'sources' : [qt6pre_files, qt6pre_qrc, shader_targets, shaders_processed, qt_sources, some_sources],
+        'extra_files' : [shader_files],
+        'dependencies' : [qt_extra_deps, qt6_dep],
         'include_directories' : qt_include_dir,
         'c_args' : qt_extra_flags,
-        'cpp_args' : [qt_extra_flags, qt_cppargs]
+        'cpp_args' : [qt_extra_flags, qt_cppargs],
+        'link_args' : qt_link_args
     }
 
-    test_qt5_dep = dependency('qt5', modules: ['QuickTest'], required: false)
-    if test_qt5_dep.found()
+    test_qt6_dep = dependency('qt6', modules: ['QuickTest'], required: false)
+    if test_qt6_dep.found()
         qml_test = executable(
           'qml_test',
           files('tests/qml_test.cpp'),
-          qt5pre_qrc,
+          qt6pre_qrc,
           build_by_default: false,
-          dependencies: [test_qt5_dep],
+          dependencies: [test_qt6_dep],
           cpp_args: ['-DQUICK_TEST_SOURCE_DIR="' + meson.current_source_dir() + '/tests"']
         )
-        test('qml_test', qml_test, suite:'qt')
+        foreach test_name, test_file : qml_tests
+              test(test_name, qml_test, args: ['-input', test_file], suite:'qt')
+        endforeach
     endif
+
+    vlc_tests += {
+        'name': 'base_model_test',
+        'sources': files(
+            'tests/test_base_model.cpp',
+            'util/base_model.cpp',
+            'util/base_model.hpp',
+            'util/base_model_p.hpp'),
+        'moc_headers': files(
+            'util/base_model.hpp',
+            'util/listcache.hpp',
+            'util/locallistcacheloader.hpp'),
+        'suite': ['qt'],
+        'link_with': [libvlccore],
+        'dependencies': [qt6_dep, qt_extra_deps],
+    }
 endif

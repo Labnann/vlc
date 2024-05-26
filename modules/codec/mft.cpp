@@ -53,7 +53,10 @@ extern "C" {
 #include <mfidl.h>
 
 
-#if !defined(CODECAPI_AVDecVideoAcceleration_H264) // MINGW < 8
+#if !defined(CODECAPI_AVDecVideoAcceleration_H264) // MINGW < 8.0.1
+DEFINE_CODECAPI_GUID(AVDecVideoAcceleration_H264,  "f7db8a2f-4f48-4ee8-ae31-8b6ebe558ae2", 0xf7db8a2f, 0x4f48, 0x4ee8, 0xae, 0x31, 0x8b, 0x6e, 0xbe, 0x55, 0x8a, 0xe2)
+DEFINE_CODECAPI_GUID(AVDecVideoAcceleration_VC1,   "f7db8a30-4f48-4ee8-ae31-8b6ebe558ae2", 0xf7db8a30, 0x4f48, 0x4ee8, 0xae, 0x31, 0x8b, 0x6e, 0xbe, 0x55, 0x8a, 0xe2)
+DEFINE_CODECAPI_GUID(AVDecVideoAcceleration_MPEG2, "f7db8a2e-4f48-4ee8-ae31-8b6ebe558ae2", 0xf7db8a2e, 0x4f48, 0x4ee8, 0xae, 0x31, 0x8b, 0x6e, 0xbe, 0x55, 0x8a, 0xe2)
 #define CODECAPI_AVDecVideoAcceleration_H264  DEFINE_CODECAPI_GUIDNAMED(AVDecVideoAcceleration_H264)
 #define CODECAPI_AVDecVideoAcceleration_VC1   DEFINE_CODECAPI_GUIDNAMED(AVDecVideoAcceleration_VC1)
 #define CODECAPI_AVDecVideoAcceleration_MPEG2 DEFINE_CODECAPI_GUIDNAMED(AVDecVideoAcceleration_MPEG2)
@@ -91,6 +94,7 @@ vlc_module_begin()
     set_capability("audio decoder", 1)
     set_callbacks(Open, Close)
 
+#ifdef ENABLE_SOUT
     add_submodule()
     add_shortcut("mft")
     set_capability("audio encoder", 10) // less than DMO for now
@@ -100,6 +104,7 @@ vlc_module_begin()
     add_shortcut("mft")
     set_capability("video encoder", 10) // less than DMO for now
     set_callback(OpenMFTVideoEncoder)
+#endif
 vlc_module_end()
 
 class mft_sys_t : public vlc_mft_ref
@@ -308,7 +313,7 @@ typedef struct
 } pair_format_guid;
 
 #if defined(__MINGW64_VERSION_MAJOR)
-# if __MINGW64_VERSION_MAJOR < 10
+# if __MINGW64_VERSION_MAJOR < 10 && !defined(CODECAPI_AVDecVideoAcceleration_H264)
 // 8-bit luminance only
 // Older versions of mingw-w64 lack this GUID, but it was added in mingw-w64
 // git on 2021-07-11 (during __MINGW64_VERSION_MAJOR 10). Use a local
@@ -1930,6 +1935,7 @@ HRESULT mft_enc_video::ProcessOutput(vlc_logger *logger, block_t * & output)
     return S_OK;
 }
 
+#ifdef ENABLE_SOUT
 static block_t *EncodeVideoAsync(encoder_t *p_enc, picture_t *p_pic)
 {
     mft_enc_video *p_sys = static_cast<mft_enc_video*>(p_enc->p_sys);
@@ -2579,6 +2585,7 @@ error:
     EncoderClose(p_enc);
     return VLC_ENOTSUP;
 }
+#endif // !ENABLE_SOUT
 
 static int Open(vlc_object_t *p_this)
 {

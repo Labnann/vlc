@@ -16,10 +16,10 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
 
-import QtQuick 2.12
-import QtQuick.Controls 2.12
-import QtQuick.Layouts 1.12
-import QtQml.Models 2.12
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import QtQml.Models
 
 import org.videolan.vlc 0.1
 import org.videolan.medialib 0.1
@@ -66,17 +66,17 @@ Widgets.PageLoader {
     pageModel: [{
             name: "all",
             default: true,
-            displayText: I18n.qtr("All"),
+            displayText: qsTr("All"),
             url: "qrc:///medialibrary/VideoAllDisplay.qml"
         },{
             name: "playlists",
-            displayText: I18n.qtr("Playlists"),
+            displayText: qsTr("Playlists"),
             url: "qrc:///medialibrary/VideoPlaylistsDisplay.qml"
         }
     ]
 
     Accessible.role: Accessible.Client
-    Accessible.name: I18n.qtr("Video view")
+    Accessible.name: qsTr("Video view")
 
     onCurrentItemChanged: {
         // NOTE: We need bindings because the VideoAll model can change over time.

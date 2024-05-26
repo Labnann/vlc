@@ -16,8 +16,8 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
 
-import QtQuick 2.12
-import QtQuick.Templates 2.12 as T
+import QtQuick
+import QtQuick.Templates as T
 
 import org.videolan.vlc 0.1
 
@@ -58,7 +58,7 @@ T.Control {
                                                                   : 1.00
 
     Accessible.role: Accessible.Button
-    Accessible.name: I18n.qtr("Play/Pause")
+    Accessible.name: qsTr("Play/Pause")
     Accessible.checkable: true
     Accessible.checked: Player.playingState !== Player.PLAYING_STATE_PAUSED
                         && Player.playingState !== Player.PLAYING_STATE_STOPPED
@@ -110,22 +110,24 @@ T.Control {
 
     // Keys
 
-    Keys.onPressed: {
+    Keys.onPressed: (event) => {
         if (KeyHelper.matchOk(event) ) {
             if (!event.isAutoRepeat) {
                 _keyOkPressed = true
                 keyHoldTimer.restart()
+                innerRectangle.state = "diminished"
             }
             event.accepted = true
         }
         Navigation.defaultKeyAction(event)
     }
 
-    Keys.onReleased: {
+    Keys.onReleased: (event) => {
         if (KeyHelper.matchOk(event)) {
             if (!event.isAutoRepeat) {
                 _keyOkPressed = false
                 keyHoldTimer.stop()
+                innerRectangle.state = ""
                 if (Player.playingState !== Player.PLAYING_STATE_STOPPED)
                     MainPlaylistController.togglePlayPause()
             }
@@ -136,6 +138,7 @@ T.Control {
     // Functions
 
     function _pressAndHoldAction() {
+        innerRectangle.state = ""
         _keyOkPressed = false
         MainPlaylistController.stop()
     }
@@ -173,21 +176,26 @@ T.Control {
             }
         }
 
-        onPressed: {
+        onPressed: (mouse) => {
             if (!cursorInside) {
                 mouse.accepted = false
                 return
             }
 
             root.forceActiveFocus(Qt.MouseFocusReason)
+            innerRectangle.state = "diminished"
         }
 
-        onClicked: {
+        onReleased: {
+            innerRectangle.state = ""
+        }
+
+        onClicked: (mouse) => {
             MainPlaylistController.togglePlayPause()
             mouse.accepted = true
         }
 
-        onPressAndHold: {
+        onPressAndHold: (mouse) => {
             _pressAndHoldAction()
             mouse.accepted = true
         }
@@ -230,48 +238,90 @@ T.Control {
         implicitWidth: height
         implicitHeight: VLCStyle.icon_medium
 
-        // TODO: Qt >= 5.15 use inline component for the drop shadows
-        Widgets.DropShadowImage {
-            id: hoverShadow
-
+        component DropShadowImage : Widgets.DropShadowImage {
             anchors.centerIn: parent
 
             visible: opacity > 0
             opacity: 0
+
+            rectWidth: parent.width
+            rectHeight: parent.height
+            xRadius: parent.width
+            yRadius: xRadius
+        }
+
+        DropShadowImage {
+            id: hoverShadow
 
             blurRadius: VLCStyle.dp(9)
             yOffset: VLCStyle.dp(4)
 
-            color: VLCStyle.setColorAlpha(theme.accent, 0.29)
-
-            xRadius: parent.width
-            yRadius: xRadius
-
-            sourceSize: Qt.size(xRadius, yRadius)
+            color: theme.accent.alpha(0.29)
         }
 
-        Widgets.DropShadowImage {
+        DropShadowImage {
             id: focusShadow
-
-            anchors.centerIn: parent
-
-            visible: opacity > 0
-            opacity: 0
 
             blurRadius: VLCStyle.dp(14)
             yOffset: VLCStyle.dp(1)
 
-            color: VLCStyle.setColorAlpha(theme.accent, 1.0)
-
-            xRadius: parent.width
-            yRadius: xRadius
-
-            sourceSize: Qt.size(xRadius, yRadius)
+            color: theme.accent.alpha(1.0)
         }
 
-        Widgets.ScaledImage {
+        Rectangle {
             anchors.fill: parent
-            source: "qrc:/misc/play_button.svg"
+
+            radius: width
+
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: "#e25b01" }
+                GradientStop { position: 1.0; color: "#f89a06" }
+            }
+
+            Rectangle {
+                id: innerRectangle
+
+                color: "white"
+
+                anchors.fill: parent
+                anchors.margins: _diminished ? (parent.width / 2)
+                                             : VLCStyle.dp(2)
+
+                radius: width
+
+                property bool _diminished: false
+
+                onStateChanged: {
+                    if (state === "diminished") {
+                        marginBehavior.enabled = true
+                        bindingTimer.start()
+                    } else {
+                        bindingTimer.stop()
+                        marginBehavior.enabled = false
+                        _diminished = false
+                    }
+                }
+
+                Timer {
+                    // Do not immediately start the animation.
+                    // Give some time if the intention is not
+                    // to hold the button.
+                    id: bindingTimer
+                    interval: mouseArea.pressAndHoldInterval / 3
+                    onTriggered: innerRectangle._diminished = true
+                }
+
+                Behavior on anchors.margins {
+                    id: marginBehavior
+                    NumberAnimation {
+                        // Press and hold action must be triggered
+                        // as soon as the inner rectangle diminishes.
+                        // Subtract the interval here so that we satisfy
+                        // that condition.
+                        duration: mouseArea.pressAndHoldInterval - bindingTimer.interval
+                    }
+                }
+            }
         }
     }
 }

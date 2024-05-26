@@ -15,9 +15,7 @@
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
-import QtQuick 2.12
-
-import org.videolan.compat 0.1
+import QtQuick
 
 import "qrc:///style/"
 import "qrc:///util/Helpers.js" as Helpers
@@ -25,7 +23,7 @@ import "qrc:///util/Helpers.js" as Helpers
 FadingEdge {
     id: root
 
-    /* required */ property ListView listView
+    required property ListView listView
 
     sourceItem: listView.contentItem
 
@@ -40,17 +38,14 @@ FadingEdge {
                                                           : delegateItem.width) / 2
                            : (VLCStyle.margin_large * 2)
 
-    readonly property bool transitionsRunning: ((listView.add ? listView.add.running : false) ||
-                                                (listView.addDisplaced ? listView.addDisplaced.running : false) ||
-                                                (listView.populate ? listView.populate.running : false) ||
-                                                (listView.remove ? listView.remove.running : false) ||
-                                                (listView.removeDisplaced ? listView.removeDisplaced.running : false))
+    readonly property bool transitionsRunning: (listView.add?.running ||
+                                                listView.addDisplaced?.running ||
+                                                listView.populate?.running ||
+                                                listView.remove?.running ||
+                                                listView.removeDisplaced?.running) ?? false
 
-    // TODO: Use itemAtIndex(0) Qt >= 5.13
     // FIXME: Delegate with variable size
-    readonly property Item delegateItem: listView.contentItem.children.length > 0
-                                         ? listView.contentItem.children[listView.contentItem.children.length - 1]
-                                         : null
+    readonly property Item delegateItem: (listView.count > 0) ? listView.itemAtIndex(0) : null
 
     readonly property Item firstVisibleItem: {
         if (transitionsRunning || !delegateItem)
@@ -100,21 +95,21 @@ FadingEdge {
                                                       : !listView.atXBeginning) &&
                          (!firstVisibleItem ||
                          (!firstVisibleItem.activeFocus &&
-                          !Helpers.get(firstVisibleItem, "hovered", true)))
+                          !(firstVisibleItem?.hovered ?? true)))
 
     enableEndFade: _fadeRectEnoughSize &&
                    (orientation === Qt.Vertical ? !listView.atYEnd
                                                 : !listView.atXEnd) &&
                    (!lastVisibleItem ||
                    (!lastVisibleItem.activeFocus &&
-                    !Helpers.get(lastVisibleItem, "hovered", true)))
+                    !(lastVisibleItem?.hovered ?? true)))
 
-    BindingCompat on enableBeginningFade {
+    Binding on enableBeginningFade {
         when: !!listView.headerItem && (listView.headerPositioning !== ListView.InlineHeader)
         value: false
     }
 
-    BindingCompat on enableEndFade {
+    Binding on enableEndFade {
         when: !!listView.footerItem && (listView.footerPositioning !== ListView.InlineFooter)
         value: false
     }

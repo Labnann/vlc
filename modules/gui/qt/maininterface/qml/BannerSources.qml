@@ -16,16 +16,15 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
 
-import QtQuick 2.12
-import QtQuick.Controls 2.12
-import QtQuick.Templates 2.12 as T
-import QtQuick.Layouts 1.12
-import QtGraphicalEffects 1.12
-import QtQml.Models 2.12
-import QtQuick.Window 2.12
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Templates as T
+import QtQuick.Layouts
+import Qt5Compat.GraphicalEffects
+import QtQml.Models
+import QtQuick.Window
 
 import org.videolan.vlc 0.1
-import org.videolan.compat 0.1
 
 import "qrc:///style/"
 import "qrc:///playlist/" as PL
@@ -69,7 +68,7 @@ T.ToolBar {
         colorSet: ColorContext.Window
     }
 
-    BindingCompat {
+    Binding {
         target: MainCtx.search
         property: "pattern"
         value: searchBox.searchPattern
@@ -77,7 +76,9 @@ T.ToolBar {
 
     Connections {
         target: MainCtx.search
-        onAskShow: searchBox.expandAndFocus()
+        function onAskShow() {
+            searchBox.expandAndFocus()
+        }
     }
 
     background: Widgets.AcrylicBackground {
@@ -140,9 +141,9 @@ T.ToolBar {
 
                             Widgets.IconToolButton {
                                  id: history_back
-                                 size: VLCStyle.icon_banner
-                                 iconText: VLCIcons.back
-                                 text: I18n.qtr("Previous")
+                                 font.pixelSize: VLCStyle.icon_banner
+                                 text: VLCIcons.back
+                                 description: qsTr("Previous")
                                  height: VLCStyle.bannerButton_height
                                  width: VLCStyle.bannerButton_width
                                  onClicked: History.previous()
@@ -262,9 +263,9 @@ T.ToolBar {
                                 visible: MainCtx.hasGridListMode
                                 width: VLCStyle.bannerButton_width
                                 height: VLCStyle.bannerButton_height
-                                size: VLCStyle.icon_banner
-                                iconText: MainCtx.gridView ? VLCIcons.list : VLCIcons.grid
-                                text: I18n.qtr("List/Grid")
+                                font.pixelSize: VLCStyle.icon_banner
+                                text: MainCtx.gridView ? VLCIcons.list : VLCIcons.grid
+                                description: qsTr("List/Grid")
                                 onClicked: MainCtx.gridView = !MainCtx.gridView
                                 enabled: true
                             }
@@ -275,7 +276,7 @@ T.ToolBar {
                                 width: VLCStyle.bannerButton_width
                                 height: VLCStyle.bannerButton_height
 
-                                size: VLCStyle.icon_banner
+                                font.pixelSize: VLCStyle.icon_banner
 
                                 visible: MainCtx.sort.available
 
@@ -286,10 +287,12 @@ T.ToolBar {
                                 sortKey:  MainCtx.sort.criteria
                                 sortOrder: MainCtx.sort.order
 
-                                onSortSelected: {
+                                onSortSelected: (key) => {
                                     MainCtx.sort.criteria = key
                                 }
-                                onSortOrderSelected: MainCtx.sort.order = type
+                                onSortOrderSelected: (type) => {
+                                    MainCtx.sort.order = type
+                                }
                             }
                         }
 
@@ -406,9 +409,9 @@ T.ToolBar {
 
                                 checked: MainCtx.playlistVisible
 
-                                size: VLCStyle.icon_banner
-                                iconText: VLCIcons.playlist
-                                text: I18n.qtr("Playlist")
+                                font.pixelSize: VLCStyle.icon_banner
+                                text: VLCIcons.playlist
+                                description: qsTr("Playlist")
                                 width: VLCStyle.bannerButton_width
                                 height: VLCStyle.bannerButton_height
                                 highlighted: MainCtx.playlistVisible
@@ -432,7 +435,7 @@ T.ToolBar {
                                         }
                                     }
 
-                                    onEntered: {
+                                    onEntered: (drag) => {
                                         if (drag.hasUrls || Helpers.isValidInstanceOf(drag.source, Widgets.DragItem)) {
                                             drag.accept() // Not actually necessary, as it is accepted by default
                                         } else {
@@ -440,7 +443,7 @@ T.ToolBar {
                                         }
                                     }
 
-                                    onDropped: {
+                                    onDropped: (drop) => {
                                         if (plListView)
                                             plListView.acceptDrop(plListView.model.count, drop)
                                     }
@@ -460,9 +463,9 @@ T.ToolBar {
                                 id: menu_selector
 
                                 visible: !MainCtx.hasToolbarMenu
-                                size: VLCStyle.icon_banner
-                                iconText: VLCIcons.more
-                                text: I18n.qtr("Menu")
+                                font.pixelSize: VLCStyle.icon_banner
+                                text: VLCIcons.more
+                                description: qsTr("Menu")
                                 width: VLCStyle.bannerButton_width
                                 height: VLCStyle.bannerButton_height
                                 checked: contextMenu.shown
@@ -485,6 +488,6 @@ T.ToolBar {
 
 
         Keys.priority: Keys.AfterItem
-        Keys.onPressed: root.Navigation.defaultKeyAction(event)
+        Keys.onPressed: (event) => root.Navigation.defaultKeyAction(event)
     }
 }

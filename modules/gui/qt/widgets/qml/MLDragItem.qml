@@ -19,26 +19,26 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
 
-import QtQuick 2.12
+import QtQuick
 
 import org.videolan.medialib 0.1
 
 DragItem {
     id: root
 
-    /* required */ property MLModel mlModel: null
+    required property MLBaseModel mlModel
 
     // string => role for medialib id, data[id] will be pass to Medialib::mlInputItem for SharedInputItem
     property string mlIDRole: "id"
 
-    onRequestData: {
+    onRequestData: (indexes, resolve, reject) =>  {
         if (indexesFlat)
             mlModel.getDataFlat(indexes, resolve)
         else
             mlModel.getData(indexes, resolve)
     }
 
-    onRequestInputItems: {
+    onRequestInputItems: (indexes, data, resolve, reject) => {
         console.assert(mlIDRole)
         const inputIdList = data.map(o => o[root.mlIDRole])
         MediaLib.mlInputItem(inputIdList, resolve)

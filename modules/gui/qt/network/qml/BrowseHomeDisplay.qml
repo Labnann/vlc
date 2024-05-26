@@ -15,11 +15,11 @@
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
-import QtQuick 2.12
-import QtQuick.Controls 2.12
-import QtQuick.Templates 2.12 as T
-import QtQml.Models 2.12
-import QtQml 2.11
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Templates as T
+import QtQml.Models
+import QtQml
 
 import org.videolan.vlc 0.1
 
@@ -46,12 +46,15 @@ FocusScope {
     }
 
     property var sortModel: [
-        { text: I18n.qtr("Alphabetic"), criteria: "name"},
-        { text: I18n.qtr("Url"),        criteria: "mrl" }
+        { text: qsTr("Alphabetic"), criteria: "name"},
+        { text: qsTr("Url"),        criteria: "mrl" }
     ]
 
     readonly property bool hasGridListMode: true
     readonly property bool isSearchable: true
+
+    //behave like a Page
+    property var pagePrefix: []
 
     // Aliases
 
@@ -121,7 +124,7 @@ FocusScope {
 
         font.pixelSize: VLCStyle.fontHeight_xxlarge
         color: root.activeFocus ? theme.accent : theme.fg.primary
-        text: I18n.qtr("No network shares found")
+        text: qsTr("No network shares found")
     }
 
     ScrollView {
@@ -138,7 +141,8 @@ FocusScope {
             width: foldersSection.width
             height: implicitHeight
 
-            spacing: VLCStyle.margin_small
+            spacing: (MainCtx.gridView ? VLCStyle.gridView_spacing : VLCStyle.tableView_spacing) -
+                     VLCStyle.layoutTitle_top_padding
 
             BrowseDeviceView {
                 id: foldersSection
@@ -157,7 +161,7 @@ FocusScope {
                     searchPattern: MainCtx.search.pattern
                 }
 
-                title: I18n.qtr("My Folders")
+                title: qsTr("My Folders")
 
                 Navigation.parentItem: root
 
@@ -170,9 +174,9 @@ FocusScope {
                         root.Navigation.defaultNavigationDown()
                 }
 
-                onBrowse: root.browse(tree, reason)
+                onBrowse: (tree, reason) => root.browse(tree, reason)
 
-                onSeeAll: root.seeAllFolders(title, reason)
+                onSeeAll: (reason) => root.seeAllFolders(title, reason)
 
                 onActiveFocusChanged: _centerFlickableOnItem(foldersSection)
                 onCurrentIndexChanged: _centerFlickableOnItem(foldersSection)
@@ -202,7 +206,7 @@ FocusScope {
                 }
 
 
-                title: I18n.qtr("My Machine")
+                title: qsTr("My Machine")
 
                 Navigation.parentItem: root
 
@@ -220,9 +224,9 @@ FocusScope {
                         root.Navigation.defaultNavigationDown()
                 }
 
-                onBrowse: root.browse(tree, reason)
+                onBrowse: (tree, reason) => root.browse(tree, reason)
 
-                onSeeAll: root.seeAllDevices(title, model.sd_source, reason)
+                onSeeAll: (reason) => root.seeAllDevices(title, model.sd_source, reason)
 
                 onActiveFocusChanged: _centerFlickableOnItem(deviceSection)
                 onCurrentIndexChanged: _centerFlickableOnItem(deviceSection)
@@ -251,7 +255,7 @@ FocusScope {
                     searchPattern: MainCtx.search.pattern
                 }
 
-                title: I18n.qtr("My LAN")
+                title: qsTr("My LAN")
 
                 Navigation.parentItem: root
 
@@ -264,9 +268,9 @@ FocusScope {
                         root.Navigation.defaultNavigationUp()
                 }
 
-                onBrowse: root.browse(tree, reason)
+                onBrowse: (tree, reason) => root.browse(tree, reason)
 
-                onSeeAll: root.seeAllDevices(title, model.sd_source, reason)
+                onSeeAll: (reason) => root.seeAllDevices(title, model.sd_source, reason)
 
                 onActiveFocusChanged: _centerFlickableOnItem(lanSection)
                 onCurrentIndexChanged: _centerFlickableOnItem(lanSection)

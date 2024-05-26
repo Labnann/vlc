@@ -16,18 +16,17 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
 
-import QtQuick 2.12
+import QtQuick
 
 import "qrc:///widgets/" as Widgets
-import "qrc:///player/" as Player
 import "qrc:///style/"
 
 import org.videolan.vlc 0.1
 
-Widgets.IconControlButton {
+Widgets.IconToolButton {
     visible: Player.isInteractive
-    iconText: VLCIcons.ic_fluent_arrow_move
-    text: I18n.qtr("Navigation Buttons")
+    text: VLCIcons.ic_fluent_arrow_move
+    description: qsTr("Navigation Buttons")
 
     onClicked: MainCtx.navBoxToggled()
 }

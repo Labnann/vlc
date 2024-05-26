@@ -346,39 +346,40 @@ static subpicture_t *Filter( filter_t *p_filter, vlc_tick_t date )
     if( !p_spu )
         return NULL;
 
-    p_spu->b_absolute = true;
     p_spu->i_start = date;
     p_spu->i_stop = 0;
     p_spu->b_ephemer = true;
 
     vlc_vector_foreach(p_overlay, &p_sys->overlays)
     {
-        if (!p_overlay->b_active || p_overlay->format.i_chroma == 0)
+        if (!p_overlay->b_active || p_overlay->type == OVERLAY_UNSET)
             continue;
 
         subpicture_region_t *p_region;
 
-        if( p_overlay->format.i_chroma == 0 )
+        if( p_overlay->type == OVERLAY_IS_TEXT )
             p_region = subpicture_region_NewText();
         else
-            p_region = subpicture_region_ForPicture( &p_overlay->format, p_overlay->data.p_pic );
+            p_region = subpicture_region_ForPicture( NULL, p_overlay->data.p_pic );
         if( unlikely(p_region == NULL) )
         {
             break;
         }
 
         msg_Dbg( p_filter, "Displaying overlay: %4.4s, %d, %d, %d",
-                 (char*)&p_overlay->format.i_chroma, p_overlay->i_x, p_overlay->i_y,
+                 p_overlay->type == OVERLAY_IS_TEXT ? "TEXT" : (char*)&p_overlay->data.p_pic->format.i_chroma,
+                 p_overlay->i_x, p_overlay->i_y,
                  p_overlay->i_alpha );
 
-        if( p_overlay->format.i_chroma == 0 )
+        if( p_overlay->type == OVERLAY_IS_TEXT )
         {
-            video_format_Copy( &p_region->fmt, &p_overlay->format );
+            video_format_Setup( &p_region->fmt, 0, 0, 0, 0, 0, 0, 1 );
             p_region->p_text = text_segment_New( p_overlay->data.p_text );
             p_region->p_text->style = text_style_Duplicate( p_overlay->p_fontstyle );
         }
         p_region->i_x = p_overlay->i_x;
         p_region->i_y = p_overlay->i_y;
+        p_region->b_absolute = true;
         p_region->i_align = SUBPICTURE_ALIGN_LEFT | SUBPICTURE_ALIGN_TOP;
         p_region->i_alpha = p_overlay->i_alpha;
         vlc_spu_regions_push( &p_spu->regions, p_region );

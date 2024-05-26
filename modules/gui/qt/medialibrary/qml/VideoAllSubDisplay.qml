@@ -18,7 +18,7 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
 
-import QtQuick 2.12
+import QtQuick
 
 import org.videolan.vlc 0.1
 import org.videolan.medialib 0.1
@@ -37,7 +37,7 @@ VideoAll {
     property SortMenuVideo sortMenu: SortMenuVideo {
         ctx: MainCtx
 
-        onGrouping: MainCtx.grouping = grouping
+        onGrouping: (grouping) => { MainCtx.grouping = grouping }
     }
 
     // Private
@@ -50,15 +50,17 @@ VideoAll {
 
     // Settings
 
-    model: !!_meta ? _meta.model : null
+    model: _meta?.model ?? null
 
     contextMenu: Util.MLContextMenu { model: _meta ? _meta.model : null; showPlayAsAudioAction: true }
 
-    gridLabels: !!_meta ? _meta.gridLabels : root.getLabel
+    gridLabels: _meta?.gridLabels ?? root.getLabel
 
-    listLabels: !!_meta ? _meta.listLabels : root.getLabel
+    listLabels: _meta?.listLabels ?? root.getLabel
 
-    sectionProperty: !!_meta && !!_meta.sectionProperty ? _meta.sectionProperty : ""
+    sectionProperty: _meta?.sectionProperty ?? ""
+
+    headerPositioning: headerItem.model.count > 0 ? ListView.InlineHeader : ListView.OverlayHeader
 
     // Functions
 
@@ -90,15 +92,6 @@ VideoAll {
         }
     }
 
-    // VideoAll reimplementation
-
-    function setCurrentItemFocus(reason) {
-        if (headerItem && headerItem.focus)
-            headerItem.forceActiveFocus(reason) // continue watching section
-        else
-            setCurrentItemFocusDefault(reason)
-    }
-
     // VideoAll events reimplementation
 
     function onAction(indexes) { _meta.onAction(indexes) }
@@ -113,7 +106,9 @@ VideoAll {
 
     Connections {
         target: MainCtx
-        onGroupingChanged: root._updateMetaModel(MainCtx.grouping)
+        function onGroupingChanged() {
+            root._updateMetaModel(MainCtx.grouping)
+        }
     }
 
     Component.onCompleted: root._updateMetaModel(MainCtx.grouping)
@@ -181,11 +176,11 @@ VideoAll {
             }
 
             property var gridLabels: function (model) {
-                return root.getLabelGroup(model, I18n.qtr("%1 Videos"))
+                return root.getLabelGroup(model, qsTr("%1 Videos"))
             }
 
             property var listLabels: function (model) {
-                return root.getLabelGroup(model, I18n.qtr("%1"))
+                return root.getLabelGroup(model, qsTr("%1"))
             }
 
             function onAction(indexes) {
@@ -242,11 +237,11 @@ VideoAll {
             }
 
             property var gridLabels: function (model) {
-                return root.getLabelGroup(model, I18n.qtr("%1 Videos"))
+                return root.getLabelGroup(model, qsTr("%1 Videos"))
             }
 
             property var listLabels: function (model) {
-                return root.getLabelGroup(model, I18n.qtr("%1"))
+                return root.getLabelGroup(model, qsTr("%1"))
             }
 
             function onAction(indexes) {
@@ -268,12 +263,12 @@ VideoAll {
     header: VideoRecentVideos {
         width: root.width
 
-        // spacing between header and content
-        bottomPadding: VLCStyle.margin_normal
         leftPadding: root.leftPadding
         rightPadding: root.rightPadding
 
-        subtitleText: (root.model && root.model.count > 0) ? I18n.qtr("Videos") : ""
+        nbItemPerRow: root.currentItem?.nbItemPerRow ?? 0
+
+        subtitleText: (root.model && root.model.count > 0) ? qsTr("Videos") : ""
 
         Navigation.parentItem: root
 

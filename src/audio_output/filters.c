@@ -370,7 +370,7 @@ struct aout_filters
         (either the scaletempo filter or a resampler) */
     struct aout_filter resampler; /**< The resampler */
     int resampling; /**< Current resampling (Hz) */
-    const vlc_clock_t *clock_source;
+    vlc_clock_t *clock_source;
 
     unsigned count; /**< Number of filters */
     struct aout_filter tab[AOUT_MAX_FILTERS]; /**< Configured user filters
@@ -406,7 +406,7 @@ static int VisualizationCallback (vlc_object_t *obj, const char *var,
 
 struct filter_owner_sys
 {
-    const vlc_clock_t *clock_source;
+    vlc_clock_t *clock_source;
     vlc_clock_t *clock;
     vout_thread_t *vout;
 };
@@ -418,7 +418,9 @@ vout_thread_t *aout_filter_GetVout(filter_t *filter, const video_format_t *fmt)
     assert(owner_sys->clock == NULL);
     assert(owner_sys->vout == NULL);
 
+    vlc_clock_Lock(owner_sys->clock_source);
     vlc_clock_t *clock = vlc_clock_CreateSlave(owner_sys->clock_source, AUDIO_ES);
+    vlc_clock_Unlock(owner_sys->clock_source);
     if (clock == NULL)
         return NULL;
 
@@ -542,7 +544,7 @@ static int AppendRemapFilter(vlc_object_t *obj, aout_filters_t *restrict filters
     return ret;
 }
 
-aout_filters_t *aout_FiltersNewWithClock(vlc_object_t *obj, const vlc_clock_t *clock,
+aout_filters_t *aout_FiltersNewWithClock(vlc_object_t *obj, vlc_clock_t *clock,
                                          const audio_sample_format_t *restrict infmt,
                                          const audio_sample_format_t *restrict outfmt,
                                          const aout_filters_cfg_t *cfg)
@@ -700,7 +702,11 @@ static void aout_FiltersPipelineResetClock(const struct aout_filter *tab,
     {
         vlc_clock_t *clock = tab[i].clock;
         if (clock != NULL)
+        {
+            vlc_clock_Lock(clock);
             vlc_clock_Reset(clock);
+            vlc_clock_Unlock(clock);
+        }
     }
 }
 
@@ -717,7 +723,11 @@ static void aout_FiltersPipelineSetClockDelay(const struct aout_filter *tab,
     {
         vlc_clock_t *clock = tab[i].clock;
         if (clock != NULL)
+        {
+            vlc_clock_Lock(clock);
             vlc_clock_SetDelay(clock, delay);
+            vlc_clock_Unlock(clock);
+        }
     }
 }
 

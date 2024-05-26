@@ -102,10 +102,9 @@ static int vlc_vidsplit_Control(vout_display_t *vd, int query)
 
     switch (query) {
         case VOUT_DISPLAY_CHANGE_DISPLAY_SIZE:
-        case VOUT_DISPLAY_CHANGE_DISPLAY_FILLED:
-        case VOUT_DISPLAY_CHANGE_ZOOM:
         case VOUT_DISPLAY_CHANGE_SOURCE_ASPECT:
         case VOUT_DISPLAY_CHANGE_SOURCE_CROP:
+        case VOUT_DISPLAY_CHANGE_SOURCE_PLACE:
             return VLC_SUCCESS;
     }
     return VLC_EGENERIC;
@@ -287,6 +286,7 @@ static int vlc_vidsplit_Open(vout_display_t *vd,
                 .align = { 0, 0 } /* TODO */,
                 .fitting = VLC_VIDEO_FIT_SMALLER,
                 .zoom = { 1, 1 },
+                .full_fill = true,
             },
         };
         const char *modname = output->psz_module;

@@ -16,10 +16,10 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
 
-import QtQuick 2.12
-import QtQuick.Controls 2.12
-import QtQuick.Layouts 1.12
-import QtQml.Models 2.12
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import QtQml.Models
 
 import org.videolan.medialib 0.1
 import org.videolan.vlc 0.1
@@ -35,20 +35,25 @@ MainInterface.MainViewLoader {
 
     // Properties
 
-    readonly property int contentMargin: Helpers.get(currentItem, "contentLeftMargin", 0)
+    readonly property int contentLeftMargin: currentItem?.contentLeftMargin ?? 0
+    readonly property int contentRightMargin: currentItem?.contentRightMargin ?? 0
+
+    property bool fadingEdgeList: true
 
     // NOTE: Specify an optional header for the view.
     property Component header: null
 
-    property Item headerItem: Helpers.get(currentItem, "headerItem", null)
+    property Item headerItem: currentItem?.headerItem ?? null
 
-    readonly property int currentIndex: Helpers.get(currentItem, "currentIndex", -1)
+    property int headerPositioning: ListView.OverlayHeader
+
+    readonly property int currentIndex: currentItem?.currentIndex ?? -1
 
     // 'role' used for tableview's section text
-    /* required */ property string sectionProperty
+    required  property string sectionProperty
 
     // NOTE: The ContextMenu depends on the model so we have to provide it too.
-    /* required */ property var contextMenu
+    required property Util.MLContextMenu contextMenu
 
     // function(model) -> [strings....]
     // used to get grid labels per model item
@@ -67,8 +72,8 @@ MainInterface.MainViewLoader {
     emptyLabel: emptylabel
 
     sortModel: [
-        { text: I18n.qtr("Alphabetic"), criteria: "title"    },
-        { text: I18n.qtr("Duration"),   criteria: "duration" }
+        { text: qsTr("Alphabetic"), criteria: "title"    },
+        { text: qsTr("Duration"),   criteria: "duration" }
     ]
 
     // Functions
@@ -101,10 +106,16 @@ MainInterface.MainViewLoader {
 
     // Private events
 
+    setCurrentItemFocus: function (reason) {
+        if (headerItem && headerItem.Navigation.navigable)
+            headerItem.setCurrentItemFocus(reason)
+        else
+            setCurrentItemFocusDefault(reason)
+    }
+
     function _onNavigationUp() {
-        // NOTE: We are calling the header focus function when we have one.
-        if (headerItem && headerItem.focus)
-            headerItem.forceActiveFocus(Qt.TabFocusReason)
+        if (headerItem && headerItem.Navigation.navigable)
+            headerItem.setCurrentItemFocus(Qt.BacktabFocusReason)
         else
             Navigation.defaultNavigationUp()
     }
@@ -159,7 +170,7 @@ MainInterface.MainViewLoader {
 
             onActionAtIndex: root.onAction(selectionModel.selectedIndexes)
 
-            onItemDoubleClicked: root.onDoubleClick(model)
+            onItemDoubleClicked: model => root.onDoubleClick(model)
         }
     }
 
@@ -179,11 +190,13 @@ MainInterface.MainViewLoader {
 
             header: root.header
 
-            headerPositioning: ListView.InlineHeader
+            headerPositioning: root.headerPositioning
 
             activeFocusOnTab: true
 
             section.property: root.sectionProperty
+
+            fadingEdge.enableEndFade: root.fadingEdgeList
 
             // Navigation
 
@@ -193,13 +206,19 @@ MainInterface.MainViewLoader {
 
             // Events
 
-            onActionForSelection: root.onAction(selectionModel.selectedIndexes)
+            onActionForSelection: (selection) => {
+                root.onAction(selectionModel.selectedIndexes)
+            }
 
-            onItemDoubleClicked: root.onDoubleClick(model)
+            onItemDoubleClicked: (index, model) => root.onDoubleClick(model)
 
-            onContextMenuButtonClicked: root.contextMenu.popup(selectionModel.selectedIndexes, globalMousePos)
+            onContextMenuButtonClicked: (_,_,globalMousePos) => {
+                root.contextMenu.popup(selectionModel.selectedIndexes, globalMousePos)
+            }
 
-            onRightClick: root.contextMenu.popup(selectionModel.selectedIndexes, globalMousePos)
+            onRightClick: (_,_,globalMousePos) => {
+                root.contextMenu.popup(selectionModel.selectedIndexes, globalMousePos)
+            }
 
             coverLabels: root.listLabels
         }
@@ -214,7 +233,7 @@ MainInterface.MainViewLoader {
 
             focus: true
 
-            text: I18n.qtr("No video found\nPlease try adding sources, by going to the Browse tab")
+            text: qsTr("No video found\nPlease try adding sources, by going to the Browse tab")
 
             cover: VLCStyle.noArtVideoCover
 

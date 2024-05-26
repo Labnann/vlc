@@ -16,14 +16,13 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
 
-import QtQuick 2.12
-import QtQuick.Controls 2.12
-import QtQuick.Templates 2.12 as T
-import QtQuick.Layouts 1.12
-import QtQml.Models 2.12
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Templates as T
+import QtQuick.Layouts
+import QtQml.Models
 
 import org.videolan.vlc 0.1
-import org.videolan.compat 0.1
 
 import "qrc:///style/"
 import "qrc:///widgets/" as Widgets
@@ -62,10 +61,10 @@ T.Pane {
     enabled: visible
 
     Keys.priority: Keys.AfterItem
-    Keys.onPressed: root.Navigation.defaultKeyAction(event)
+    Keys.onPressed: (event) => root.Navigation.defaultKeyAction(event)
     Navigation.cancelAction: function() { History.previous(Qt.BacktabFocusReason) }
 
-    Accessible.name: I18n.qtr("Player controls")
+    Accessible.name: qsTr("Player controls")
 
     function showChapterMarks() {
         if (contentItem.trackPositionSlider)
@@ -156,7 +155,7 @@ T.Pane {
 
                 focus: true
 
-                Keys.onPressed: {
+                Keys.onPressed: (event) => {
                     Navigation.defaultKeyAction(event)
                 }
             },
@@ -243,15 +242,15 @@ T.Pane {
             Layout.rightMargin: VLCStyle.margin_large
 
             identifier: root.identifier
-            
+
             implicitHeight: MainCtx.pinVideoControls ? VLCStyle.controlLayoutHeightPinned
                                                      : VLCStyle.controlLayoutHeight
 
             Navigation.upItem: trackPositionSlider.enabled ? trackPositionSlider : root.Navigation.upItem
 
-            onRequestLockUnlockAutoHide: root.requestLockUnlockAutoHide(lock)
+            onRequestLockUnlockAutoHide: (lock) => root.requestLockUnlockAutoHide(lock)
 
-            onMenuOpened: root.applyMenu(menu)
+            onMenuOpened: (menu) => root.applyMenu(menu)
         }
     }
 }

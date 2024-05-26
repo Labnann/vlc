@@ -308,6 +308,11 @@ error:      wordfree(&we);
     }
 
     size_t count = we.we_wordc;
+    if (count == 0) {
+        ret = VLC_EGENERIC;
+        goto error;
+    }
+
     const char **args = vlc_alloc(count, sizeof (*args));
     if (unlikely(args == NULL))
     {
@@ -337,22 +342,19 @@ error:      wordfree(&we);
     }
 #endif
 
-    if (count > 0)
+    assert(count > 0);
+    const struct command **pp = tfind(&args[0], &sys->commands, cmdcmp);
+
+    if (pp != NULL)
     {
-        const struct command **pp = tfind(&args[0], &sys->commands, cmdcmp);
-
-        if (pp != NULL)
-        {
-            const struct command *c = *pp;
-
-            ret = c->handler.callback(cl, args, count, c->data);
-        }
-        else
-        {
-            cli_printf(cl, _("Unknown command `%s'. Type `help' for help."),
-                      args[0]);
-            ret = VLC_EGENERIC;
-        }
+        const struct command *c = *pp;;
+        ret = c->handler.callback(cl, args, count, c->data);
+    }
+    else
+    {
+        cli_printf(cl, _("Unknown command `%s'. Type `help' for help."),
+                  args[0]);
+        ret = VLC_EGENERIC;
     }
 
 #ifdef HAVE_WORDEXP
@@ -366,7 +368,7 @@ error:      wordfree(&we);
 
 #ifndef _WIN32
 static ssize_t cli_writev(struct cli_client *cl,
-                          const struct iovec *iov, unsigned iovlen)
+                          const struct iovec *iov, int iovlen)
 {
     ssize_t val;
 
@@ -827,7 +829,9 @@ static void *Run( void *data )
 static int Activate( vlc_object_t *p_this )
 {
     intf_thread_t *p_intf = (intf_thread_t*)p_this;
+#ifndef _WIN32
     struct cli_client *cl;
+#endif
     char *psz_host;
     int  *pi_socket = NULL;
 

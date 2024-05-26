@@ -16,9 +16,9 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
 
-import QtQuick 2.12
-import QtQuick.Controls 2.12
-import QtQml.Models 2.12
+import QtQuick
+import QtQuick.Controls
+import QtQml.Models
 
 import org.videolan.vlc 0.1
 import org.videolan.medialib 0.1
@@ -54,7 +54,9 @@ MainInterface.MainTableView {
 
             subCriterias: [ "duration" ],
 
-            text: I18n.qtr("Title"),
+            text: qsTr("Title"),
+
+            isSortable: false,
 
             headerDelegate: table.titleHeaderDelegate,
             colDelegate   : table.titleDelegate,
@@ -69,7 +71,9 @@ MainInterface.MainTableView {
         model: {
             criteria: "thumbnail",
 
-            text: I18n.qtr("Cover"),
+            text: qsTr("Cover"),
+
+            isSortable: false,
 
             type: "image",
 
@@ -84,7 +88,9 @@ MainInterface.MainTableView {
         model: {
             criteria: "title",
 
-            text: I18n.qtr("Title")
+            text: qsTr("Title"),
+
+            isSortable: false
         }
     }, {
         size: 1,
@@ -92,7 +98,9 @@ MainInterface.MainTableView {
         model: {
             criteria: "duration",
 
-            text: I18n.qtr("Duration"),
+            text: qsTr("Duration"),
+
+            isSortable: false,
 
             headerDelegate: table.timeHeaderDelegate,
             colDelegate   : table.timeColDelegate
@@ -114,17 +122,25 @@ MainInterface.MainTableView {
     // Events
     //---------------------------------------------------------------------------------------------
 
-    onActionForSelection: model.addAndPlay( selection )
-    onItemDoubleClicked: MediaLib.addAndPlay(model.id)
+    onActionForSelection: (selection) => model.addAndPlay( selection )
+    onItemDoubleClicked: (index, model) => MediaLib.addAndPlay(model.id)
 
 
-    onDropEntered: root._dropUpdatePosition(drag, index, delegate, before)
+    onDropEntered: (delegate, index, drag, before) => {
+        root._dropUpdatePosition(drag, index, delegate, before)
+    }
 
-    onDropUpdatePosition: root._dropUpdatePosition(drag, index, delegate, before)
+    onDropUpdatePosition: (delegate, index, drag, before) => {
+        root._dropUpdatePosition(drag, index, delegate, before)
+    }
 
-    onDropExited: root.hideLine(delegate)
+    onDropExited: (delegate, index, drag, before) => {
+        root.hideLine(delegate)
+    }
 
-    onDropEvent: root.applyDrop(drop, index, delegate, before)
+    onDropEvent: (delegate, index, drag, drop, before) => {
+        root.applyDrop(drop, index, delegate, before)
+    }
 
     //---------------------------------------------------------------------------------------------
     // Connections
@@ -134,7 +150,9 @@ MainInterface.MainTableView {
         target: root
 
         // NOTE: We want to hide the drop line when scrolling so its position stays relevant.
-        onContentYChanged: hideLine(_item)
+        function onContentYChanged() {
+            hideLine(_item)
+        }
     }
 
     //---------------------------------------------------------------------------------------------

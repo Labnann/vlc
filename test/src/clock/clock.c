@@ -176,13 +176,12 @@ static void tracer_ctx_PushStatus(struct tracer_ctx *ctx,
     assert(ret);
 }
 
-static void TracerTrace(void *opaque, vlc_tick_t ts, va_list entries)
+static void TracerTrace(void *opaque, vlc_tick_t ts,
+                        const struct vlc_tracer_trace *trace)
 {
     struct vlc_tracer *libvlc_tracer = opaque;
-    va_list copy;
-    va_copy(copy, entries);
 
-    struct vlc_tracer_entry entry = va_arg(entries, struct vlc_tracer_entry);
+    const struct vlc_tracer_entry *entry = trace->entries;
 
     bool is_render = false, is_render_video = false, is_status = false;
     unsigned nb_update = 0;
@@ -191,55 +190,55 @@ static void TracerTrace(void *opaque, vlc_tick_t ts, va_list entries)
     vlc_tick_t render_video_pts = VLC_TICK_INVALID;
     enum tracer_event_status status = 0;
 
-    while (entry.key != NULL)
+    while (entry->key != NULL)
     {
-        switch (entry.type)
+        switch (entry->type)
         {
             case VLC_TRACER_INT:
                 if (!is_render)
                     continue;
                 assert(!is_status);
 
-                if (strcmp(entry.key, "offset") == 0)
+                if (strcmp(entry->key, "offset") == 0)
                 {
                     nb_update++;
-                    offset = VLC_TICK_FROM_NS(entry.value.integer);
+                    offset = VLC_TICK_FROM_NS(entry->value.integer);
                 }
-                else if (strcmp(entry.key, "render_pts") == 0)
-                    render_video_pts = VLC_TICK_FROM_NS(entry.value.integer);
+                else if (strcmp(entry->key, "render_pts") == 0)
+                    render_video_pts = VLC_TICK_FROM_NS(entry->value.integer);
                 break;
             case VLC_TRACER_DOUBLE:
                 if (!is_render)
                     continue;
                 assert(!is_status);
 
-                if (strcmp(entry.key, "coeff") == 0)
+                if (strcmp(entry->key, "coeff") == 0)
                 {
                     nb_update++;
-                    coeff = entry.value.double_;
+                    coeff = entry->value.double_;
                 }
                 break;
             case VLC_TRACER_STRING:
-                if (strcmp(entry.key, "type") == 0)
+                if (strcmp(entry->key, "type") == 0)
                 {
-                    if (strcmp(entry.value.string, "RENDER") == 0)
+                    if (strcmp(entry->value.string, "RENDER") == 0)
                         is_render = true;
                 }
-                else if (strcmp(entry.key, "id") == 0)
+                else if (strcmp(entry->key, "id") == 0)
                 {
-                    if (strcmp(entry.value.string, "video") == 0)
+                    if (strcmp(entry->value.string, "video") == 0)
                         is_render_video= true;
                 }
 
                 if (!is_render)
                     continue;
                 /* Assert that there is no "reset_bad_source" */
-                if (strcmp(entry.key, "event") == 0)
+                if (strcmp(entry->key, "event") == 0)
                 {
                     is_status = true;
-                    if (strcmp(entry.value.string, "reset_bad_source") == 0)
+                    if (strcmp(entry->value.string, "reset_bad_source") == 0)
                         status = TRACER_EVENT_STATUS_RESET_BADSOURCE;
-                    else if (strcmp(entry.value.string, "reset_user") == 0)
+                    else if (strcmp(entry->value.string, "reset_user") == 0)
                         status = TRACER_EVENT_STATUS_RESET_USER;
                     else
                         vlc_assert_unreachable();
@@ -248,7 +247,7 @@ static void TracerTrace(void *opaque, vlc_tick_t ts, va_list entries)
                 break;
             default: vlc_assert_unreachable();
         }
-        entry = va_arg(entries, struct vlc_tracer_entry);
+        entry++;
     }
 
     if (libvlc_tracer != NULL)
@@ -260,9 +259,8 @@ static void TracerTrace(void *opaque, vlc_tick_t ts, va_list entries)
         /* Use the original ts for the "render_pts" entry */
         vlc_tick_t tracer_ts = render_video_pts != VLC_TICK_INVALID ?
                                ts : tracer_ctx.forced_ts;
-        vlc_tracer_vaTraceWithTs(libvlc_tracer, tracer_ts, copy);
+        (vlc_tracer_TraceWithTs)(libvlc_tracer, tracer_ts, trace);
     }
-    va_end(copy);
 
     if (!is_render)
         return;
@@ -317,6 +315,7 @@ static void play_scenario(libvlc_int_t *vlc, struct vlc_tracer *tracer,
     vlc_clock_main_t *mainclk = vlc_clock_main_New(logger, tracer);
     assert(mainclk != NULL);
 
+    vlc_clock_main_Lock(mainclk);
     vlc_clock_t *master = vlc_clock_main_CreateMaster(mainclk, scenario->name,
                                                       NULL, NULL);
     assert(master != NULL);
@@ -327,6 +326,7 @@ static void play_scenario(libvlc_int_t *vlc, struct vlc_tracer *tracer,
     vlc_clock_t *slave = vlc_clock_main_CreateSlave(mainclk, slave_name, VIDEO_ES,
                                                     NULL, NULL);
     assert(slave != NULL);
+    vlc_clock_main_Unlock(mainclk);
 
     const struct clock_ctx ctx = {
         .mainclk = mainclk,
@@ -367,10 +367,12 @@ static void play_scenario(libvlc_int_t *vlc, struct vlc_tracer *tracer,
         {
             while (video_system < expected_system + scenario->stream_increment)
             {
+                vlc_clock_Lock(ctx.slave);
                 vlc_tick_t play_date =
                     vlc_clock_ConvertToSystem(ctx.slave, video_system, video_ts,
                                               1.0f);
                 vlc_clock_Update(ctx.slave, play_date, video_ts, 1.0f);
+                vlc_clock_Unlock(ctx.slave);
                 video_system += video_increment;
                 video_ts += video_increment;
             }
@@ -456,8 +458,10 @@ static void normal_update(const struct clock_ctx *ctx, size_t index,
     (void) index;
     const struct clock_scenario *scenario = ctx->scenario;
 
+    vlc_clock_Lock(ctx->master);
     vlc_tick_t drift =
         vlc_clock_Update(ctx->master, *system, stream, 1.0f);
+    vlc_clock_Unlock(ctx->master);
     /* The master can't drift */
     assert(drift == VLC_TICK_INVALID);
 
@@ -526,9 +530,11 @@ static void normal_check(const struct clock_ctx *ctx, size_t update_count,
         }
     }
 
+    vlc_clock_Lock(ctx->slave);
     vlc_tick_t converted =
         vlc_clock_ConvertToSystem(ctx->slave, expected_system_end,
                                   stream_end, 1.0f);
+    vlc_clock_Unlock(ctx->slave);
     assert(converted == expected_system_end);
 }
 
@@ -545,8 +551,10 @@ static void lowprecision_update(const struct clock_ctx *ctx, size_t index,
     vlc_tick_t imprecision = rand() % VLC_TICK_FROM_MS(5);
     *system = base_system + imprecision;
 
+    vlc_clock_Lock(ctx->master);
     vlc_tick_t drift =
         vlc_clock_Update(ctx->master, *system, stream, 1.0f);
+    vlc_clock_Unlock(ctx->master);
     /* The master can't drift */
     assert(drift == VLC_TICK_INVALID);
 }
@@ -580,8 +588,10 @@ static void drift_update(const struct clock_ctx *ctx, size_t index,
     (void) index;
     const struct clock_scenario *scenario = ctx->scenario;
 
+    vlc_clock_Lock(ctx->master);
     vlc_tick_t drift =
         vlc_clock_Update(ctx->master, *system, stream, 1.0f);
+    vlc_clock_Unlock(ctx->master);
     /* The master can't drift */
     assert(drift == VLC_TICK_INVALID);
 
@@ -602,9 +612,11 @@ static void drift_check(const struct clock_ctx *ctx, size_t update_count,
 
     check_no_event_error(update_count);
 
+    vlc_clock_Lock(ctx->slave);
     vlc_tick_t converted =
         vlc_clock_ConvertToSystem(ctx->slave, expected_system_end,
                                   stream_end, 1.0f);
+    vlc_clock_Unlock(ctx->slave);
 
     assert(converted - expected_system_end == scenario->total_drift_duration);
 }
@@ -615,8 +627,10 @@ static void drift_sudden_update(const struct clock_ctx *ctx, size_t index,
     (void) index;
     const struct clock_scenario *scenario = ctx->scenario;
 
+    vlc_clock_Lock(ctx->slave);
     vlc_tick_t drift =
         vlc_clock_Update(ctx->master, *system, stream, 1.0f);
+    vlc_clock_Unlock(ctx->slave);
     /* The master can't drift */
     assert(drift == VLC_TICK_INVALID);
 
@@ -635,16 +649,26 @@ static void pause_common(const struct clock_ctx *ctx, vlc_clock_t *updater)
     const vlc_tick_t pause_duration = VLC_TICK_FROM_MS(20);
     vlc_tick_t system = system_start;
 
+    vlc_clock_Lock(updater);
     vlc_clock_Update(updater, system, 1, 1.0f);
+    vlc_clock_Unlock(updater);
 
     system += VLC_TICK_FROM_MS(10);
 
+    vlc_clock_main_Lock(ctx->mainclk);
     vlc_clock_main_ChangePause(ctx->mainclk, system, true);
+    vlc_clock_main_Unlock(ctx->mainclk);
+
     system += pause_duration;
+
+    vlc_clock_main_Lock(ctx->mainclk);
     vlc_clock_main_ChangePause(ctx->mainclk, system, false);
+    vlc_clock_main_Unlock(ctx->mainclk);
     system += 1;
 
+    vlc_clock_Lock(ctx->slave);
     vlc_tick_t converted = vlc_clock_ConvertToSystem(ctx->slave, system, 1, 1.0f);
+    vlc_clock_Unlock(ctx->slave);
     assert(converted == system_start + pause_duration);
 }
 
@@ -656,8 +680,10 @@ static void master_pause_run(const struct clock_ctx *ctx)
 static void monotonic_pause_run(const struct clock_ctx *ctx)
 {
     /* Don't add any delay for the first monotonic ref point  */
+    vlc_clock_main_Lock(ctx->mainclk);
     vlc_clock_main_SetInputDejitter(ctx->mainclk, 0);
     vlc_clock_main_SetDejitter(ctx->mainclk, 0);
+    vlc_clock_main_Unlock(ctx->mainclk);
 
     pause_common(ctx, ctx->slave);
 }
@@ -667,14 +693,20 @@ static void convert_paused_common(const struct clock_ctx *ctx, vlc_clock_t *upda
     const vlc_tick_t system_start = vlc_tick_now();
     vlc_tick_t system = system_start;
 
+    vlc_clock_Lock(updater);
     vlc_clock_Update(updater, system_start, 1, 1.0f);
+    vlc_clock_Unlock(updater);
 
     system += VLC_TICK_FROM_MS(10);
 
+    vlc_clock_main_Lock(ctx->mainclk);
     vlc_clock_main_ChangePause(ctx->mainclk, system, true);
+    vlc_clock_main_Unlock(ctx->mainclk);
     system += 1;
 
+    vlc_clock_Lock(ctx->slave);
     vlc_tick_t converted = vlc_clock_ConvertToSystem(ctx->slave, system, 1, 1.0f);
+    vlc_clock_Unlock(ctx->slave);
     assert(converted == system_start);
 }
 
@@ -686,13 +718,15 @@ static void master_convert_paused_run(const struct clock_ctx *ctx)
 static void monotonic_convert_paused_run(const struct clock_ctx *ctx)
 {
     /* Don't add any delay for the first monotonic ref point  */
+    vlc_clock_main_Lock(ctx->mainclk);
     vlc_clock_main_SetInputDejitter(ctx->mainclk, 0);
     vlc_clock_main_SetDejitter(ctx->mainclk, 0);
+    vlc_clock_main_Unlock(ctx->mainclk);
 
     convert_paused_common(ctx, ctx->slave);
 }
 
-#define VLC_TICK_24H VLC_TICK_FROM_SEC(24 * 60 * 60)
+#define VLC_TICK_12H VLC_TICK_FROM_SEC(12 * 60 * 60)
 #define VLC_TICK_2H VLC_TICK_FROM_SEC(2 * 60 * 60)
 #define DEFAULT_STREAM_INCREMENT VLC_TICK_FROM_MS(100)
 
@@ -740,20 +774,20 @@ static struct clock_scenario clock_scenarios[] = {
     .check = drift_check,
 },
 {
-    .name = "drift_864",
-    .desc = "a drift of 864ms in 24h is handled",
+    .name = "drift_432",
+    .desc = "a drift of 432ms in 12h is handled",
     .type = CLOCK_SCENARIO_UPDATE,
-    INIT_SYSTEM_STREAM_TIMING(VLC_TICK_24H, DEFAULT_STREAM_INCREMENT, 0),
-    .total_drift_duration = VLC_TICK_FROM_MS(864),
+    INIT_SYSTEM_STREAM_TIMING(VLC_TICK_12H, DEFAULT_STREAM_INCREMENT, 0),
+    .total_drift_duration = VLC_TICK_FROM_MS(432),
     .update = drift_update,
     .check = drift_check,
 },
 {
-    .name = "drift_-864",
-    .desc = "a drift of -864ms in 24h is handled",
+    .name = "drift_-432",
+    .desc = "a drift of -432ms in 12h is handled",
     .type = CLOCK_SCENARIO_UPDATE,
-    INIT_SYSTEM_STREAM_TIMING(VLC_TICK_24H, DEFAULT_STREAM_INCREMENT, 0),
-    .total_drift_duration = -VLC_TICK_FROM_MS(864),
+    INIT_SYSTEM_STREAM_TIMING(VLC_TICK_12H, DEFAULT_STREAM_INCREMENT, 0),
+    .total_drift_duration = -VLC_TICK_FROM_MS(432),
     .update = drift_update,
     .check = drift_check,
 },
@@ -761,8 +795,8 @@ static struct clock_scenario clock_scenarios[] = {
     .name = "drift_sudden",
     .desc = "a sudden drift is handled",
     .type = CLOCK_SCENARIO_UPDATE,
-    INIT_SYSTEM_STREAM_TIMING(VLC_TICK_24H, DEFAULT_STREAM_INCREMENT, 0),
-    .total_drift_duration = VLC_TICK_FROM_MS(864),
+    INIT_SYSTEM_STREAM_TIMING(VLC_TICK_12H, DEFAULT_STREAM_INCREMENT, 0),
+    .total_drift_duration = VLC_TICK_FROM_MS(432),
     .update = drift_sudden_update,
     .check = drift_check,
 },
@@ -796,4 +830,6 @@ int main(int argc, const char *argv[])
 {
     test_init();
     run_scenarios(argc, argv, clock_scenarios, ARRAY_SIZE(clock_scenarios));
+
+    return EXIT_SUCCESS;
 }

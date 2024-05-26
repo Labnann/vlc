@@ -363,27 +363,27 @@ static void RenderYUVP( const subpicture_region_t *p_region_in,
     YUVFromXRGB( p_line->p_character[0].p_style->i_font_color, &i_y, &i_u, &i_v );
 
     /* Build palette */
-    p_region->fmt.p_palette->i_entries = 16;
+    p_region->p_picture->format.p_palette->i_entries = 16;
     for( i = 0; i < 8; i++ )
     {
-        p_region->fmt.p_palette->palette[i][0] = 0;
-        p_region->fmt.p_palette->palette[i][1] = 0x80;
-        p_region->fmt.p_palette->palette[i][2] = 0x80;
-        p_region->fmt.p_palette->palette[i][3] = (int)pi_gamma[i] * i_alpha / 255;
+        p_region->p_picture->format.p_palette->palette[i][0] = 0;
+        p_region->p_picture->format.p_palette->palette[i][1] = 0x80;
+        p_region->p_picture->format.p_palette->palette[i][2] = 0x80;
+        p_region->p_picture->format.p_palette->palette[i][3] = (int)pi_gamma[i] * i_alpha / 255;
     }
-    for( i = 8; i < p_region->fmt.p_palette->i_entries; i++ )
+    for( i = 8; i < p_region->p_picture->format.p_palette->i_entries; i++ )
     {
-        p_region->fmt.p_palette->palette[i][0] = i * 16 * i_y / 256;
-        p_region->fmt.p_palette->palette[i][1] = i_u;
-        p_region->fmt.p_palette->palette[i][2] = i_v;
-        p_region->fmt.p_palette->palette[i][3] = (int)pi_gamma[i] * i_alpha / 255;
+        p_region->p_picture->format.p_palette->palette[i][0] = i * 16 * i_y / 256;
+        p_region->p_picture->format.p_palette->palette[i][1] = i_u;
+        p_region->p_picture->format.p_palette->palette[i][2] = i_v;
+        p_region->p_picture->format.p_palette->palette[i][3] = (int)pi_gamma[i] * i_alpha / 255;
     }
 
     p_dst = p_region->p_picture->Y_PIXELS;
     i_pitch = p_region->p_picture->Y_PITCH;
 
     /* Initialize the region pixels */
-    memset( p_dst, 0, i_pitch * p_region->fmt.i_height );
+    memset( p_dst, 0, i_pitch * p_region->p_picture->format.i_height );
 
     for( ; p_line != NULL; p_line = p_line->p_next )
     {
@@ -416,13 +416,13 @@ static void RenderYUVP( const subpicture_region_t *p_region_in,
         uint8_t *p_top = p_dst; /* Use 1st line as a cache */
         uint8_t left, current;
 
-        for( y = 1; y < p_region->fmt.i_height - 1; y++ )
+        for( y = 1; y < p_region->p_picture->format.i_height - 1; y++ )
         {
-            if( y > 1 ) memcpy( p_top, p_dst, p_region->fmt.i_width );
+            if( y > 1 ) memcpy( p_top, p_dst, p_region->p_picture->format.i_width );
             p_dst += p_region->p_picture->Y_PITCH;
             left = 0;
 
-            for( x = 1; x < p_region->fmt.i_width - 1; x++ )
+            for( x = 1; x < p_region->p_picture->format.i_width - 1; x++ )
             {
                 current = p_dst[x];
                 p_dst[x] = ( 8 * (int)p_dst[x] + left + p_dst[x+1] + p_top[x -1]+ p_top[x] + p_top[x+1] +
@@ -430,7 +430,7 @@ static void RenderYUVP( const subpicture_region_t *p_region_in,
                 left = current;
             }
         }
-        memset( p_top, 0, p_region->fmt.i_width );
+        memset( p_top, 0, p_region->p_picture->format.i_width );
     }
 }
 
@@ -616,7 +616,6 @@ static inline void RenderAXYZ( filter_t *p_filter,
                               const FT_BBox *p_regionbbox,
                               const FT_BBox *p_paddedtextbbox,
                               const FT_BBox *p_textbbox,
-                              vlc_fourcc_t i_chroma,
                               const ft_drawing_functions *draw )
 {
     filter_sys_t *p_sys = p_filter->p_sys;
@@ -1063,22 +1062,19 @@ static subpicture_region_t *Render( filter_t *p_filter,
     /* Avoid useless pixels:
         *        reshrink/trim Region Box to padded text one,
         *        but update offsets to keep position and have same rendering */
-//        if( (bboxcolor & 0xFF) == 0 )
-    {
-        regionbbox = paddedbbox;
-    }
+    FT_BBox renderbbox;
+    // if( (bboxcolor & 0xFF) == 0 )
+        renderbbox = paddedbbox;
+    // else
+    //     renderbbox = regionbbox;
 
     video_format_t fmt;
     video_format_Init( &fmt, 0 );
     fmt.i_width          =
-    fmt.i_visible_width  = regionbbox.xMax - regionbbox.xMin;
+    fmt.i_visible_width  = renderbbox.xMax - renderbbox.xMin;
     fmt.i_height         =
-    fmt.i_visible_height = regionbbox.yMax - regionbbox.yMin;
+    fmt.i_visible_height = renderbbox.yMax - renderbbox.yMin;
     fmt.i_sar_num = fmt.i_sar_den = 1;
-    fmt.transfer  = p_region_in->fmt.transfer;
-    fmt.primaries = p_region_in->fmt.primaries;
-    fmt.space     = p_region_in->fmt.space;
-    fmt.mastering = p_region_in->fmt.mastering;
 
     for( const vlc_fourcc_t *p_chroma = p_chroma_list; *p_chroma != 0; p_chroma++ )
     {
@@ -1088,12 +1084,17 @@ static subpicture_region_t *Render( filter_t *p_filter,
         if (unlikely(region == NULL))
             continue;
 
+        region->p_picture->format.transfer  = p_region_in->fmt.transfer;
+        region->p_picture->format.primaries = p_region_in->fmt.primaries;
+        region->p_picture->format.space     = p_region_in->fmt.space;
+        region->p_picture->format.mastering = p_region_in->fmt.mastering;
+
         region->fmt.i_sar_num = p_region_in->fmt.i_sar_num;
         region->fmt.i_sar_den = p_region_in->fmt.i_sar_den;
 
         if( *p_chroma == VLC_CODEC_YUVP )
             RenderYUVP( p_region_in, region, text_block.p_laid,
-                                &regionbbox, &bbox );
+                                &renderbbox, &bbox );
         else
         {
             const ft_drawing_functions *func;
@@ -1131,14 +1132,9 @@ static subpicture_region_t *Render( filter_t *p_filter,
             }
 
             RenderAXYZ( p_filter, p_region_in, region, text_block.p_laid,
-                                 &regionbbox, &paddedbbox, &bbox,
-                                 *p_chroma,
-                                 func );
+                                 &renderbbox, &paddedbbox, &bbox, func );
         }
 
-        /* Avoid useless pixels:
-         *        reshrink/trim Region Box to padded text one,
-         *        but update offsets to keep position and have same rendering */
 //      if( (bboxcolor & 0xFF) == 0 )
         {
             region->i_x = (paddedbbox.xMin - regionbbox.xMin) + p_region_in->i_x;

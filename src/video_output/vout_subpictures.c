@@ -37,6 +37,7 @@
 #include <vlc_filter.h>
 #include <vlc_spu.h>
 #include <vlc_vector.h>
+#include <vlc_vout_display.h>
 
 #include "../libvlc.h"
 #include "vout_internal.h"
@@ -76,6 +77,14 @@ typedef struct VLC_VECTOR(struct spu_channel) spu_channel_vector;
 typedef struct VLC_VECTOR(subpicture_t *) spu_prerender_vector;
 #define SPU_CHROMALIST_COUNT 10
 
+struct subtitle_position_cache
+{
+    const subpicture_region_t *region;
+    int x, y;
+    bool is_active;
+};
+typedef struct VLC_VECTOR(struct subtitle_position_cache) subtitles_positions_vector;
+
 struct spu_private_t {
     vlc_mutex_t  lock;            /* lock to protect all following fields */
     input_thread_t *input;
@@ -97,12 +106,14 @@ struct spu_private_t {
 
     int margin;                        /**< force position of a subpicture */
     /**
-     * Move the secondary subtites vertically.
+     * Move the secondary subtitles vertically.
      * Note: Primary sub margin is applied to all sub tracks and is absolute.
      * Secondary sub margin is not absolute to enable overlap detection.
      */
     int secondary_margin;
     int secondary_alignment;       /**< Force alignment for secondary subs */
+    subtitles_positions_vector subs_pos;
+
     video_palette_t palette;              /**< force palette of subpicture */
 
     /* Subpiture filters */
@@ -124,6 +135,8 @@ struct spu_private_t {
         subpicture_t   *p_processed;
         video_format_t  fmtsrc;
         video_format_t  fmtdst;
+        bool            spu_in_full_window;
+        vout_display_place_t video_position;
         vlc_fourcc_t    chroma_list[SPU_CHROMALIST_COUNT+1];
         bool            live;
     } prerender;
@@ -192,19 +205,43 @@ static void spu_channel_EarlyRemoveLate(spu_private_t *sys,
                                         struct spu_channel *channel,
                                         vlc_tick_t system_now)
 {
-    /* Trying to have a reasonable hint to remove early from queue
-     * SPU that have no chance to be rendered */
+    if(channel->entries.size == 0)
+        return;
+    /* Find first display time that will expire ephemer SPU and store it's enqueue
+     * order. Ephemer really expires on next SPU activation, or if it has a valid
+     * stop time */
+    const spu_render_entry_t *last = &channel->entries.data[channel->entries.size-1];
+    vlc_tick_t minactivespu = last->start;
+    int64_t minactivespuorder = last->subpic->i_order;
+    for (size_t i = 0; i < channel->entries.size - 1; i++)
+    {
+        const spu_render_entry_t *entry = &channel->entries.data[i];
+        if(!entry->subpic->b_ephemer &&
+           spu_HasAlreadyExpired(entry->start, entry->stop, system_now))
+            continue;
+        if(minactivespu >= entry->start)
+        {
+            minactivespu = entry->start;
+            if(minactivespuorder > entry->subpic->i_order)
+                minactivespuorder = entry->subpic->i_order;
+        }
+    }
+
     for (size_t i = 0; i < channel->entries.size;)
     {
         const spu_render_entry_t *entry = &channel->entries.data[i];
-
-        if(spu_HasAlreadyExpired(entry->start, entry->stop, system_now))
+        /* !warn: do not simplify using order only. There can be multiple SPU
+         * lines active at a same time, while ephemer ones are always expired
+         * by next activated SPU in enqueue order */
+        if((entry->subpic->b_ephemer &&
+            entry->subpic->i_order < minactivespuorder) ||
+            spu_HasAlreadyExpired(entry->start, entry->stop, system_now))
         {
             spu_Channel_CleanEntry(sys, &channel->entries.data[i]);
             vlc_vector_remove(&channel->entries, i);
+            continue;
         }
-        else
-            i++;
+        i++;
     }
 }
 
@@ -356,6 +393,14 @@ static void region_FixFmt(subpicture_region_t *region)
         region->fmt.space = COLOR_SPACE_SRGB;
     if (region->fmt.color_range == COLOR_RANGE_UNDEF)
         region->fmt.color_range = COLOR_RANGE_FULL;
+    if (region->p_picture->format.transfer == TRANSFER_FUNC_UNDEF)
+        region->p_picture->format.transfer = TRANSFER_FUNC_SRGB;
+    if (region->p_picture->format.primaries == COLOR_PRIMARIES_UNDEF)
+        region->p_picture->format.primaries = COLOR_PRIMARIES_SRGB;
+    if (region->p_picture->format.space == COLOR_SPACE_UNDEF)
+        region->p_picture->format.space = COLOR_SPACE_SRGB;
+    if (region->p_picture->format.color_range == COLOR_RANGE_UNDEF)
+        region->p_picture->format.color_range = COLOR_RANGE_FULL;
 }
 
 static subpicture_region_t *SpuRenderText(spu_t *spu,
@@ -383,6 +428,7 @@ static subpicture_region_t *SpuRenderText(spu_t *spu,
 
     text->fmt_out.video.i_height =
     text->fmt_out.video.i_visible_height = output_height;
+    assert(region->i_x != INT_MAX && region->i_y != INT_MAX);
 
     subpicture_region_t *rendered_region = text->ops->render(text, region, chroma_list);
     assert(rendered_region == NULL || !subpicture_region_IsText(rendered_region));
@@ -536,23 +582,109 @@ static void SpuAreaFixOverlap(spu_area_t *dst,
 }
 
 
-static void SpuAreaFitInside(spu_area_t *area, const spu_area_t *boundary)
+static void SpuAreaFitInside(spu_area_t *area, const unsigned boundary_width,
+                                               const unsigned boundary_height)
 {
     spu_area_t a = spu_area_scaled(*area);
+    bool modified = false;
 
-    const int i_error_x = (a.x + a.width) - boundary->width;
+    const int i_error_x = (a.x + a.width) - boundary_width;
     if (i_error_x > 0)
+    {
         a.x -= i_error_x;
+        modified = true;
+    }
     if (a.x < 0)
+    {
         a.x = 0;
+        modified = true;
+    }
 
-    const int i_error_y = (a.y + a.height) - boundary->height;
+    const int i_error_y = (a.y + a.height) - boundary_height;
     if (i_error_y > 0)
+    {
         a.y -= i_error_y;
+        modified = true;
+    }
     if (a.y < 0)
+    {
         a.y = 0;
+        modified = true;
+    }
 
-    *area = spu_area_unscaled(a, area->scale);
+    if (modified)
+        *area = spu_area_unscaled(a, area->scale);
+}
+
+static void subtitles_positions_StartUpdate(subtitles_positions_vector *subs)
+{
+    struct subtitle_position_cache *pos;
+    vlc_vector_foreach_ref(pos, subs)
+    {
+        pos->is_active = false;
+    }
+}
+
+static void subtitles_positions_FinishUpdate(subtitles_positions_vector *subs)
+{
+    struct subtitle_position_cache *pos;
+    for (size_t i = subs->size; i != 0; i--)
+    {
+        pos = &subs->data[i - 1];
+        if (!pos->is_active)
+            vlc_vector_remove(subs, i - 1);
+    }
+}
+
+static struct subtitle_position_cache *subtitles_positions_FindRegion(
+    const subtitles_positions_vector *subs,
+    const subpicture_t *subpic,
+    const subpicture_region_t *region)
+{
+    if (!subpic->b_subtitle)
+        return NULL;
+    if (region->b_absolute)
+        return NULL;
+
+    struct subtitle_position_cache *pos;
+    vlc_vector_foreach_ref(pos, subs)
+    {
+        if (pos->region == region)
+        {
+            return pos;
+        }
+    }
+    return NULL;
+}
+
+static void subtitles_positions_AddRegion(subtitles_positions_vector *subs,
+                                          const subpicture_t *subpic,
+                                          const subpicture_region_t *region,
+                                          const spu_area_t *area)
+{
+    assert(subpic->b_subtitle);
+    if (region->b_absolute)
+        return;
+    if (area->width <= 0 && area->height <= 0)
+        return;
+
+    // find existing
+    struct subtitle_position_cache *write =
+        subtitles_positions_FindRegion(subs, subpic, region);
+    if (write == NULL)
+    {
+        if (unlikely(!vlc_vector_insert_hole(subs, subs->size, 1)))
+            return;
+        write = &subs->data[subs->size - 1];
+    }
+
+    // keep the non-absolute region position that doesn't overlap
+    // with other regions, the output subpicture will become
+    // absolute and this won't change later
+    write->region    = region;
+    write->is_active = true;
+    write->x         = area->x;
+    write->y         = area->y;
 }
 
 /**
@@ -564,23 +696,31 @@ static void SpuRegionPlace(int *x, int *y,
                            int i_align)
 {
     assert(region->i_x != INT_MAX && region->i_y != INT_MAX);
-    if (subpic->b_absolute) {
+    if (region->b_absolute) {
         *x = region->i_x;
         *y = region->i_y;
     } else {
         if (i_align & SUBPICTURE_ALIGN_TOP)
             *y = region->i_y;
-        else if (i_align & SUBPICTURE_ALIGN_BOTTOM)
-            *y = subpic->i_original_picture_height - region->fmt.i_visible_height - region->i_y;
         else
-            *y = subpic->i_original_picture_height / 2 - region->fmt.i_visible_height / 2;
+        {
+            assert(subpic->i_original_picture_height != 0);
+            if (i_align & SUBPICTURE_ALIGN_BOTTOM)
+                *y = subpic->i_original_picture_height - region->fmt.i_visible_height - region->i_y;
+            else
+                *y = subpic->i_original_picture_height / 2 - region->fmt.i_visible_height / 2 + region->i_y;
+        }
 
         if (i_align & SUBPICTURE_ALIGN_LEFT)
             *x = region->i_x;
-        else if (i_align & SUBPICTURE_ALIGN_RIGHT)
-            *x = subpic->i_original_picture_width - region->fmt.i_visible_width - region->i_x;
         else
-            *x = subpic->i_original_picture_width / 2 - region->fmt.i_visible_width / 2;
+        {
+            assert(subpic->i_original_picture_width != 0);
+            if (i_align & SUBPICTURE_ALIGN_RIGHT)
+                *x = subpic->i_original_picture_width - region->fmt.i_visible_width - region->i_x;
+            else
+                *x = subpic->i_original_picture_width / 2 - region->fmt.i_visible_width / 2 + region->i_x;
+        }
     }
 }
 
@@ -600,9 +740,8 @@ static int SSizeCmp(ssize_t i0, ssize_t i1)
 /**
  * This function compares 2 subpictures using the following properties
  * (ordered by priority)
- * 1. absolute positioning
- * 2. start time (display time)
- * 3. creation order (per channel)
+ * 1. start time (display time)
+ * 2. creation order (per channel)
  *
  * It can be used by qsort.
  *
@@ -616,9 +755,7 @@ static int SpuRenderCmp(const void *s0, const void *s1)
     subpicture_t *subpic1 = render_entry1->subpic;
     int r;
 
-    r = IntegerCmp(!subpic0->b_absolute, !subpic1->b_absolute);
-    if (!r)
-        r = IntegerCmp(subpic0->i_start, subpic1->i_start);
+    r = IntegerCmp(subpic0->i_start, subpic1->i_start);
     if (!r)
         r = SSizeCmp(subpic0->i_channel, subpic1->i_channel);
     if (!r)
@@ -643,12 +780,12 @@ static size_t spu_channel_UpdateDates(struct spu_channel *channel,
     {
         assert(entry);
 
-        entry->start = vlc_clock_ConvertToSystemLocked(channel->clock, system_now,
-                                                       entry->orgstart, channel->rate);
+        entry->start = vlc_clock_ConvertToSystem(channel->clock, system_now,
+                                                 entry->orgstart, channel->rate);
 
         entry->stop =
-            vlc_clock_ConvertToSystemLocked(channel->clock, system_now,
-                                            entry->orgstop, channel->rate);
+            vlc_clock_ConvertToSystem(channel->clock, system_now,
+                                      entry->orgstop, channel->rate);
     }
     vlc_clock_Unlock(channel->clock);
 
@@ -666,12 +803,12 @@ spu_render_entry_IsSelected(spu_render_entry_t *render_entry, size_t channel_id,
     assert(subpic->i_channel >= 0 && (size_t) subpic->i_channel == channel_id);
     (void) channel_id;
 
-    if (ignore_osd && !subpic->b_subtitle)
+    if (ignore_osd && subpic->i_channel < VOUT_SPU_CHANNEL_OSD_COUNT)
         return false;
 
-    if (render_date && render_date < render_entry->start)
-        return false; /* Too early, come back next monday */
-    return true;
+    assert(render_date != VLC_TICK_INVALID);
+    // is it too early for this entry ?
+    return render_date >= render_entry->start;
 }
 
 /*****************************************************************************
@@ -736,11 +873,6 @@ spu_SelectSubpictures(spu_t *spu, vlc_tick_t system_now,
                     selected_max_order = current->i_order;
             }
 
-            /* An ephemer with stop time can be ephemer,
-               but a pic without stop time must be ephemer */
-            if(current->i_stop < current->i_start)
-                current->b_ephemer = true;
-
             /* If the spu is ephemer, the stop time is invalid, but it has been converted to
                system time and used in comparisons below */
             const bool is_stop_valid = !current->b_ephemer || render_entry->orgstop > render_entry->orgstart;
@@ -763,11 +895,10 @@ spu_SelectSubpictures(spu_t *spu, vlc_tick_t system_now,
         for (size_t index = 0; index < channel->entries.size; ) {
             render_entry = &channel->entries.data[index];
             subpicture_t *current = render_entry->subpic;
-            bool is_late = render_entry->is_late;
+            const vlc_tick_t render_date = current->b_subtitle ? render_subtitle_date : system_now;
 
             if (!spu_render_entry_IsSelected(render_entry, channel->id,
-                                             current->b_subtitle ? render_subtitle_date : system_now,
-                                             ignore_osd))
+                                             render_date, ignore_osd))
             {
                 index++;
                 continue;
@@ -776,7 +907,7 @@ spu_SelectSubpictures(spu_t *spu, vlc_tick_t system_now,
             const vlc_tick_t stop_date = current->b_subtitle ? __MAX(start_date, sys->last_sort_date) : system_now;
 
             /* Destroy late and obsolete ephemer subpictures */
-            bool is_rejected = is_late && render_entry->stop <= stop_date;
+            bool is_rejected = render_entry->is_late && render_entry->stop <= stop_date;
             if (current->b_ephemer) {
                 const vlc_tick_t ephemer_date = current->b_subtitle ? ephemer_subtitle_date : ephemer_osd_date;
                 if (render_entry->start < ephemer_date)
@@ -814,18 +945,22 @@ spu_SelectSubpictures(spu_t *spu, vlc_tick_t system_now,
 /**
  * It will transform the provided region into another region suitable for rendering.
  */
-static subpicture_region_t *SpuRenderRegion(spu_t *spu,
+static struct subpicture_region_rendered *SpuRenderRegion(spu_t *spu,
                             spu_area_t *dst_area,
-                            const spu_render_entry_t *entry, subpicture_region_t *region,
-                            const spu_scale_t scale_size,
+                            subpicture_t *subpic,
+                            enum vlc_vout_order channel_order,
+                            subpicture_region_t *region,
+                            const spu_scale_t scale_size, bool apply_scale,
                             const vlc_fourcc_t *chroma_list,
-                            const video_format_t *fmt,
+                            const unsigned output_width, const unsigned output_height,
                             const spu_area_t *subtitle_area, size_t subtitle_area_count,
                             vlc_tick_t render_date)
 {
     assert(!subpicture_region_IsText( region ));
-    subpicture_t *subpic = entry->subpic;
     spu_private_t *sys = spu->p;
+
+    if (scale_size.h == SCALE_UNIT && scale_size.w == SCALE_UNIT)
+        apply_scale = false;
 
     int x_offset;
     int y_offset;
@@ -833,14 +968,11 @@ static subpicture_region_t *SpuRenderRegion(spu_t *spu,
     video_format_t region_fmt;
     picture_t *region_picture;
 
-    /* Invalidate area by default */
-    *dst_area = spu_area_create(0,0, 0,0, scale_size);
-
     /* Force palette if requested
      * FIXME b_force_palette and force_crop are applied to all subpictures using palette
      * instead of only the right one (being the dvd spu).
      */
-    const bool using_palette = region->fmt.i_chroma == VLC_CODEC_YUVP;
+    const bool using_palette = region->p_picture->format.i_chroma == VLC_CODEC_YUVP;
     const bool force_palette = using_palette && sys->palette.i_entries > 0;
     const bool crop_requested = (force_palette && sys->force_crop) ||
                                 region->i_max_width || region->i_max_height;
@@ -853,30 +985,30 @@ static subpicture_region_t *SpuRenderRegion(spu_t *spu,
      * to ensure that overlap does not occur. */
     int y_margin = 0;
     if (!crop_requested && subpic->b_subtitle)
-        y_margin = spu_invscale_h(sys->margin, scale_size);
+        y_margin = apply_scale ? spu_invscale_h(sys->margin, scale_size) : sys->margin;
 
     /* Place the picture
      * We compute the position in the rendered size */
 
     int i_align = region->i_align;
-    if (entry->channel_order == VLC_VOUT_ORDER_SECONDARY)
+    if (channel_order == VLC_VOUT_ORDER_SECONDARY)
         i_align = sys->secondary_alignment >= 0 ? sys->secondary_alignment : i_align;
 
     SpuRegionPlace(&x_offset, &y_offset,
                    subpic, region, i_align);
 
-    if (entry->channel_order == VLC_VOUT_ORDER_SECONDARY)
+    if (channel_order == VLC_VOUT_ORDER_SECONDARY)
     {
         int secondary_margin =
-            spu_invscale_h(sys->secondary_margin, scale_size);
-        if (!subpic->b_absolute)
+            apply_scale ? spu_invscale_h(sys->secondary_margin, scale_size) : sys->secondary_margin;
+        if (!region->b_absolute)
         {
             /* Move the secondary subtitles by the secondary margin before
              * overlap detection. This way, overlaps will be resolved if they
              * still exist.  */
             y_offset -= secondary_margin;
         }
-        else
+        else if (subpic->b_subtitle)
         {
             /* Use an absolute margin for secondary subpictures that have
              * already been placed but have been moved by the user */
@@ -889,10 +1021,10 @@ static subpicture_region_t *SpuRenderRegion(spu_t *spu,
     *dst_area = spu_area_create(x_offset, y_offset,
                                 region->fmt.i_visible_width,
                                 region->fmt.i_visible_height,
-                                scale_size);
+                                apply_scale ? scale_size : spu_scale_unit());
 
     /* Handle overlapping subtitles when possible */
-    if (subpic->b_subtitle && !subpic->b_absolute)
+    if (subpic->b_subtitle && !region->b_absolute)
         SpuAreaFixOverlap(dst_area, subtitle_area, subtitle_area_count,
                           i_align);
 
@@ -904,18 +1036,21 @@ static subpicture_region_t *SpuRenderRegion(spu_t *spu,
     if (subpic->b_subtitle)
         restrained.y -= y_margin;
 
-    spu_area_t display = spu_area_create(0, 0, fmt->i_visible_width,
-                                         fmt->i_visible_height,
-                                         spu_scale_unit());
-    SpuAreaFitInside(&restrained, &display);
+    SpuAreaFitInside(&restrained, output_width, output_height);
 
     /* Fix the position for the current scale_size */
     x_offset = spu_scale_w(restrained.x, restrained.scale);
     y_offset = spu_scale_h(restrained.y, restrained.scale);
 
+    const unsigned dst_width  = apply_scale ? spu_scale_w(region->fmt.i_visible_width,  scale_size) : region->fmt.i_visible_width;
+    const unsigned dst_height = apply_scale ? spu_scale_h(region->fmt.i_visible_height, scale_size) : region->fmt.i_visible_height;
+
+    if (unlikely(dst_width == 0 || dst_height == 0))
+        return NULL;
+
     /* */
     if (force_palette) {
-        video_palette_t *old_palette = region->fmt.p_palette;
+        video_palette_t *old_palette = region->p_picture->format.p_palette;
         video_palette_t new_palette;
         bool b_opaque = false;
         bool b_old_opaque = false;
@@ -965,16 +1100,16 @@ static subpicture_region_t *SpuRenderRegion(spu_t *spu,
 
     bool convert_chroma = true;
     for (int i = 0; chroma_list[i] && convert_chroma; i++) {
-        if (region_fmt.i_chroma == chroma_list[i])
+        if (region->p_picture->format.i_chroma == chroma_list[i])
+        {
             convert_chroma = false;
+            break;
+        }
     }
 
     /* Scale from rendered size to destination size */
-    if (scale_size.w != SCALE_UNIT || scale_size.h != SCALE_UNIT || convert_chroma)
+    if ((apply_scale && (scale_size.w != SCALE_UNIT || scale_size.h != SCALE_UNIT)) || convert_chroma)
     {
-        const unsigned dst_width  = spu_scale_w(region->fmt.i_visible_width,  scale_size);
-        const unsigned dst_height = spu_scale_h(region->fmt.i_visible_height, scale_size);
-
         /* Destroy the cache if unusable */
         if (region->p_private) {
             subpicture_region_private_t *private = region->p_private;
@@ -999,7 +1134,7 @@ static subpicture_region_t *SpuRenderRegion(spu_t *spu,
         }
 
         /* Scale if needed into cache */
-        if (!region->p_private && dst_width > 0 && dst_height > 0) {
+        if (!region->p_private) {
             filter_t *scale = sys->scale;
 
             picture_t *picture = region->p_picture;
@@ -1009,9 +1144,9 @@ static subpicture_region_t *SpuRenderRegion(spu_t *spu,
             if (using_palette) {
                 filter_t *scale_yuvp = sys->scale_yuvp;
 
-                scale_yuvp->fmt_in.video = region->fmt;
+                scale_yuvp->fmt_in.video = region->p_picture->format;
 
-                scale_yuvp->fmt_out.video = region->fmt;
+                scale_yuvp->fmt_out.video = region->p_picture->format;
                 scale_yuvp->fmt_out.video.i_chroma = chroma_list[0];
                 scale_yuvp->fmt_out.video.p_palette = NULL;
 
@@ -1048,10 +1183,8 @@ static subpicture_region_t *SpuRenderRegion(spu_t *spu,
                 scale->fmt_out.video.i_width  = dst_width;
                 scale->fmt_out.video.i_height = dst_height;
 
-                scale->fmt_out.video.i_visible_width =
-                    spu_scale_w(region->fmt.i_visible_width, scale_size);
-                scale->fmt_out.video.i_visible_height =
-                    spu_scale_h(region->fmt.i_visible_height, scale_size);
+                scale->fmt_out.video.i_visible_width = dst_width;
+                scale->fmt_out.video.i_visible_height = dst_height;
 
                 picture = scale->ops->filter_video(scale, picture);
                 assert(picture == NULL || !picture_HasChainedPics(picture)); // no chaining
@@ -1081,17 +1214,17 @@ static subpicture_region_t *SpuRenderRegion(spu_t *spu,
     if (crop_requested) {
         int crop_x, crop_y, crop_width, crop_height;
         if(sys->force_crop){
-            crop_x     = spu_scale_w(sys->crop.x, scale_size);
-            crop_y     = spu_scale_h(sys->crop.y, scale_size);
-            crop_width = spu_scale_w(sys->crop.width,  scale_size);
-            crop_height= spu_scale_h(sys->crop.height, scale_size);
+            crop_x     = apply_scale ? spu_scale_w(sys->crop.x, scale_size) : sys->crop.x;
+            crop_y     = apply_scale ? spu_scale_h(sys->crop.y, scale_size) : sys->crop.y;
+            crop_width = apply_scale ? spu_scale_w(sys->crop.width,  scale_size) : sys->crop.width;
+            crop_height= apply_scale ? spu_scale_h(sys->crop.height, scale_size) : sys->crop.height;
         }
         else
         {
             crop_x = x_offset;
             crop_y = y_offset;
-            crop_width = region_fmt.i_visible_width;
-            crop_height = region_fmt.i_visible_height;
+            crop_width = dst_width;
+            crop_height = dst_height;
         }
 
         if(region->i_max_width && spu_scale_w(region->i_max_width, scale_size) < crop_width)
@@ -1102,48 +1235,69 @@ static subpicture_region_t *SpuRenderRegion(spu_t *spu,
 
         /* Find the intersection */
         if (crop_x + crop_width <= x_offset ||
-            x_offset + (int)region_fmt.i_visible_width  < crop_x ||
+            x_offset + (int)dst_width  < crop_x ||
             crop_y + crop_height <= y_offset ||
-            y_offset + (int)region_fmt.i_visible_height < crop_y) {
+            y_offset + (int)dst_height < crop_y) {
             /* No intersection */
-            region_fmt.i_visible_width  =
-            region_fmt.i_visible_height = 0;
-        } else {
-            int x, y, x_end, y_end;
-            x = __MAX(crop_x, x_offset);
-            y = __MAX(crop_y, y_offset);
-            x_end = __MIN(crop_x + crop_width,
-                          x_offset + (int)region_fmt.i_visible_width);
-            y_end = __MIN(crop_y + crop_height,
-                          y_offset + (int)region_fmt.i_visible_height);
-
-            region_fmt.i_x_offset       = x - x_offset;
-            region_fmt.i_y_offset       = y - y_offset;
-            region_fmt.i_visible_width  = x_end - x;
-            region_fmt.i_visible_height = y_end - y;
-
-            x_offset = __MAX(x, 0);
-            y_offset = __MAX(y, 0);
+            return NULL;
         }
+
+        int x, y, x_end, y_end;
+        x = __MAX(crop_x, x_offset);
+        y = __MAX(crop_y, y_offset);
+        x_end = __MIN(crop_x + crop_width,  x_offset + (int)dst_width);
+        y_end = __MIN(crop_y + crop_height, y_offset + (int)dst_height);
+
+        region_fmt.i_x_offset       = x - x_offset;
+        region_fmt.i_y_offset       = y - y_offset;
+        region_fmt.i_visible_width  = x_end - x;
+        region_fmt.i_visible_height = y_end - y;
+
+        x_offset = __MAX(x, 0);
+        y_offset = __MAX(y, 0);
     }
 
-    assert(video_format_IsSameChroma( &region_fmt, &region_picture->format ));
-    subpicture_region_t *dst = subpicture_region_ForPicture(&region_fmt, region_picture);
-    if (dst == NULL)
+    struct subpicture_region_rendered *dst = calloc(1, sizeof(*dst));
+    if (unlikely(dst == NULL))
         return NULL;
-
-    dst->i_x       = x_offset;
-    dst->i_y       = y_offset;
-    dst->i_align   = 0;
+    dst->p_picture = picture_Clone(region_picture);
+    if (unlikely(dst->p_picture == NULL))
+    {
+        free(dst);
+        return NULL;
+    }
+    assert(region_fmt.i_x_offset + region_fmt.i_visible_width  <= dst->p_picture->format.i_width);
+    assert(region_fmt.i_y_offset + region_fmt.i_visible_height <= dst->p_picture->format.i_height);
+    dst->p_picture->format.i_x_offset       = region_fmt.i_x_offset;
+    dst->p_picture->format.i_y_offset       = region_fmt.i_y_offset;
+    dst->p_picture->format.i_visible_width  = region_fmt.i_visible_width;
+    dst->p_picture->format.i_visible_height = region_fmt.i_visible_height;
+    dst->place.x    = x_offset;
+    dst->place.y    = y_offset;
+    dst->place.width  = region_fmt.i_visible_width;
+    dst->place.height = region_fmt.i_visible_height;
     int fade_alpha = 255;
     if (subpic->b_fade) {
+        assert(subpic->i_stop != VLC_TICK_INVALID);
+        assert(subpic->i_stop > subpic->i_start);
         vlc_tick_t fade_start = subpic->i_start + 3 * (subpic->i_stop - subpic->i_start) / 4;
 
         if (fade_start <= render_date && fade_start < subpic->i_stop)
             fade_alpha = 255 * (subpic->i_stop - render_date) /
                                 (subpic->i_stop - fade_start);
     }
-    dst->i_alpha   = fade_alpha * subpic->i_alpha * region->i_alpha / 65025;
+    dst->i_alpha   = fade_alpha * subpic->i_alpha * region->i_alpha / (255 * 255);
+
+    if (!apply_scale && scale_size.h != SCALE_UNIT)
+    {
+        dst->place.x      = spu_scale_w(dst->place.x,     scale_size);
+        dst->place.width  = spu_scale_w(dst->place.width, scale_size);
+    }
+    if (!apply_scale && scale_size.w != SCALE_UNIT)
+    {
+        dst->place.y      = spu_scale_h(dst->place.y,     scale_size);
+        dst->place.height = spu_scale_h(dst->place.height, scale_size);
+    }
     return dst;
 }
 
@@ -1152,17 +1306,35 @@ static void spu_UpdateOriginalSize(spu_t *spu, subpicture_t *subpic,
 {
     if (subpic->i_original_picture_width  == 0 ||
         subpic->i_original_picture_height == 0) {
-        if (subpic->i_original_picture_width  > 0 ||
-            subpic->i_original_picture_height > 0)
-            msg_Err(spu, "original picture size %ux%u is unsupported",
-                    subpic->i_original_picture_width,
-                    subpic->i_original_picture_height);
-        else
-            msg_Dbg(spu, "original picture size is undefined");
+        // detect SPU sources filling original picture half-way
+        assert(subpic->i_original_picture_width == 0 &&
+               subpic->i_original_picture_height == 0);
+        msg_Dbg(spu, "original picture size is undefined");
 
         subpic->i_original_picture_width  = fmtsrc->i_visible_width;
         subpic->i_original_picture_height = fmtsrc->i_visible_height;
     }
+}
+
+static bool IsSubpicInVideo(const subpicture_t *subpic, bool spu_in_full_window)
+{
+    // no spu outside video allowed
+    if (!spu_in_full_window)
+        return true;
+
+    // only subtitle SPUs allowed outside video
+    if (!subpic->b_subtitle)
+        return true;
+
+    // absolute spu in video coordinates
+    const subpicture_region_t *p_region;
+    vlc_spu_regions_foreach_const(p_region, &subpic->regions)
+    {
+        if (p_region->b_absolute)
+            return true;
+    }
+
+    return false;
 }
 
 /**
@@ -1174,6 +1346,8 @@ static vlc_render_subpicture *SpuRenderSubpictures(spu_t *spu,
                                           const vlc_fourcc_t *chroma_list,
                                           const video_format_t *fmt_dst,
                                           const video_format_t *fmt_src,
+                                          bool spu_in_full_window,
+                                          const vout_display_place_t *video_position,
                                           vlc_tick_t system_now,
                                           vlc_tick_t render_subtitle_date,
                                           bool external_scale)
@@ -1201,14 +1375,14 @@ static vlc_render_subpicture *SpuRenderSubpictures(spu_t *spu,
     if (unlikely(output == NULL))
         return NULL;
     output->i_order = p_entries[i_subpicture - 1].subpic->i_order;
-    output->i_original_picture_width  = fmt_dst->i_visible_width;
-    output->i_original_picture_height = fmt_dst->i_visible_height;
-    subpicture_region_t *output_last_ptr;
+    struct subpicture_region_rendered *output_last_ptr;
 
     /* Allocate area array for subtitle overlap */
     spu_area_t subtitle_area_buffer[100];
     spu_area_t *subtitle_area;
     size_t subtitle_area_count = 0;
+
+    subtitles_positions_StartUpdate(&spu->p->subs_pos);
 
     subtitle_area = subtitle_area_buffer;
     if (subtitle_region_count > ARRAY_SIZE(subtitle_area_buffer))
@@ -1227,9 +1401,16 @@ static vlc_render_subpicture *SpuRenderSubpictures(spu_t *spu,
 
         const unsigned i_original_width = subpic->i_original_picture_width;
         const unsigned i_original_height = subpic->i_original_picture_height;
+        const bool subpic_in_video = IsSubpicInVideo(subpic, spu_in_full_window);
 
-        vlc_spu_regions_foreach(region, &subpic->regions)
-            region_FixFmt(region);
+        unsigned output_width, output_height;
+        if (subpic_in_video) {
+            output_width  = video_position->width;
+            output_height = video_position->height;
+        } else {
+            output_width  = fmt_dst->i_visible_width;
+            output_height = fmt_dst->i_visible_height;
+        }
 
         /* Render all regions
          * We always transform non absolute subtitle into absolute one on the
@@ -1238,47 +1419,7 @@ static vlc_render_subpicture *SpuRenderSubpictures(spu_t *spu,
         vlc_spu_regions_foreach(region, &subpic->regions) {
             spu_area_t area;
 
-            /* Compute region scale AR */
-            vlc_rational_t region_sar = (vlc_rational_t) {
-                .num = region->fmt.i_sar_num,
-                .den = region->fmt.i_sar_den
-            };
-            if (region_sar.num <= 0 || region_sar.den <= 0) {
-
-                const uint64_t i_sar_num = (uint64_t)fmt_dst->i_visible_width  *
-                                           fmt_dst->i_sar_num * subpic->i_original_picture_height;
-                const uint64_t i_sar_den = (uint64_t)fmt_dst->i_visible_height *
-                                           fmt_dst->i_sar_den * subpic->i_original_picture_width;
-
-                vlc_ureduce(&region_sar.num, &region_sar.den,
-                            i_sar_num, i_sar_den, 65536);
-            }
-
-            /* Compute scaling from original size to destination size */
-            // ensures that the heights match, the width being cropped.
-            spu_scale_t scale_h = spu_scale_createq((uint64_t)fmt_dst->i_visible_height         * fmt_dst->i_sar_den * region_sar.num,
-                                                  (uint64_t)subpic->i_original_picture_height * fmt_dst->i_sar_num * region_sar.den,
-                                                  fmt_dst->i_visible_height,
-                                                  subpic->i_original_picture_height);
-
-            // ensures that the widths match, the height being cropped.
-            spu_scale_t scale_w = spu_scale_createq((uint64_t)fmt_dst->i_visible_width         * fmt_dst->i_sar_den * region_sar.num,
-                                      (uint64_t)subpic->i_original_picture_width * fmt_dst->i_sar_num * region_sar.den,
-                                      fmt_dst->i_visible_width,
-                                      subpic->i_original_picture_width);
-
-            // take the scale that will crop the least
-            spu_scale_t scale;
-            if (scale_h.h * scale_h.w > scale_w.h * scale_w.w)
-                scale = scale_w;
-            else
-                scale = scale_h;
-
-            /* Check scale validity */
-            assert(scale.w != 0 && scale.h != 0);
-
             /* last minute text rendering */
-            subpicture_region_t *rendered_region = region;
             if (unlikely(subpicture_region_IsText( region )))
             {
                 subpicture_region_t *rendered_text =
@@ -1288,60 +1429,94 @@ static vlc_render_subpicture *SpuRenderSubpictures(spu_t *spu,
                 if ( rendered_text  == NULL)
                     // not a rendering error for Text-To-Speech
                     continue;
-                rendered_region = rendered_text;
-                region_FixFmt(rendered_text);
+                // replace the text region with the rendered region
+                vlc_list_replace(&region->node, &rendered_text->node);
+                subpicture_region_Delete(region);
+                region = rendered_text;
+            }
+            region_FixFmt(region);
+
+            /* Compute region scale AR */
+            vlc_rational_t region_sar = (vlc_rational_t) {
+                .num = region->fmt.i_sar_num,
+                .den = region->fmt.i_sar_den
+            };
+            if (region_sar.num <= 0 || region_sar.den <= 0) {
+
+                const uint64_t i_sar_num = (uint64_t)output_width  *
+                                           fmt_dst->i_sar_num * i_original_height;
+                const uint64_t i_sar_den = (uint64_t)output_height *
+                                           fmt_dst->i_sar_den * i_original_width;
+
+                vlc_ureduce(&region_sar.num, &region_sar.den,
+                            i_sar_num, i_sar_den, 65536);
             }
 
-            const bool do_external_scale = external_scale && !subpicture_region_IsText( region );
-            spu_scale_t virtual_scale = external_scale ? (spu_scale_t){ SCALE_UNIT, SCALE_UNIT } : scale;
+            /* Compute scaling from original size to destination size
+             * FIXME The current scaling ensure that the heights match, the width being
+             * cropped.
+             */
+            // position the rendered video, rather than the whole output format
+            // expand the width using the SAR
+            spu_scale_t scale;
+            scale = spu_scale_createq((uint64_t)output_height          * fmt_dst->i_sar_den * region_sar.num,
+                                      (uint64_t)i_original_height      * fmt_dst->i_sar_num * region_sar.den,
+                                      output_height,
+                                      i_original_height);
+
+            /* Check scale validity */
+            assert(scale.w != 0 && scale.h != 0);
+
+            subpicture_t forced_subpic = *subpic;
+            struct subtitle_position_cache *cache_pos =
+                subtitles_positions_FindRegion(&spu->p->subs_pos, subpic, region);
+            if (cache_pos != NULL)
+            {
+                region->i_x = cache_pos->x;
+                region->i_y = cache_pos->y;
+                region->b_absolute = true;
+            }
 
             /* */
             output_last_ptr = SpuRenderRegion(spu, &area,
-                            entry, rendered_region, virtual_scale,
-                            chroma_list, fmt_dst,
+                            &forced_subpic, entry->channel_order,
+                            region, scale, !external_scale,
+                            chroma_list, output_width, output_height,
                             subtitle_area, subtitle_area_count,
                             subpic->b_subtitle ? render_subtitle_date : system_now);
-            if (rendered_region != region)
-                subpicture_region_Delete( rendered_region );
             if (unlikely(output_last_ptr == NULL))
                 continue;
 
-            if (do_external_scale)
-            {
-                if (scale.h != SCALE_UNIT)
-                {
-                    output_last_ptr->zoom_v.num = scale.h;
-                    output_last_ptr->zoom_v.den = SCALE_UNIT;
-                }
-                if (scale.w != SCALE_UNIT)
-                {
-                    output_last_ptr->zoom_h.num = scale.w;
-                    output_last_ptr->zoom_h.den = SCALE_UNIT;
-                }
+            if (subpic_in_video || !region->b_absolute) {
+                // place the region inside the video area
+                output_last_ptr->place.x += video_position->x;
+                output_last_ptr->place.y += video_position->y;
             }
 
-            vlc_spu_regions_push(&output->regions, output_last_ptr);
+            if (cache_pos != NULL)
+            {
+                region->b_absolute = false; // back to the original state
+                assert(output_last_ptr->place.x == cache_pos->x);
+                assert(output_last_ptr->place.y == cache_pos->y);
+            }
 
-            if (subpic->b_subtitle) {
-                area = spu_area_unscaled(area, scale);
-                if (!subpic->b_absolute && area.width > 0 && area.height > 0) {
-                    // keep the non-absolute region position that doesn't overlap
-                    // with other regions, the output subpicture will become
-                    // absolute and this won't change later
-                    region->i_x = area.x;
-                    region->i_y = area.y;
-                }
+            vlc_vector_push(&output->regions, output_last_ptr);
+
+            if (subpic->b_subtitle && !region->b_absolute) {
+                if (!external_scale)
+                    area = spu_area_unscaled(area, scale);
                 if (subtitle_area)
                     subtitle_area[subtitle_area_count++] = area;
+                subtitles_positions_AddRegion(&spu->p->subs_pos, subpic, region, &area);
             }
         }
-        if (subpic->b_subtitle && !vlc_spu_regions_is_empty(&subpic->regions))
-            subpic->b_absolute = true;
     }
 
     /* */
     if (subtitle_area != subtitle_area_buffer)
         free(subtitle_area);
+
+    subtitles_positions_FinishUpdate(&spu->p->subs_pos);
 
     return output;
 }
@@ -1475,6 +1650,8 @@ static int SubSourceDelProxyCallbacks(filter_t *filter, void *opaque)
 static void spu_PrerenderWake(spu_private_t *sys,
                               const video_format_t *fmt_dst,
                               const video_format_t *fmt_src,
+                              bool spu_in_full_window,
+                              const vout_display_place_t *video_position,
                               const vlc_fourcc_t *chroma_list)
 {
     vlc_mutex_lock(&sys->prerender.lock);
@@ -1488,6 +1665,8 @@ static void spu_PrerenderWake(spu_private_t *sys,
         video_format_Clean(&sys->prerender.fmtsrc);
         video_format_Copy(&sys->prerender.fmtsrc, fmt_src);
     }
+    sys->prerender.spu_in_full_window = spu_in_full_window;
+    sys->prerender.video_position = *video_position;
 
     for(size_t i=0; i<SPU_CHROMALIST_COUNT; i++)
     {
@@ -1543,14 +1722,8 @@ static void spu_PrerenderSync(spu_private_t *sys, const subpicture_t *p_subpic)
 }
 
 static void spu_PrerenderText(spu_t *spu, subpicture_t *p_subpic,
-                              const video_format_t *fmtsrc, const video_format_t *fmtdst,
                               const vlc_fourcc_t *chroma_list)
 {
-    spu_UpdateOriginalSize(spu, p_subpic, fmtsrc);
-
-    subpicture_Update(p_subpic, fmtsrc, fmtdst,
-                      p_subpic->b_subtitle ? p_subpic->i_start : vlc_tick_now());
-
     const unsigned i_original_picture_width = p_subpic->i_original_picture_width;
     const unsigned i_original_picture_height = p_subpic->i_original_picture_height;
 
@@ -1606,16 +1779,26 @@ static void * spu_PrerenderThread(void *priv)
         }
         vlc_vector_remove(&sys->prerender.vector, i_idx);
         memcpy(chroma_list, sys->prerender.chroma_list, SPU_CHROMALIST_COUNT);
-        video_format_Copy(&fmtdst, &sys->prerender.fmtdst);
-        video_format_Copy(&fmtsrc, &sys->prerender.fmtsrc);
+        fmtdst = sys->prerender.fmtdst;
+        fmtsrc = sys->prerender.fmtsrc;
+
+        if (IsSubpicInVideo(sys->prerender.p_processed, sys->prerender.spu_in_full_window))
+        {
+            fmtdst.i_width  = fmtdst.i_visible_width  = sys->prerender.video_position.width;
+            fmtdst.i_height = fmtdst.i_visible_height = sys->prerender.video_position.height;
+            fmtdst.i_sar_num = fmtdst.i_sar_den = 1;
+        }
 
         vlc_mutex_unlock(&sys->prerender.lock);
 
-        spu_PrerenderText(spu, sys->prerender.p_processed,
-                          &fmtsrc, &fmtdst, chroma_list);
+        subpicture_t *p_subpic = sys->prerender.p_processed;
 
-        video_format_Clean(&fmtdst);
-        video_format_Clean(&fmtsrc);
+        spu_UpdateOriginalSize(spu, p_subpic, &fmtsrc);
+
+        subpicture_Update(p_subpic, &fmtsrc, &fmtdst,
+                          p_subpic->b_subtitle ? p_subpic->i_start : vlc_tick_now());
+
+        spu_PrerenderText(spu, p_subpic, chroma_list);
 
         vlc_mutex_lock(&sys->prerender.lock);
         sys->prerender.p_processed = NULL;
@@ -1660,6 +1843,8 @@ static void spu_Cleanup(spu_t *spu)
     /* Destroy all remaining subpictures */
     for (size_t i = 0; i < sys->channels.size; ++i)
         spu_channel_Clean(sys, &sys->channels.data[i]);
+
+    vlc_vector_destroy(&sys->subs_pos);
 
     vlc_vector_destroy(&sys->channels);
 
@@ -1726,6 +1911,7 @@ spu_t *spu_Create(vlc_object_t *object, vout_thread_t *vout)
 
     sys->secondary_alignment = var_InheritInteger(spu,
                                                   "secondary-sub-alignment");
+    vlc_vector_init(&sys->subs_pos);
 
     sys->source_chain_update = NULL;
     sys->filter_chain_update = NULL;
@@ -1819,7 +2005,9 @@ void spu_SetClockDelay(spu_t *spu, size_t channel_id, vlc_tick_t delay)
     vlc_mutex_lock(&sys->lock);
     struct spu_channel *channel = spu_GetChannel(spu, channel_id, NULL);
     assert(channel->clock);
+    vlc_clock_Lock(channel->clock);
     vlc_clock_SetDelay(channel->clock, delay);
+    vlc_clock_Unlock(channel->clock);
     channel->delay = delay;
     vlc_mutex_unlock(&sys->lock);
 }
@@ -1941,11 +2129,11 @@ void spu_PutSubpicture(spu_t *spu, subpicture_t *subpic)
 
         vlc_clock_Lock(channel->clock);
         subpic->i_start =
-            vlc_clock_ConvertToSystemLocked(channel->clock, system_now,
-                                            orgstart, channel->rate);
+            vlc_clock_ConvertToSystem(channel->clock, system_now,
+                                      orgstart, channel->rate);
         subpic->i_stop =
-            vlc_clock_ConvertToSystemLocked(channel->clock, system_now,
-                                            orgstop, channel->rate);
+            vlc_clock_ConvertToSystem(channel->clock, system_now,
+                                      orgstop, channel->rate);
         vlc_clock_Unlock(channel->clock);
 
         spu_channel_EarlyRemoveLate(sys, channel, system_now);
@@ -1958,6 +2146,11 @@ void spu_PutSubpicture(spu_t *spu, subpicture_t *subpic)
             return;
         }
     }
+
+    /* An ephemer with stop time can be ephemer,
+       but a pic without stop time must be ephemer */
+    if(subpic->i_stop < subpic->i_start)
+        subpic->b_ephemer = true;
 
     if (spu_channel_Push(channel, subpic, orgstart, orgstop))
     {
@@ -1992,12 +2185,14 @@ vlc_render_subpicture *spu_Render(spu_t *spu,
                          const vlc_fourcc_t *chroma_list,
                          const video_format_t *fmt_dst,
                          const video_format_t *fmt_src,
+                         bool spu_in_full_window,
+                         const vout_display_place_t *video_position,
                          vlc_tick_t system_now,
                          vlc_tick_t render_subtitle_date,
-                         bool ignore_osd,
-                         bool external_scale)
+                         bool ignore_osd)
 {
     spu_private_t *sys = spu->p;
+    const bool external_scale = chroma_list != NULL;
 
     /* Update sub-source chain */
     vlc_mutex_lock(&sys->lock);
@@ -2052,8 +2247,18 @@ vlc_render_subpicture *spu_Render(spu_t *spu,
         chroma_list = vlc_fourcc_IsYUV(fmt_dst->i_chroma) ? chroma_list_default_yuv
                                                           : chroma_list_default_rgb;
 
+    vout_display_place_t place;
+    if (video_position == NULL)
+    {
+        video_position = &place;
+        place.x      = 0;
+        place.y      = 0;
+        place.width  = fmt_dst->i_visible_width;
+        place.height = fmt_dst->i_visible_height;
+    }
+
     /* wake up prerenderer, we have some video size and chroma */
-    spu_PrerenderWake(sys, fmt_dst, fmt_src, chroma_list);
+    spu_PrerenderWake(sys, fmt_dst, fmt_src, spu_in_full_window, video_position, chroma_list);
 
     vlc_mutex_lock(&sys->lock);
 
@@ -2080,8 +2285,16 @@ vlc_render_subpicture *spu_Render(spu_t *spu,
         subpic->i_start = entry->start;
         subpic->i_stop = entry->stop;
 
+        video_format_t fmtdst = *fmt_dst;
+        if (IsSubpicInVideo(subpic, spu_in_full_window))
+        {
+            fmtdst.i_width  = fmtdst.i_visible_width  = video_position->width;
+            fmtdst.i_height = fmtdst.i_visible_height = video_position->height;
+            fmtdst.i_sar_num = fmtdst.i_sar_den = 1;
+        }
+
         subpicture_Update(subpic,
-                          fmt_src, fmt_dst,
+                          fmt_src, &fmtdst,
                           subpic->b_subtitle ? render_subtitle_date : system_now);
     }
 
@@ -2095,6 +2308,8 @@ vlc_render_subpicture *spu_Render(spu_t *spu,
                                                 chroma_list,
                                                 fmt_dst,
                                                 fmt_src,
+                                                spu_in_full_window,
+                                                video_position,
                                                 system_now,
                                                 render_subtitle_date,
                                                 external_scale);
@@ -2144,8 +2359,10 @@ void spu_ClearChannel(spu_t *spu, size_t channel_id)
     spu_channel_Clean(sys, channel);
     if (channel->clock)
     {
+        vlc_clock_Lock(channel->clock);
         vlc_clock_Reset(channel->clock);
         vlc_clock_SetDelay(channel->clock, channel->delay);
+        vlc_clock_Unlock(channel->clock);
     }
     vlc_mutex_unlock(&sys->lock);
 }

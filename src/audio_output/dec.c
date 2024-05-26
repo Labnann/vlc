@@ -59,7 +59,6 @@ struct vlc_aout_stream
         vlc_tick_t request_delay;
         vlc_tick_t delay;
     } sync;
-    vlc_tick_t original_pts;
 
     struct
     {
@@ -159,7 +158,6 @@ static int stream_GetDelay(vlc_aout_stream *stream, vlc_tick_t *delay)
 static void stream_Discontinuity(vlc_aout_stream *stream)
 {
     stream->sync.discontinuity = true;
-    stream->original_pts = VLC_TICK_INVALID;
 
     vlc_mutex_lock(&stream->timing.lock);
     stream->timing.first_pts = VLC_TICK_INVALID;
@@ -183,7 +181,9 @@ static void stream_Reset(vlc_aout_stream *stream)
         if (stream->filters)
             aout_FiltersFlush (stream->filters);
 
+        vlc_clock_Lock(stream->sync.clock);
         vlc_clock_Reset(stream->sync.clock);
+        vlc_clock_Unlock(stream->sync.clock);
         if (stream->filters)
             aout_FiltersResetClock(stream->filters);
 
@@ -195,7 +195,9 @@ static void stream_Reset(vlc_aout_stream *stream)
              * dejitter. This will allow the aout to update the master clock
              * sooner.
              */
+            vlc_clock_Lock(stream->sync.clock);
             vlc_clock_SetDelay(stream->sync.clock, 0);
+            vlc_clock_Unlock(stream->sync.clock);
             if (stream->filters)
                 aout_FiltersSetClockDelay(stream->filters, 0);
             stream->sync.request_delay = stream->sync.delay;
@@ -349,7 +351,7 @@ static int stream_CheckReady (vlc_aout_stream *stream)
 
     int restart = atomic_exchange_explicit(&stream->restart, 0,
                                            memory_order_acquire);
-    if (unlikely(restart))
+    if (unlikely(restart != 0))
     {
         if (stream->filters)
         {
@@ -380,8 +382,10 @@ static int stream_CheckReady (vlc_aout_stream *stream)
              * suitable codec (like an HDMI audio format). However, keep the
              * same codec if the aout was restarted because of a stereo-mode
              * change from the user. */
-            if (restart == AOUT_RESTART_OUTPUT)
+            if ((restart & AOUT_RESTART_OUTPUT_DEC) == AOUT_RESTART_OUTPUT_DEC)
                 status = AOUT_DEC_CHANGED;
+
+            stream_Reset(stream);
         }
         else if (tracer != NULL)
             vlc_tracer_TraceEvent(tracer, "RENDER", stream->str_id, "filters_restart");
@@ -456,9 +460,11 @@ static void stream_Silence (vlc_aout_stream *stream, vlc_tick_t length, vlc_tick
     block->i_length = length;
 
     const vlc_tick_t system_now = vlc_tick_now();
+    vlc_clock_Lock(stream->sync.clock);
     const vlc_tick_t system_pts =
        vlc_clock_ConvertToSystem(stream->sync.clock, system_now, pts,
                                  stream->sync.rate);
+    vlc_clock_Unlock(stream->sync.clock);
     stream->timing.played_samples += block->i_nb_samples;
     aout->play(aout, block, system_pts);
 }
@@ -617,6 +623,17 @@ static void stream_Synchronize(vlc_aout_stream *stream, vlc_tick_t system_now,
     if (aout->time_get == NULL)
     {
         vlc_mutex_lock(&stream->timing.lock);
+        if (stream->sync.rate != stream->timing.rate)
+        {
+            /* Save the first timing point seeing a rate change */
+            stream->timing.rate_system_ts = play_date;
+            stream->timing.rate_audio_ts = dec_pts;
+            stream->timing.rate = stream->sync.rate;
+        }
+
+        if (stream->timing.first_pts == VLC_TICK_INVALID)
+            stream->timing.first_pts = dec_pts;
+
         bool is_drifting = stream->timing.last_drift != VLC_TICK_INVALID;
         vlc_mutex_unlock(&stream->timing.lock);
 
@@ -657,8 +674,10 @@ static void stream_Synchronize(vlc_aout_stream *stream, vlc_tick_t system_now,
             }
         }
 
+        vlc_clock_Lock(stream->sync.clock);
         drift = vlc_clock_Update(stream->sync.clock, system_now + delay,
                                  dec_pts, stream->sync.rate);
+        vlc_clock_Unlock(stream->sync.clock);
     }
 
     stream_HandleDrift(stream, drift, dec_pts);
@@ -669,19 +688,8 @@ void vlc_aout_stream_NotifyTiming(vlc_aout_stream *stream, vlc_tick_t system_ts,
 {
     vlc_mutex_lock(&stream->timing.lock);
 
-    if (unlikely(stream->timing.first_pts == VLC_TICK_INVALID))
-    {
-        /* While closing the stream, it is possible (but unlikely) that the
-         * module updates a timing point just after the stream is reset, and
-         * just before the module is stopped. */
-        vlc_mutex_unlock(&stream->timing.lock);
-        return;
-    }
-
     vlc_tick_t rate_audio_ts = stream->timing.rate_audio_ts;
     vlc_tick_t rate_system_ts = stream->timing.rate_system_ts;
-
-    audio_ts += stream->timing.first_pts;
 
     if (rate_audio_ts != VLC_TICK_INVALID)
     {
@@ -699,9 +707,11 @@ void vlc_aout_stream_NotifyTiming(vlc_aout_stream *stream, vlc_tick_t system_ts,
 
     stream->timing.system_ts = system_ts;
     stream->timing.audio_ts = audio_ts;
+    vlc_clock_Lock(stream->sync.clock);
     stream->timing.last_drift =
         vlc_clock_Update(stream->sync.clock, system_ts,
                          audio_ts, stream->timing.rate);
+    vlc_clock_Unlock(stream->sync.clock);
     vlc_mutex_unlock(&stream->timing.lock);
 }
 
@@ -725,15 +735,6 @@ int vlc_aout_stream_Play(vlc_aout_stream *stream, block_t *block)
     if (block->i_flags & BLOCK_FLAG_DISCONTINUITY)
         stream_Discontinuity(stream);
 
-    if (stream->original_pts == VLC_TICK_INVALID)
-    {
-        /* Use the original PTS for synchronization and as a play date of the
-         * aout module. This PTS need to be saved here in order to use the PTS
-         * of the first block that has been filtered. Indeed, aout filters may
-         * need more than one block to output a new one. */
-        stream->original_pts = block->i_pts;
-    }
-
     if (stream->filters)
     {
         if (atomic_load_explicit(&owner->vp.update, memory_order_relaxed))
@@ -749,9 +750,6 @@ int vlc_aout_stream_Play(vlc_aout_stream *stream, block_t *block)
             return ret;
     }
 
-    const vlc_tick_t original_pts = stream->original_pts;
-    stream->original_pts = VLC_TICK_INVALID;
-
     /* Software volume */
     if (stream->volume != NULL)
         aout_volume_Amplify(stream->volume, block);
@@ -760,7 +758,9 @@ int vlc_aout_stream_Play(vlc_aout_stream *stream, block_t *block)
     if (stream->sync.request_delay != stream->sync.delay)
     {
         stream->sync.delay = stream->sync.request_delay;
+        vlc_clock_Lock(stream->sync.clock);
         vlc_tick_t delta = vlc_clock_SetDelay(stream->sync.clock, stream->sync.delay);
+        vlc_clock_Unlock(stream->sync.clock);
         if (stream->filters)
             aout_FiltersSetClockDelay(stream->filters, stream->sync.delay);
         if (delta > 0)
@@ -770,36 +770,14 @@ int vlc_aout_stream_Play(vlc_aout_stream *stream, block_t *block)
     /* Drift correction */
     vlc_tick_t system_now = vlc_tick_now();
 
+    vlc_clock_Lock(stream->sync.clock);
     vlc_tick_t play_date =
-        vlc_clock_ConvertToSystem(stream->sync.clock, system_now, original_pts,
+        vlc_clock_ConvertToSystem(stream->sync.clock, system_now, block->i_pts,
                                   stream->sync.rate);
-    stream_Synchronize(stream, system_now, play_date, original_pts);
+    vlc_clock_Unlock(stream->sync.clock);
+    stream_Synchronize(stream, system_now, play_date, block->i_pts);
 
     vlc_audio_meter_Process(&owner->meter, block, play_date);
-
-    if (aout->time_get == NULL
-     && stream->sync.rate != stream->timing.rate)
-    {
-        vlc_mutex_lock(&stream->timing.lock);
-        /* Save the first timing point seeing a rate change */
-        stream->timing.rate_system_ts = play_date;
-        stream->timing.rate_audio_ts = original_pts;
-        stream->timing.rate = stream->sync.rate;
-
-        /* Update the clock immediately with the new rate, instead of waiting
-         * for a timing update that could come too late (after 1second). */
-        stream->timing.last_drift =
-            vlc_clock_Update(stream->sync.clock, play_date, original_pts,
-                             stream->sync.rate);
-        vlc_mutex_unlock(&stream->timing.lock);
-    }
-
-    if (stream->timing.first_pts == VLC_TICK_INVALID)
-    {
-        vlc_mutex_lock(&stream->timing.lock);
-        stream->timing.first_pts = original_pts;
-        vlc_mutex_unlock(&stream->timing.lock);
-    }
 
     /* Output */
     stream->sync.discontinuity = false;
@@ -861,10 +839,12 @@ void vlc_aout_stream_ChangePause(vlc_aout_stream *stream, bool paused, vlc_tick_
         if (aout->time_get == NULL && !paused
          && stream->timing.rate_audio_ts != VLC_TICK_INVALID)
         {
+            vlc_clock_Lock(stream->sync.clock);
             vlc_tick_t play_date =
                 vlc_clock_ConvertToSystem(stream->sync.clock, date,
                                           stream->timing.rate_audio_ts,
                                           stream->sync.rate);
+            vlc_clock_Unlock(stream->sync.clock);
             stream->timing.rate_system_ts = play_date;
         }
     }

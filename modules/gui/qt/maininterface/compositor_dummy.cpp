@@ -47,6 +47,8 @@ bool CompositorDummy::makeMainInterface(MainCtx* mainCtx)
 {
     m_mainCtx = mainCtx;
 
+    QQuickWindow::setDefaultAlphaBuffer(false);
+
     m_qmlWidget = std::make_unique<QQuickView>();
     if (m_mainCtx->useClientSideDecoration())
         m_qmlWidget->setFlag(Qt::FramelessWindowHint);
@@ -57,6 +59,9 @@ bool CompositorDummy::makeMainInterface(MainCtx* mainCtx)
     MainUI* ui = new MainUI(m_intf, m_mainCtx, m_qmlWidget.get(), m_qmlWidget.get());
     ui->setup(m_qmlWidget->engine());
     m_qmlWidget->setContent(QUrl(), ui->getComponent(), ui->createRootItem());
+
+    if (m_qmlWidget->status() != QQuickView::Ready)
+        return false;
 
     m_qmlWidget->show();
 

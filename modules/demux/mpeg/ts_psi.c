@@ -31,6 +31,7 @@
 #include <dvbpsi/pat.h>
 #include <dvbpsi/pmt.h>
 #include <dvbpsi/dr.h>
+#include "../../mux/mpeg/dvbpsi_compat.h" /* dvbpsi_messages */
 
 #include <vlc_demux.h>
 #include <vlc_bits.h>
@@ -61,6 +62,13 @@
 #include "ts_streamwrapper.h"
 
 #include <assert.h>
+
+struct ts_psi_context_t
+{
+    dvbpsi_t *p_handle;
+    void (*pf_detach)(dvbpsi_t *);
+    en50221_capmt_info_t *p_capmt;
+};
 
 static void PIDFillFormat( demux_t *, ts_stream_t *p_pes, int i_stream_type, ts_transport_type_t * );
 static void PMTCallBack( void *data, dvbpsi_pmt_t *p_dvbpsipmt );
@@ -178,11 +186,12 @@ static void PATCallBack( void *data, dvbpsi_pat_t *p_dvbpsipat )
         if( !b_existing || pmtpid->u.p_pmt->i_number != p_program->i_number )
         {
             if( b_existing && pmtpid->u.p_pmt->i_number != p_program->i_number )
-                dvbpsi_pmt_detach(pmtpid->u.p_pmt->handle);
+                dvbpsi_pmt_detach(pmtpid->u.p_pmt->p_ctx->p_handle);
 
-            if( !dvbpsi_pmt_attach( pmtpid->u.p_pmt->handle, p_program->i_number, PMTCallBack, p_demux ) )
+            if( !dvbpsi_pmt_attach( pmtpid->u.p_pmt->p_ctx->p_handle, p_program->i_number, PMTCallBack, p_demux ) )
                 msg_Err( p_demux, "PATCallback failed attaching PMTCallback to program %d",
                          p_program->i_number );
+            pmtpid->u.p_pmt->p_ctx->pf_detach = dvbpsi_pmt_detach;
         }
 
         pmtpid->u.p_pmt->i_number = p_program->i_number;
@@ -1833,6 +1842,16 @@ static en50221_capmt_info_t * CreateCAPMTInfo( const dvbpsi_pmt_t *p_pmt )
     return p_en;
 }
 
+void SendCAPMTUpdate( demux_t *p_demux, const ts_pmt_t *p_pmt )
+{
+    demux_sys_t  *p_sys = p_demux->p_sys;
+    if( !p_pmt->p_ctx->p_capmt )
+        return;
+    if( vlc_stream_Control( p_sys->stream, STREAM_SET_PRIVATE_ID_CA,
+                            (void *)p_pmt->p_ctx->p_capmt ) != VLC_SUCCESS )
+        msg_Warn( p_demux, "Impos");
+}
+
 static void PMTCallBack( void *data, dvbpsi_pmt_t *p_dvbpsipmt )
 {
     demux_t      *p_demux = data;
@@ -1840,6 +1859,7 @@ static void PMTCallBack( void *data, dvbpsi_pmt_t *p_dvbpsipmt )
 
     ts_pid_t     *pmtpid = NULL;
     ts_pmt_t     *p_pmt = NULL;
+    bool          b_encryption = false;
 
     msg_Dbg( p_demux, "PMTCallBack called for program %d", p_dvbpsipmt->i_program_number );
 
@@ -1966,6 +1986,8 @@ static void PMTCallBack( void *data, dvbpsi_pmt_t *p_dvbpsipmt )
                 msg_Dbg( p_demux, "    - ES descriptor %s 0x%x", psz_desc, p_dr->i_tag );
             else
                 msg_Dbg( p_demux, "    - ES descriptor tag 0x%x", p_dr->i_tag );
+
+            b_encryption |= (p_dr->i_tag == 0x09);
         }
 
         const bool b_pid_inuse = ( pespid->type == TYPE_STREAM );
@@ -2021,6 +2043,7 @@ static void PMTCallBack( void *data, dvbpsi_pmt_t *p_dvbpsipmt )
         {
             msg_Dbg( p_demux, "    - ES descriptor : CA (0x9) SysID 0x%x",
                      (p_dr->p_data[0] << 8) | p_dr->p_data[1] );
+            b_encryption = true;
         }
 
         const bool b_create_es = (p_pes->p_es->fmt.i_cat != UNKNOWN_ES);
@@ -2089,30 +2112,19 @@ static void PMTCallBack( void *data, dvbpsi_pmt_t *p_dvbpsipmt )
             AddAndCreateES( p_demux, pespid, false );
     }
 
-    /* Set CAM descrambling */
-    if( ProgramIsSelected( p_sys, p_pmt->i_number ) )
+
+
+    /* Install CAM descrambling */
+    if ( p_sys->standard == TS_STANDARD_ARIB && p_sys->stream == p_demux->s && b_encryption )
     {
-        en50221_capmt_info_t *p_en = CreateCAPMTInfo( p_dvbpsipmt );
-        if( p_en )
+        stream_t *wrapper = ts_stream_wrapper_New( p_demux->s );
+        if( wrapper )
         {
-            /* DTV/CAM takes ownership of en50221_capmt_info_t on success */
-            if( vlc_stream_Control( p_sys->stream, STREAM_SET_PRIVATE_ID_CA,
-                                    (void *)p_en ) != VLC_SUCCESS )
+            p_sys->stream = vlc_stream_FilterNew( wrapper, "aribcam" );
+            if( !p_sys->stream )
             {
-                en50221_capmt_Delete( p_en );
-                if ( p_sys->standard == TS_STANDARD_ARIB && p_sys->stream == p_demux->s )
-                {
-                    stream_t *wrapper = ts_stream_wrapper_New( p_demux->s );
-                    if( wrapper )
-                    {
-                        p_sys->stream = vlc_stream_FilterNew( wrapper, "aribcam" );
-                        if( !p_sys->stream )
-                        {
-                            vlc_stream_Delete( wrapper );
-                            p_sys->stream = p_demux->s;
-                        }
-                    }
-                }
+                vlc_stream_Delete( wrapper );
+                p_sys->stream = p_demux->s;
             }
         }
     }
@@ -2124,7 +2136,7 @@ static void PMTCallBack( void *data, dvbpsi_pmt_t *p_dvbpsipmt )
         if ( PIDSetup( p_demux, TYPE_PSIP, atsc_base_pid, pmtpid ) )
         {
             ts_psip_t *p_psip = atsc_base_pid->u.p_psip;
-            if( !ATSC_Attach_Dvbpsi_Base_Decoders( p_psip->handle, atsc_base_pid ) )
+            if( !ATSC_Attach_Dvbpsi_Base_Decoders( p_psip->p_ctx, atsc_base_pid ) )
             {
                 msg_Err( p_demux, "dvbpsi_atsc_AttachMGT/STT failed for program %d",
                          p_pmt->i_number );
@@ -2206,6 +2218,11 @@ static void PMTCallBack( void *data, dvbpsi_pmt_t *p_dvbpsipmt )
                   p_pmt->i_number, i_cand );
     }
 
+    /* Create CAPMT for this ES */
+    if( p_pmt->p_ctx->p_capmt )
+        en50221_capmt_Delete( p_pmt->p_ctx->p_capmt );
+    p_pmt->p_ctx->p_capmt = CreateCAPMTInfo( p_dvbpsipmt );
+
     UpdatePESFilters( p_demux, p_sys->seltype == PROGRAM_ALL );
 
     /* Probe Boundaries */
@@ -2249,7 +2266,7 @@ int UserPmt( demux_t *p_demux, const char *psz_fmt )
     /* Dummy PMT */
     ts_pmt_t *p_pmt = pmtpid->u.p_pmt;
     p_pmt->i_number   = i_number != 0 ? i_number : TS_USER_PMT_NUMBER;
-    if( !dvbpsi_pmt_attach( p_pmt->handle,
+    if( !dvbpsi_pmt_attach( p_pmt->p_ctx->p_handle,
                             ((i_number != TS_USER_PMT_NUMBER ? i_number : 1)),
                             PMTCallBack, p_demux ) )
     {
@@ -2350,13 +2367,45 @@ bool ts_psi_PAT_Attach( ts_pid_t *patpid, void *cbdata )
 {
     if( unlikely(patpid->type != TYPE_PAT || patpid->i_pid != TS_PSI_PAT_PID) )
         return false;
-    return dvbpsi_pat_attach( patpid->u.p_pat->handle, PATCallBack, cbdata );
+    patpid->u.p_pat->p_ctx->pf_detach = dvbpsi_pat_detach;
+    return dvbpsi_pat_attach( patpid->u.p_pat->p_ctx->p_handle, PATCallBack, cbdata );
 }
 
 void ts_psi_Packet_Push( ts_pid_t *p_pid, const uint8_t *p_pktbuffer )
 {
     if( p_pid->type == TYPE_PAT )
-        dvbpsi_packet_push( p_pid->u.p_pat->handle, (uint8_t *) p_pktbuffer );
+        dvbpsi_packet_push( p_pid->u.p_pat->p_ctx->p_handle, (uint8_t *) p_pktbuffer );
     else if( p_pid->type == TYPE_PMT )
-        dvbpsi_packet_push( p_pid->u.p_pmt->handle, (uint8_t *) p_pktbuffer );
+        dvbpsi_packet_push( p_pid->u.p_pmt->p_ctx->p_handle, (uint8_t *) p_pktbuffer );
+}
+
+void ts_psi_context_Delete( ts_psi_context_t *p_ctx )
+{
+    if( dvbpsi_decoder_present( p_ctx->p_handle ) )
+    {
+        assert( p_ctx->pf_detach );
+        p_ctx->pf_detach( p_ctx->p_handle );
+    }
+    if( p_ctx->p_capmt )
+        en50221_capmt_Delete( p_ctx->p_capmt );
+    dvbpsi_delete( p_ctx->p_handle );
+    free( p_ctx );
+}
+
+ts_psi_context_t * ts_psi_context_New( demux_t *p_demux )
+{
+    ts_psi_context_t *p_ctx = malloc(sizeof(*p_ctx));
+    if(likely(p_ctx))
+    {
+        p_ctx->p_handle = dvbpsi_new( &dvbpsi_messages, DVBPSI_MSG_DEBUG );
+        if( !p_ctx->p_handle )
+        {
+            free( p_ctx );
+            return NULL;
+        }
+        p_ctx->p_handle->p_sys = (void *) p_demux;
+        p_ctx->pf_detach = NULL;
+        p_ctx->p_capmt = NULL;
+    }
+    return p_ctx;
 }

@@ -40,8 +40,11 @@
 #include <cassert>
 
 #include <QWindow>
-#include QPNI_HEADER
 
+#ifndef QT_GUI_PRIVATE
+#warning "qplatformnativeinterface.h header is required for MainCtxWin32"
+#endif
+#include <QtGui/qpa/qplatformnativeinterface.h>
 #include <dwmapi.h>
 
 #define WM_APPCOMMAND 0x0319
@@ -243,7 +246,7 @@ public:
             return qRound(static_cast<qreal>(8) * window->devicePixelRatio());
     }
 
-    bool nativeEventFilter(const QByteArray &, void *message, long *result) override
+    bool nativeEventFilter(const QByteArray &, void *message, qintptr *result) override
     {
         MSG* msg = static_cast<MSG*>( message );
 
@@ -662,7 +665,7 @@ void WinTaskbarWidget::createTaskBarButtons()
         changeThumbbarButtons( THEMIM->getPlayingState() );
 }
 
-bool WinTaskbarWidget::nativeEventFilter(const QByteArray &, void *message, long* /* result */)
+bool WinTaskbarWidget::nativeEventFilter(const QByteArray &, void *message, qintptr* /* result */)
 {
     MSG * msg = static_cast<MSG*>( message );
     if (msg->hwnd != WinId(m_window))
@@ -902,7 +905,7 @@ bool InterfaceWindowHandlerWin32::eventFilter(QObject* obj, QEvent* ev)
     return ret;
 }
 
-bool InterfaceWindowHandlerWin32::nativeEventFilter(const QByteArray &, void *message, long *result)
+    bool InterfaceWindowHandlerWin32::nativeEventFilter(const QByteArray &, void *message, qintptr *result)
 {
     MSG* msg = static_cast<MSG*>( message );
 

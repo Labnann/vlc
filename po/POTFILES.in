@@ -14,7 +14,6 @@ include/vlc_config.h
 include/vlc_config_cat.h
 include/vlc_configuration.h
 include/vlc_demux.h
-include/vlc/deprecated.h
 include/vlc_epg.h
 include/vlc_es.h
 include/vlc_es_out.h
@@ -143,7 +142,6 @@ lib/media_list.c
 lib/media_list_path.h
 lib/media_list_player.c
 lib/media_player.c
-lib/playlist.c
 lib/video.c
 
 # modules
@@ -237,7 +235,6 @@ modules/audio_filter/gain.c
 modules/audio_filter/karaoke.c
 modules/audio_filter/normvol.c
 modules/audio_filter/param_eq.c
-modules/audio_filter/resampler/bandlimited.c
 modules/audio_filter/resampler/soxr.c
 modules/audio_filter/resampler/speex.c
 modules/audio_filter/resampler/src.c
@@ -253,9 +250,10 @@ modules/audio_output/alsa.c
 modules/audio_output/amem.c
 modules/audio_output/android/device.c
 modules/audio_output/android/opensles.c
-modules/audio_output/audiounit_ios.m
-modules/audio_output/auhal.c
-modules/audio_output/coreaudio_common.c
+modules/audio_output/apple/audiounit_ios.m
+modules/audio_output/apple/avsamplebuffer.m
+modules/audio_output/apple/auhal.c
+modules/audio_output/apple/coreaudio_common.c
 modules/audio_output/file.c
 modules/audio_output/jack.c
 modules/audio_output/kai.c
@@ -647,10 +645,10 @@ modules/gui/macosx/windows/logging/VLCLogMessage.h
 modules/gui/macosx/windows/logging/VLCLogMessage.m
 modules/gui/macosx/windows/logging/VLCLogWindowController.h
 modules/gui/macosx/windows/logging/VLCLogWindowController.m
-modules/gui/macosx/windows/mainwindow/VLCControlsBarCommon.h
-modules/gui/macosx/windows/mainwindow/VLCControlsBarCommon.m
-modules/gui/macosx/windows/mainwindow/VLCMainWindowControlsBar.h
-modules/gui/macosx/windows/mainwindow/VLCMainWindowControlsBar.m
+modules/gui/macosx/windows/controlsbar/VLCControlsBarCommon.h
+modules/gui/macosx/windows/controlsbar/VLCControlsBarCommon.m
+modules/gui/macosx/windows/controlsbar/VLCMainWindowControlsBar.h
+modules/gui/macosx/windows/controlsbar/VLCMainWindowControlsBar.m
 modules/gui/macosx/windows/video/VLCVideoOutputProvider.h
 modules/gui/macosx/windows/video/VLCVideoOutputProvider.m
 modules/gui/macosx/windows/video/VLCVideoWindowCommon.h
@@ -824,7 +822,6 @@ modules/gui/qt/menus/qml_menu_wrapper.cpp
 modules/gui/qt/menus/qml_menu_wrapper.hpp
 modules/gui/qt/network/standardpathmodel.cpp
 modules/gui/qt/network/standardpathmodel.hpp
-modules/gui/qt/network/qml/BrowseDeviceHeader.qml
 modules/gui/qt/network/qml/BrowseDeviceView.qml
 modules/gui/qt/network/qml/BrowseDisplay.qml
 modules/gui/qt/network/qml/BrowseHomeDisplay.qml
@@ -923,6 +920,7 @@ modules/gui/qt/widgets/qml/ScanProgressBar.qml
 modules/gui/qt/widgets/qml/SearchBox.qml
 modules/gui/qt/widgets/qml/SortControl.qml
 modules/gui/qt/widgets/qml/TableColumns.qml
+modules/gui/qt/widgets/qml/ViewHeader.qml
 modules/gui/skins2/commands/async_queue.cpp
 modules/gui/skins2/commands/async_queue.hpp
 modules/gui/skins2/commands/cmd_add_item.cpp
@@ -1239,7 +1237,6 @@ modules/spu/subsdelay.c
 modules/stream_extractor/archive.c
 modules/stream_filter/adf.c
 modules/stream_filter/aribcam.c
-modules/stream_filter/cache_block.c
 modules/stream_filter/cache_read.c
 modules/stream_filter/decomp.c
 modules/stream_filter/hds/hds.c

@@ -16,9 +16,9 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
 
-import QtQuick 2.12
-import QtQuick.Templates 2.12 as T
-import QtQuick.Layouts 1.12
+import QtQuick
+import QtQuick.Templates as T
+import QtQuick.Layouts
 
 import org.videolan.vlc 0.1
 
@@ -55,7 +55,7 @@ T.TabButton {
 
     Keys.priority: Keys.AfterItem
 
-    Keys.onPressed: Navigation.defaultKeyAction(event)
+    Keys.onPressed: (event) => Navigation.defaultKeyAction(event)
 
     // Accessible
 
@@ -96,7 +96,7 @@ T.TabButton {
                 horizontalCenter: parent.horizontalCenter
             }
 
-            width: control.contentItem ? control.contentItem.implicitWidth : 0
+            width: control.contentItem?.implicitWidth ?? 0
 
             visible: (width > 0 && control.showCurrentIndicator && control.selected)
         }

@@ -25,6 +25,8 @@
 
 #include <array>
 
+Q_MOC_INCLUDE( "player/control_list_model.hpp" )
+
 class ControlListModel;
 
 class PlayerControlbarModel : public QObject

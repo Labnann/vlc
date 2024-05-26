@@ -84,6 +84,7 @@ typedef struct vout_thread_sys_t
     bool wait_interrupted;
 
     vlc_clock_t     *clock;
+    vlc_clock_listener_id *clock_listener_id;
     float           rate;
     vlc_tick_t      delay;
 
@@ -688,6 +689,7 @@ static void VoutGetDisplayCfg(vout_thread_sys_t *p_vout, const video_format_t *f
     const int display_height = var_GetInteger(vout, "height");
     cfg->display.width   = display_width > 0  ? display_width  : 0;
     cfg->display.height  = display_height > 0 ? display_height : 0;
+    cfg->display.full_fill = var_GetBool(vout, "spu-fill");
     cfg->display.fitting = var_GetBool(vout, "autoscale")
         ? var_InheritFit(VLC_OBJECT(vout)) : VLC_VIDEO_FIT_NONE;
     unsigned msar_num, msar_den;
@@ -990,9 +992,11 @@ static picture_t *PreparePicture(vout_thread_sys_t *vout, bool reuse_decoded,
                 if (is_late_dropped && !decoded->b_force)
                 {
                     const vlc_tick_t system_now = vlc_tick_now();
+                    vlc_clock_Lock(sys->clock);
                     const vlc_tick_t system_pts =
                         vlc_clock_ConvertToSystem(sys->clock, system_now,
                                                   decoded->date, sys->rate);
+                    vlc_clock_Unlock(sys->clock);
 
                     if (IsPictureLate(vout, decoded, system_now, system_pts))
                     {
@@ -1125,15 +1129,16 @@ static vlc_render_subpicture *RenderSPUs(vout_thread_sys_t *sys,
                                 const vlc_fourcc_t *subpicture_chromas,
                                 const video_format_t *spu_frame,
                                 vlc_tick_t system_now, vlc_tick_t render_subtitle_date,
-                                bool ignore_osd)
+                                bool ignore_osd, bool spu_in_full_window,
+                                const vout_display_place_t *video_position)
 {
     if (unlikely(sys->spu == NULL))
         return NULL;
     return spu_Render(sys->spu,
                       subpicture_chromas, spu_frame,
-                      sys->display->source,
+                      sys->display->source, spu_in_full_window, video_position,
                       system_now, render_subtitle_date,
-                      ignore_osd, sys->display->info.can_scale_spu);
+                      ignore_osd);
 }
 
 static int PrerenderPicture(vout_thread_sys_t *sys, picture_t *filtered,
@@ -1151,9 +1156,11 @@ static int PrerenderPicture(vout_thread_sys_t *sys, picture_t *filtered,
         render_subtitle_date = sys->pause.date;
     else
     {
+        vlc_clock_Lock(sys->clock);
         render_subtitle_date = filtered->date <= VLC_TICK_0 ? system_now :
             vlc_clock_ConvertToSystem(sys->clock, system_now, filtered->date,
                                       sys->rate);
+        vlc_clock_Unlock(sys->clock);
     }
 
     /*
@@ -1165,6 +1172,8 @@ static int PrerenderPicture(vout_thread_sys_t *sys, picture_t *filtered,
     const bool vd_does_blending = !do_snapshot &&
                                    vd->info.subpicture_chromas &&
                                    *vd->info.subpicture_chromas != 0;
+    const bool spu_in_full_window = vd->cfg->display.full_fill &&
+                                    vd_does_blending;
 
     //FIXME: Denying blending_before_converter if vd->source->orientation != ORIENT_NORMAL
     //will have the effect that snapshots miss the subpictures. We do this
@@ -1174,20 +1183,22 @@ static int PrerenderPicture(vout_thread_sys_t *sys, picture_t *filtered,
     // otherwise it's done in the display chroma
     const bool blending_before_converter = vd->source->orientation == ORIENT_NORMAL;
 
+    vout_display_place_t place;
+    const vout_display_place_t *video_place = NULL; // default to fit the video
     video_format_t fmt_spu;
     if (vd_does_blending) {
-        vout_display_place_t place;
+        video_place = &place;
         vout_display_PlacePicture(&place, vd->source, &vd->cfg->display);
 
         fmt_spu = *vd->source;
-        if (fmt_spu.i_width * fmt_spu.i_height < place.width * place.height) {
-            fmt_spu.i_sar_num = vd->cfg->display.sar.num;
-            fmt_spu.i_sar_den = vd->cfg->display.sar.den;
-            fmt_spu.i_width          =
-            fmt_spu.i_visible_width  = place.width;
-            fmt_spu.i_height         =
-            fmt_spu.i_visible_height = place.height;
-        }
+        fmt_spu.i_sar_num = vd->cfg->display.sar.num;
+        fmt_spu.i_sar_den = vd->cfg->display.sar.den;
+        fmt_spu.i_x_offset       = 0;
+        fmt_spu.i_y_offset       = 0;
+        fmt_spu.i_width          =
+        fmt_spu.i_visible_width  = vd->cfg->display.width;
+        fmt_spu.i_height         =
+        fmt_spu.i_visible_height = vd->cfg->display.height;
     } else {
         if (blending_before_converter) {
             fmt_spu = *vd->source;
@@ -1224,7 +1235,7 @@ static int PrerenderPicture(vout_thread_sys_t *sys, picture_t *filtered,
     if (!vd_does_blending && blending_before_converter && sys->spu_blend) {
         vlc_render_subpicture *subpic = RenderSPUs(sys, NULL, &fmt_spu_rot,
                                           system_now, render_subtitle_date,
-                                          do_snapshot);
+                                          do_snapshot, spu_in_full_window, video_place);
         if (subpic) {
             picture_t *blent = picture_pool_Get(sys->private_pool);
             if (blent) {
@@ -1274,7 +1285,7 @@ static int PrerenderPicture(vout_thread_sys_t *sys, picture_t *filtered,
     {
         vlc_render_subpicture *subpic = RenderSPUs(sys, NULL, &fmt_spu_rot,
                                           system_now, render_subtitle_date,
-                                          do_snapshot);
+                                          do_snapshot, spu_in_full_window, video_place);
         if (subpic)
         {
             picture_BlendSubpicture(todisplay, sys->spu_blend, subpic);
@@ -1286,7 +1297,7 @@ static int PrerenderPicture(vout_thread_sys_t *sys, picture_t *filtered,
     if (vd_does_blending)
         *out_subpic = RenderSPUs(sys, vd->info.subpicture_chromas, &fmt_spu_rot,
                                  system_now, render_subtitle_date,
-                                 false);
+                                 false, spu_in_full_window, video_place);
     else
         *out_subpic = NULL;
 
@@ -1319,8 +1330,10 @@ static int RenderPicture(vout_thread_sys_t *sys, bool render_now)
 
     vlc_tick_t system_now = vlc_tick_now();
     const vlc_tick_t pts = todisplay->date;
+    vlc_clock_Lock(sys->clock);
     vlc_tick_t system_pts = render_now ? system_now :
         vlc_clock_ConvertToSystem(sys->clock, system_now, pts, sys->rate);
+    vlc_clock_Unlock(sys->clock);
 
     const unsigned frame_rate = todisplay->format.i_frame_rate;
     const unsigned frame_rate_base = todisplay->format.i_frame_rate_base;
@@ -1363,8 +1376,9 @@ static int RenderPicture(vout_thread_sys_t *sys, bool render_now)
                     deadline = max_deadline;
                 else
                 {
-                    deadline = vlc_clock_ConvertToSystemLocked(sys->clock,
-                                                vlc_tick_now(), pts, sys->rate);
+                    deadline = vlc_clock_ConvertToSystem(sys->clock,
+                                                         vlc_tick_now(), pts,
+                                                         sys->rate);
                     if (deadline > max_deadline)
                         deadline = max_deadline;
                 }
@@ -1387,14 +1401,17 @@ static int RenderPicture(vout_thread_sys_t *sys, bool render_now)
     else
     {
         sys->displayed.date = system_now;
-        /* Tell the clock that the pts was forced */
-        system_pts = VLC_TICK_MAX;
     }
-    vlc_tick_t drift = vlc_clock_UpdateVideo(sys->clock, system_pts, pts, sys->rate,
-                                             frame_rate, frame_rate_base);
 
     /* Display the direct buffer returned by vout_RenderPicture */
     vout_display_Display(vd, todisplay);
+    vlc_clock_Lock(sys->clock);
+    vlc_tick_t drift = vlc_clock_UpdateVideo(sys->clock,
+                                             vlc_tick_now(),
+                                             pts, sys->rate,
+                                             frame_rate, frame_rate_base);
+    vlc_clock_Unlock(sys->clock);
+
     vlc_queuedmutex_unlock(&sys->display_lock);
 
     picture_Release(todisplay);
@@ -1466,9 +1483,11 @@ static bool UpdateCurrentPicture(vout_thread_sys_t *sys)
         return false;
 
     const vlc_tick_t system_now = vlc_tick_now();
+    vlc_clock_Lock(sys->clock);
     const vlc_tick_t system_swap_current =
         vlc_clock_ConvertToSystem(sys->clock, system_now,
                                   sys->displayed.current->date, sys->rate);
+    vlc_clock_Unlock(sys->clock);
 
     const vlc_tick_t render_delay = vout_chrono_GetHigh(&sys->chrono.render) + VOUT_MWAIT_TOLERANCE;
     vlc_tick_t system_prepare_current = system_swap_current - render_delay;
@@ -1603,8 +1622,10 @@ static void vout_FlushUnlocked(vout_thread_sys_t *vout, bool below,
 
     if (sys->clock != NULL)
     {
+        vlc_clock_Lock(sys->clock);
         vlc_clock_Reset(sys->clock);
         vlc_clock_SetDelay(sys->clock, sys->delay);
+        vlc_clock_Unlock(sys->clock);
     }
 }
 
@@ -1641,7 +1662,9 @@ void vout_ChangeDelay(vout_thread_t *vout, vlc_tick_t delay)
     assert(sys->display);
 
     vout_control_Hold(&sys->control);
+    vlc_clock_Lock(sys->clock);
     vlc_clock_SetDelay(sys->clock, delay);
+    vlc_clock_Unlock(sys->clock);
     sys->delay = delay;
     vout_control_Release(&sys->control);
 }
@@ -1917,7 +1940,13 @@ static void vout_ReleaseDisplay(vout_thread_sys_t *vout)
     if (sys->spu)
         spu_Detach(sys->spu);
 
-    vlc_clock_RegisterEvents(sys->clock, NULL, NULL);
+    if (sys->clock_listener_id != NULL)
+    {
+        vlc_clock_Lock(sys->clock);
+        vlc_clock_RemoveListener(sys->clock, sys->clock_listener_id);
+        vlc_clock_Unlock(sys->clock);
+        sys->clock_listener_id = NULL;
+    }
 
     vlc_mutex_lock(&sys->clock_lock);
     sys->clock = NULL;
@@ -2268,7 +2297,10 @@ int vout_Request(const vout_configuration_t *cfg, vlc_video_context *vctx, input
     static const struct vlc_clock_event_cbs clock_event_cbs = {
         .on_discontinuity = clock_event_OnDiscontinuity,
     };
-    vlc_clock_RegisterEvents(sys->clock, &clock_event_cbs, vout);
+    vlc_clock_Lock(sys->clock);
+    sys->clock_listener_id =
+        vlc_clock_AddListener(sys->clock, &clock_event_cbs, vout);
+    vlc_clock_Unlock(sys->clock);
 
     sys->delay = 0;
     vlc_sem_init(&sys->thread_ready_sem, 0);
@@ -2294,7 +2326,13 @@ error_thread:
     vout_ReleaseDisplay(vout);
 error_display:
     vout_DisableWindow(vout);
-    vlc_clock_RegisterEvents(sys->clock, NULL, NULL);
+    if (sys->clock_listener_id != NULL)
+    {
+        vlc_clock_Lock(sys->clock);
+        vlc_clock_RemoveListener(sys->clock, sys->clock_listener_id);
+        vlc_clock_Unlock(sys->clock);
+    }
+    sys->clock_listener_id = NULL;
     vlc_mutex_lock(&sys->clock_lock);
     sys->clock = NULL;
     vlc_mutex_unlock(&sys->clock_lock);

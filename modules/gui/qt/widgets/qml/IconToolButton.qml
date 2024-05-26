@@ -16,13 +16,14 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
 
-import QtQuick 2.12
-import QtQuick.Templates 2.12 as T
+import QtQuick
+import QtQuick.Templates as T
 
 import org.videolan.vlc 0.1
 
 import "qrc:///widgets/" as Widgets
 import "qrc:///style/"
+import "."
 
 T.ToolButton {
     id: control
@@ -31,9 +32,7 @@ T.ToolButton {
 
     property bool paintOnly: false
 
-    property int size: VLCStyle.icon_normal
-
-    property string iconText: ""
+    required property string description
 
     property color color: (control.checked) ? theme.accent : theme.fg.primary
 
@@ -52,15 +51,20 @@ T.ToolButton {
 
     baselineOffset: contentItem.y + contentItem.baselineOffset
 
+    font.pixelSize: VLCStyle.icon_toolbar
+    font.family: VLCIcons.fontFamily
+
     // Keys
 
     Keys.priority: Keys.AfterItem
 
-    Keys.onPressed: Navigation.defaultKeyAction(event)
+    Keys.onPressed: (event) => Navigation.defaultKeyAction(event)
 
     // Accessible
 
     Accessible.onPressAction: control.clicked()
+
+    Accessible.name: description
 
     // Tooltip
 
@@ -68,7 +72,7 @@ T.ToolButton {
 
     T.ToolTip.delay: VLCStyle.delayToolTipAppear
 
-    T.ToolTip.text: text
+    T.ToolTip.text: description
 
     // Events
 
@@ -87,8 +91,8 @@ T.ToolButton {
     }
 
     background: AnimatedBackground {
-        implicitWidth: size
-        implicitHeight: size
+        implicitWidth: control.font.pixelSize
+        implicitHeight: control.font.pixelSize
 
         enabled: theme.initialized
 
@@ -97,11 +101,8 @@ T.ToolButton {
         border.color: visualFocus ? theme.visualFocus : "transparent"
     }
 
-    contentItem: T.Label {
-        verticalAlignment: Text.AlignVCenter
-        horizontalAlignment: Text.AlignHCenter
-
-        text: control.iconText
+    contentItem: IconLabel {
+        text: control.text
 
         color: control.color
 
@@ -112,10 +113,6 @@ T.ToolButton {
             }
         }
 
-        font.pixelSize: control.size
-        font.family: VLCIcons.fontFamily
-        font.underline: control.font.underline
-
-        Accessible.ignored: true
+        font: control.font
     }
 }

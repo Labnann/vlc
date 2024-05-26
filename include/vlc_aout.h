@@ -133,7 +133,7 @@ struct vlc_audio_output_events {
     void (*policy_report)(audio_output_t *, bool);
     void (*device_report)(audio_output_t *, const char *);
     void (*hotplug_report)(audio_output_t *, const char *, const char *);
-    void (*restart_request)(audio_output_t *, unsigned);
+    void (*restart_request)(audio_output_t *, bool);
     int (*gain_request)(audio_output_t *, float);
 };
 
@@ -317,15 +317,13 @@ struct audio_output
  * \param aout the audio output instance
  * \param system_ts system timestamp when audio_ts is played, based on
  * vlc_tick_now(), can be now, in the past or in the future.
- * \param audio_ts audio timestamp played at system_ts, starts at 0 for the
- * first sample played (must not take block->i_pts, passed in play(), into
- * account).
- *
+ * \param audio_pts audio timestamp played at system_ts, starts at block->i_pts
+ * for the first sample played.
  */
 static inline void aout_TimingReport(audio_output_t *aout, vlc_tick_t system_ts,
-                                     vlc_tick_t audio_ts)
+                                     vlc_tick_t audio_pts)
 {
-    aout->events->timing_report(aout, system_ts, audio_ts);
+    aout->events->timing_report(aout, system_ts, audio_pts);
 }
 
 /**
@@ -386,21 +384,17 @@ static inline void aout_HotplugReport(audio_output_t *aout,
  * Request a change of software audio amplification.
  * \param aout the audio output instance requesting software gain
  * \param gain linear amplitude gain (must be positive)
- * \warning Values in excess 1.0 may cause overflow and distorsion.
+ * \warning Values in excess 1.0 may cause overflow and distortion.
  */
 static inline int aout_GainRequest(audio_output_t *aout, float gain)
 {
     return aout->events->gain_request(aout, gain);
 }
 
-static inline void aout_RestartRequest(audio_output_t *aout, unsigned mode)
+static inline void aout_RestartRequest(audio_output_t *aout, bool restart_dec)
 {
-    aout->events->restart_request(aout, mode);
+    aout->events->restart_request(aout, restart_dec);
 }
-
-#define AOUT_RESTART_FILTERS        0x1
-#define AOUT_RESTART_OUTPUT         (AOUT_RESTART_FILTERS|0x2)
-#define AOUT_RESTART_STEREOMODE     (AOUT_RESTART_OUTPUT|0x4)
 
 /** @} */
 
@@ -514,7 +508,7 @@ VLC_API float aout_VolumeGet (audio_output_t *);
 VLC_API int aout_VolumeSet (audio_output_t *, float);
 
 /**
- * Raises the volume.
+ * Adjusts the volume.
  * \param aout the audio output to update the volume for
  * \param value how much to increase (> 0) or decrease (< 0) the volume
  * \param volp if non-NULL, will contain contain the resulting volume

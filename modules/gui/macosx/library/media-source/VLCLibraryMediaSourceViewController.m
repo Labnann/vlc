@@ -27,10 +27,12 @@
 
 #import "extensions/NSFont+VLCAdditions.h"
 #import "extensions/NSString+Helpers.h"
+#import "extensions/NSWindow+VLCAdditions.h"
 
 #import "library/VLCLibraryCollectionViewFlowLayout.h"
 #import "library/VLCLibraryCollectionViewItem.h"
 #import "library/VLCLibraryController.h"
+#import "library/VLCLibrarySegment.h"
 #import "library/VLCLibraryUIUnits.h"
 #import "library/VLCLibraryWindow.h"
 
@@ -47,6 +49,7 @@
         [self setupCollectionView];
         [self setupMediaSourceLibraryViews];
         [self setupPlaceholderLabel];
+        [self setupPathControlView];
 
         NSNotificationCenter * const defaultCenter = NSNotificationCenter.defaultCenter;
         [defaultCenter addObserver:self 
@@ -64,6 +67,7 @@
 - (void)setupPropertiesFromLibraryWindow:(VLCLibraryWindow *)libraryWindow
 {
     NSParameterAssert(libraryWindow);
+    _libraryWindow = libraryWindow;
     _libraryTargetView = libraryWindow.libraryTargetView;
     _mediaSourceView = libraryWindow.mediaSourceView;
     _mediaSourceTableView = libraryWindow.mediaSourceTableView;
@@ -142,6 +146,19 @@
     [self updatePlaceholderLabel:nil];
 }
 
+- (void)setupPathControlView
+{
+    _pathControlViewTopConstraintToSuperview = [NSLayoutConstraint constraintWithItem:self.pathControlVisualEffectView
+                                                                                    attribute:NSLayoutAttributeTop
+                                                                                    relatedBy:NSLayoutRelationEqual
+                                                                                       toItem:self.mediaSourceView
+                                                                                    attribute:NSLayoutAttributeTop
+                                                                                   multiplier:1.
+                                                                                     constant:self.libraryWindow.titlebarHeight];
+    [self.mediaSourceView addConstraint:_pathControlViewTopConstraintToSuperview];
+    _pathControlViewTopConstraintToSuperview.active = YES;
+}
+
 - (void)updatePlaceholderLabel:(NSNotification *)notification
 {
     self.placeholderLabel.hidden = self.mediaSourceTableView.numberOfRows > 0;
@@ -157,7 +174,7 @@
     [self presentMediaSourceView:VLCLibraryStreamsSegment];
 }
 
-- (void)presentMediaSourceView:(VLCLibrarySegment)viewSegment
+- (void)presentMediaSourceView:(VLCLibrarySegmentType)viewSegment
 {
     _libraryTargetView.subviews = @[];
 

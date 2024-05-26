@@ -47,6 +47,7 @@ typedef struct
     block_t *begin;
     block_t **end;
     vlc_tick_t length;
+    block_t *last_header;
 } hls_block_chain_t;
 
 static inline void hls_block_chain_Reset(hls_block_chain_t *chain)
@@ -54,6 +55,7 @@ static inline void hls_block_chain_Reset(hls_block_chain_t *chain)
     chain->begin = NULL;
     chain->end = &chain->begin;
     chain->length = 0;
+    chain->last_header = NULL;
 }
 
 /**
@@ -64,7 +66,7 @@ typedef struct hls_playlist
     unsigned int id;
 
     const struct hls_config *config;
-    size_t *current_memory_cached_ref;
+    enum hls_playlist_type type;
 
     sout_access_out_t *access;
     sout_mux_t *mux;
@@ -145,8 +147,6 @@ typedef struct
     httpd_url_t *http_manifest;
 
     vlc_tick_t first_pcr;
-    vlc_tick_t last_pcr;
-    vlc_tick_t last_segment;
 
     size_t current_memory_cached;
 } sout_stream_sys_t;
@@ -301,10 +301,12 @@ static struct hls_storage *GenerateMainManifest(const sout_stream_sys_t *sys)
     static const char *const TRACK_TYPES[] = {
         [VIDEO_ES] = "VIDEO",
         [AUDIO_ES] = "AUDIO",
+        [SPU_ES] = "SUBTITLES",
     };
     static const char *const GROUP_IDS[] = {
         [VIDEO_ES] = "video",
         [AUDIO_ES] = "audio",
+        [SPU_ES] = "subtitles",
     };
 
     const hls_playlist_t *playlist;
@@ -312,7 +314,8 @@ static struct hls_storage *GenerateMainManifest(const sout_stream_sys_t *sys)
     {
         const hls_track_t *track = MediaGetTrack(playlist);
         const es_format_t *fmt = &track->input->fmt;
-        assert(fmt->i_cat == VIDEO_ES || fmt->i_cat == AUDIO_ES);
+        assert(fmt->i_cat == VIDEO_ES || fmt->i_cat == AUDIO_ES ||
+               fmt->i_cat == SPU_ES);
 
         MANIFEST_START_TAG("#EXT-X-MEDIA")
             const char *track_type = TRACK_TYPES[fmt->i_cat];
@@ -360,6 +363,7 @@ static struct hls_storage *GenerateMainManifest(const sout_stream_sys_t *sys)
 
             MANIFEST_ADD_ATTRIBUTE("VIDEO=\"%s\"", GROUP_IDS[VIDEO_ES]);
             MANIFEST_ADD_ATTRIBUTE("AUDIO=\"%s\"", GROUP_IDS[AUDIO_ES]);
+            MANIFEST_ADD_ATTRIBUTE("SUBTITLES=\"%s\"", GROUP_IDS[SPU_ES]);
         MANIFEST_END_TAG
 
         if (vlc_memstream_printf(&out, "%s\n", playlist->url) < 0)
@@ -462,35 +466,161 @@ static int UpdatePlaylistManifest(hls_playlist_t *playlist)
     return VLC_SUCCESS;
 }
 
+static hls_block_chain_t ExtractCommonSegment(hls_block_chain_t *muxed_output,
+                                              vlc_tick_t max_segment_length)
+{
+    hls_block_chain_t segment = {.begin = muxed_output->begin};
+
+    block_t *prev = NULL;
+    for (block_t *it = muxed_output->begin; it != NULL; it = it->p_next)
+    {
+        if (segment.length + it->i_length > max_segment_length)
+        {
+            muxed_output->begin = it;
+
+            if (prev != NULL)
+                prev->p_next = NULL;
+            return segment;
+        }
+        segment.length += it->i_length;
+        muxed_output->length -= it->i_length;
+        prev = it;
+    }
+
+    hls_block_chain_Reset(muxed_output);
+    return segment;
+}
+
+static hls_block_chain_t ExtractSubtitleSegment(hls_block_chain_t *muxed_output,
+                                                vlc_tick_t segment_length)
+{
+    hls_block_chain_t segment = {.begin = muxed_output->begin,
+                                 .length = segment_length};
+    for (block_t *it = muxed_output->begin; it != NULL; it = it->p_next)
+    {
+        /* Subtitle segments are segmented at mux level by the
+         * hls_sub_segmenter. They have varying length so we use the header flag
+         * to extract them properly. */
+        if (it->p_next != NULL && it->p_next->i_flags & BLOCK_FLAG_HEADER)
+        {
+            muxed_output->begin = it->p_next;
+            muxed_output->last_header = it->p_next;
+            it->p_next = NULL;
+            return segment;
+        }
+        muxed_output->length -= it->i_length;
+    }
+    hls_block_chain_Reset(muxed_output);
+    return segment;
+}
+
+static hls_block_chain_t ExtractSegment(hls_playlist_t *playlist)
+{
+    const vlc_tick_t seglen = playlist->config->segment_length;
+    if (playlist->type == HLS_PLAYLIST_TYPE_WEBVTT)
+        return ExtractSubtitleSegment(&playlist->muxed_output, seglen);
+    return ExtractCommonSegment(&playlist->muxed_output, seglen);
+}
+
+static int ExtractAndAddSegment(hls_playlist_t *playlist,
+                                sout_stream_sys_t *sys)
+{
+    hls_block_chain_t segment = ExtractSegment(playlist);
+
+    if (hls_config_IsMemStorageEnabled(&sys->config) &&
+        hls_segment_queue_IsAtMaxCapacity(&playlist->segments))
+    {
+        const hls_segment_t *to_be_removed =
+            hls_segment_GetFirst(&playlist->segments);
+        sys->current_memory_cached -=
+            hls_storage_GetSize(to_be_removed->storage);
+    }
+
+    const int status = hls_segment_queue_NewSegment(
+        &playlist->segments, segment.begin, segment.length);
+    if (unlikely(status != VLC_SUCCESS))
+    {
+        vlc_error(playlist->logger,
+                  "Segment '%u' creation failed",
+                  playlist->segments.total_segments + 1);
+        return status;
+    }
+
+    vlc_debug(playlist->logger,
+              "Segment '%u' created",
+              playlist->segments.total_segments);
+
+    return UpdatePlaylistManifest(playlist);
+}
+
+static bool IsSegmentReady(enum hls_playlist_type type,
+                           hls_block_chain_t *buffer,
+                           vlc_tick_t seglen)
+{
+    /* The subtitle header outputs one header per segment.  Let's wait until we
+     * received the next header before considering the current segment
+     * finished. */
+    if( type == HLS_PLAYLIST_TYPE_WEBVTT)
+        return buffer->begin != buffer->last_header;
+
+    /* Only consider full segments as ready for now. */
+    return buffer->length >= seglen;
+}
+
 static ssize_t AccessOutWrite(sout_access_out_t *access, block_t *block)
 {
-    hls_playlist_t *playlist = access->p_sys;
+    sout_stream_sys_t *sys = access->p_sys;
 
     size_t size = 0;
-    block_ChainProperties(block, NULL, &size, NULL);
+    vlc_tick_t length;
+    block_ChainProperties(block, NULL, &size, &length);
 
-    if (hls_config_IsMemStorageEnabled(playlist->config))
+    if (hls_config_IsMemStorageEnabled(&sys->config))
     {
-        *playlist->current_memory_cached_ref += size;
-        if (*playlist->current_memory_cached_ref >=
-            playlist->config->max_memory)
+        sys->current_memory_cached += size;
+        if (sys->current_memory_cached >= sys->config.max_memory)
         {
-            vlc_error(playlist->logger,
-                      "Maximum memory capacity (%zuKb) for segment storage was "
-                      "reached. The HLS server will stop creating segments. "
-                      "Please refer to the max-memory option for more info.",
-                      BYTES_TO_KB(playlist->config->max_memory));
+            msg_Err(access,
+                    "Maximum memory capacity (%zuKb) for segment storage was "
+                    "reached. The HLS server will stop creating segments. "
+                    "Please refer to the max-memory option for more info.",
+                    BYTES_TO_KB(sys->config.max_memory));
             block_ChainRelease(block);
             return -1;
         }
     }
 
-    block_ChainLastAppend(&playlist->muxed_output.end, block);
+    bool segments_ready = true;
+    hls_playlist_t *it;
+    hls_playlists_foreach(it)
+    {
+        /* Append the muxed output to the playlist tied to this access call. */
+        if (it->access == access)
+        {
+            block_ChainLastAppend(&it->muxed_output.end, block);
+            it->muxed_output.length += length;
+            if (block->i_flags & BLOCK_FLAG_HEADER)
+                it->muxed_output.last_header = block;
+        }
+
+        if (!IsSegmentReady(
+                it->type, &it->muxed_output, sys->config.segment_length))
+            segments_ready = false;
+    }
+
+
+    if (segments_ready)
+    {
+        hls_playlists_foreach (it)
+        {
+            if (ExtractAndAddSegment(it, sys) != VLC_SUCCESS)
+                return -1;
+        }
+    }
     return size;
 }
 
-static sout_access_out_t *CreateAccessOut(sout_stream_t *stream,
-                                          hls_playlist_t *sys)
+static sout_access_out_t *CreateAccessOut(sout_stream_t *stream)
 {
     sout_access_out_t *access = vlc_object_create(stream, sizeof(*access));
     if (unlikely(access == NULL))
@@ -505,7 +635,7 @@ static sout_access_out_t *CreateAccessOut(sout_stream_t *stream,
 
     access->p_cfg = NULL;
     access->p_module = NULL;
-    access->p_sys = sys;
+    access->p_sys = stream->p_sys;
     access->psz_path = NULL;
 
     access->pf_control = NULL;
@@ -527,7 +657,22 @@ static inline char *FormatPlaylistManifestURL(const hls_playlist_t *playlist)
     return url;
 }
 
-static hls_playlist_t *CreatePlaylist(sout_stream_t *stream)
+static sout_mux_t *CreatePlaylistMuxer(sout_access_out_t *access,
+                                       enum hls_playlist_type type,
+                                       const struct hls_config *config)
+{
+    switch(type)
+    {
+        case HLS_PLAYLIST_TYPE_TS:
+            return sout_MuxNew(access, "ts");
+        case HLS_PLAYLIST_TYPE_WEBVTT:
+            return CreateSubtitleSegmenter(access, config);
+    }
+    return NULL;
+}
+
+static hls_playlist_t *CreatePlaylist(sout_stream_t *stream,
+                                      enum hls_playlist_type type)
 {
     sout_stream_sys_t *sys = stream->p_sys;
 
@@ -535,18 +680,18 @@ static hls_playlist_t *CreatePlaylist(sout_stream_t *stream)
     if (unlikely(playlist == NULL))
         return NULL;
 
-    playlist->access = CreateAccessOut(stream, playlist);
+    playlist->access = CreateAccessOut(stream);
     if (unlikely(playlist->access == NULL))
         goto access_err;
 
-    playlist->mux = sout_MuxNew(playlist->access, "ts");
+    playlist->mux = CreatePlaylistMuxer(playlist->access, type, &sys->config);
     if (unlikely(playlist->mux == NULL))
         goto mux_err;
 
     playlist->id = sys->playlist_created_count;
+    playlist->type = type;
     playlist->config = &sys->config;
     playlist->ended = false;
-    playlist->current_memory_cached_ref = &sys->current_memory_cached;
 
     playlist->url = FormatPlaylistManifestURL(playlist);
     if (unlikely(playlist->url == NULL))
@@ -560,6 +705,7 @@ static hls_playlist_t *CreatePlaylist(sout_stream_t *stream)
 
     struct hls_segment_queue_config config = {
         .playlist_id = playlist->id,
+        .playlist_type = type,
         .httpd_ref = sys->http_host,
         .httpd_callback = HTTPCallback,
     };
@@ -626,9 +772,11 @@ static void DeletePlaylist(hls_playlist_t *playlist)
     free(playlist);
 }
 
-static hls_playlist_t *AddPlaylist(sout_stream_t *stream, struct vlc_list *head)
+static hls_playlist_t *AddPlaylist(sout_stream_t *stream,
+                                   enum hls_playlist_type type,
+                                   struct vlc_list *head)
 {
-    hls_playlist_t *variant = CreatePlaylist(stream);
+    hls_playlist_t *variant = CreatePlaylist(stream, type);
     if (variant == NULL)
         return NULL;
 
@@ -654,11 +802,15 @@ Add(sout_stream_t *stream, const es_format_t *fmt, const char *es_id)
     if (map != NULL)
     {
         if (map->playlist_ref == NULL)
-            map->playlist_ref = AddPlaylist(stream, &sys->variant_playlists);
+            map->playlist_ref = AddPlaylist(stream, HLS_PLAYLIST_TYPE_TS, &sys->variant_playlists);
         playlist = map->playlist_ref;
     }
+    else if (fmt->i_cat == SPU_ES)
+        playlist = AddPlaylist(
+            stream, HLS_PLAYLIST_TYPE_WEBVTT, &sys->media_playlists);
     else
-        playlist = AddPlaylist(stream, &sys->media_playlists);
+        playlist =
+            AddPlaylist(stream, HLS_PLAYLIST_TYPE_TS, &sys->media_playlists);
 
     if (playlist == NULL)
         return NULL;
@@ -709,61 +861,6 @@ error:
     return NULL;
 }
 
-static hls_block_chain_t ExtractSegment(hls_playlist_t *playlist,
-                                        vlc_tick_t max_segment_length)
-{
-    hls_block_chain_t segment = {.begin = playlist->muxed_output.begin};
-
-    block_t *prev = NULL;
-    for (block_t *it = playlist->muxed_output.begin; it != NULL;
-         it = it->p_next)
-    {
-        if (segment.length + it->i_length > max_segment_length)
-        {
-            playlist->muxed_output.begin = it;
-
-            if (prev != NULL)
-                prev->p_next = NULL;
-            return segment;
-        }
-        segment.length += it->i_length;
-        prev = it;
-    }
-
-    hls_block_chain_Reset(&playlist->muxed_output);
-    return segment;
-}
-
-static void ExtractAndAddSegment(hls_playlist_t *playlist,
-                                 vlc_tick_t last_segment_time)
-{
-    hls_block_chain_t segment = ExtractSegment(playlist, last_segment_time);
-
-    if (hls_config_IsMemStorageEnabled(playlist->config) &&
-        hls_segment_queue_IsAtMaxCapacity(&playlist->segments))
-    {
-        const hls_segment_t *to_be_removed =
-            hls_segment_GetFirst(&playlist->segments);
-        *playlist->current_memory_cached_ref -=
-            hls_storage_GetSize(to_be_removed->storage);
-    }
-
-    const int status = hls_segment_queue_NewSegment(
-        &playlist->segments, segment.begin, segment.length);
-    if (unlikely(status != VLC_SUCCESS))
-    {
-        vlc_error(playlist->logger,
-                  "Segment '%u' creation failed",
-                  playlist->segments.total_segments + 1);
-        return;
-    }
-
-    vlc_debug(playlist->logger,
-              "Segment '%u' created",
-              playlist->segments.total_segments);
-
-    UpdatePlaylistManifest(playlist);
-}
 static void Del(sout_stream_t *stream, void *id)
 {
     sout_stream_sys_t *sys = stream->p_sys;
@@ -780,7 +877,7 @@ static void Del(sout_stream_t *stream, void *id)
             map->playlist_ref = NULL;
 
         track->playlist_ref->ended = true;
-        ExtractAndAddSegment(track->playlist_ref, sys->config.segment_length);
+        ExtractAndAddSegment(track->playlist_ref, sys);
         UpdatePlaylistManifest(track->playlist_ref);
 
         DeletePlaylist(track->playlist_ref);
@@ -796,16 +893,10 @@ static int Send(sout_stream_t *stream, void *id, vlc_frame_t *frame)
     (void)stream;
 }
 
-/**
- * PCR events are used to have a reliable stream time status. Segmenting is done
- * after a PCR testifying that we are above the segment limit arrives.
- */
+/** PCR events are used to have a reliable stream time status. */
 static void SetPCR(sout_stream_t *stream, vlc_tick_t pcr)
 {
     sout_stream_sys_t *sys = stream->p_sys;
-
-    const vlc_tick_t last_pcr = sys->last_pcr;
-    sys->last_pcr = pcr;
 
     if (sys->first_pcr == VLC_TICK_INVALID)
     {
@@ -814,23 +905,13 @@ static void SetPCR(sout_stream_t *stream, vlc_tick_t pcr)
     }
 
     const vlc_tick_t stream_time = pcr - sys->first_pcr;
-    const vlc_tick_t current_seglen = stream_time - sys->last_segment;
-
-    const vlc_tick_t pcr_gap = pcr - last_pcr;
-    /* PCR and segment length aren't necessarily aligned. Testing segment length
-     * with a **next** PCR  approximation will avoid piling up data:
-     *
-     * |------x#|-----x##|----x###| time
-     * ^ PCR  ^ Segment end     ^ Buffer expanding
-     *
-     * The segments are then a little shorter than they could be.
-     */
-    if (current_seglen + pcr_gap >= sys->config.segment_length)
+    const hls_playlist_t *playlist;
+    vlc_list_foreach_const (playlist, &sys->media_playlists, node)
     {
-        hls_playlist_t *playlist;
-        hls_playlists_foreach (playlist)
-            ExtractAndAddSegment(playlist, sys->config.segment_length);
-        sys->last_segment = stream_time;
+        if (playlist->type != HLS_PLAYLIST_TYPE_WEBVTT)
+            continue;
+
+        hls_sub_segmenter_SignalStreamUpdate(playlist->mux, stream_time);
     }
 }
 
@@ -974,8 +1055,6 @@ static int Open(vlc_object_t *this)
     vlc_list_init(&sys->media_playlists);
 
     sys->first_pcr = VLC_TICK_INVALID;
-    sys->last_pcr = VLC_TICK_INVALID;
-    sys->last_segment = 0;
 
     sys->current_memory_cached = 0;
 

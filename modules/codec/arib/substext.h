@@ -60,10 +60,7 @@ static void SubpictureTextUpdate(subpicture_t *subpic,
 
     assert( vlc_spu_regions_is_empty( &subpic->regions ) );
 
-    if (fmt_dst->i_sar_num <= 0 || fmt_dst->i_sar_den <= 0)
-    {
-        return;
-    }
+    assert(fmt_dst->i_sar_num && fmt_dst->i_sar_den);
 
     subpicture_region_t *r;
     arib_text_region_t *p_region;
@@ -79,6 +76,7 @@ static void SubpictureTextUpdate(subpicture_t *subpic,
         r->fmt.i_sar_den = 1;
 
         r->p_text = text_segment_New( p_region->psz_text );
+        r->b_absolute = true;
         r->i_align  = SUBPICTURE_ALIGN_LEFT | SUBPICTURE_ALIGN_TOP;
 
         if (p_region->i_planewidth > 0 && p_region->i_planeheight > 0)

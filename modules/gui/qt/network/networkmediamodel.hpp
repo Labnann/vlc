@@ -34,6 +34,8 @@
 
 #include <memory>
 
+Q_MOC_INCLUDE( "maininterface/mainctx.hpp" )
+
 class MainCtx;
 
 using MediaSourcePtr = vlc_shared_data_ptr_type(vlc_media_source_t,
@@ -162,7 +164,6 @@ public:
     inline ItemType getType() const { return m_type; }
     inline bool isIndexed() const { return m_indexed; }
     inline bool canBeIndexed() const { return m_canBeIndexed; }
-    int getCount() const;
 
     Q_INVOKABLE bool insertIntoPlaylist( const QModelIndexList& itemIdList, ssize_t playlistIndex );
     Q_INVOKABLE bool addToPlaylist( int index );
@@ -172,7 +173,7 @@ public:
     Q_INVOKABLE bool addAndPlay(const QVariantList& itemIdList);
     Q_INVOKABLE bool addAndPlay(const QModelIndexList& itemIdList);
 
-    Q_INVOKABLE QVariantList getItemsForIndexes(const QModelIndexList & indexes) const;
+    Q_INVOKABLE QVector<SharedInputItem> getItemsForIndexes(const QModelIndexList & indexes) const;
 
 signals:
     void nameChanged();

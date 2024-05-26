@@ -50,10 +50,11 @@ class QmlModuleChecker:
                 "-qmlFiles", f.name,
                 "-importPath", self.qmlpath
             ],
-            capture_output=True,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             )
 
         if ret.returncode != 0:
+            print(ret.stderr.strip())
             return None
 
         return json.loads(ret.stdout)
@@ -77,19 +78,27 @@ class QmlModuleChecker:
         return ret
 
 
-    def getInstallInfo(self, qmake):
+    def getInstallInfo(self, qmake, qtconf):
         if not os.path.isfile(qmake):
             print("qmake not found")
             return False
 
-        ret = subprocess.run(
-            [ qmake, "-query"],
-            capture_output=True,
-            encoding="utf8"
-        )
+        if qtconf:
+            ret = subprocess.run(
+                [ qmake, "-qtconf", qtconf, "-query"],
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                encoding="utf8"
+            )
+        else:
+            ret = subprocess.run(
+                [ qmake, "-query"],
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                encoding="utf8"
+            )
 
         if ret.returncode != 0:
-            return None
+            print(ret.stderr.strip())
+            return False
 
         binpath = None
         libexec = None
@@ -111,7 +120,7 @@ class QmlModuleChecker:
             self.qt5 = False
 
         if not checkQmakePath(self.qmlpath):
-            print("Qml path not found")
+            print("Qml path {} not found".format(self.qmlpath))
             return False
 
         self.qmlimportscanner = findProgram(binpath, "qmlimportscanner")
@@ -140,7 +149,11 @@ def main():
     parser = argparse.ArgumentParser("check for qml runtime dependencies")
     parser.add_argument(
         "--qmake", type=str, required=True,
-        help="qmake path")
+        help="native qmake path")
+
+    parser.add_argument(
+        "--qtconf", type=str, required=False,
+        help="qmake qtconf path")
 
     parser.add_argument(
         "--modules", nargs="+", action=KeyValue, required=True,
@@ -149,7 +162,7 @@ def main():
     args = parser.parse_args()
 
     moduleChecker = QmlModuleChecker()
-    if not moduleChecker.getInstallInfo(args.qmake):
+    if not moduleChecker.getInstallInfo(args.qmake, args.qtconf):
         exit(-1)
 
     with NamedTemporaryFile(mode="w+", suffix=".qml") as f:

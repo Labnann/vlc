@@ -15,10 +15,10 @@
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
-import QtQuick 2.12
-import QtQuick.Controls 2.12
-import QtQml.Models 2.12
-import QtGraphicalEffects 1.12
+import QtQuick
+import QtQuick.Controls
+import QtQml.Models
+import Qt5Compat.GraphicalEffects
 
 import org.videolan.vlc 0.1
 
@@ -50,21 +50,23 @@ Widgets.GridItem {
         return ""
     }
 
+    cacheImage: true // we may have network thumbnail
+
     fallbackImage: {
         const f = function(type) {
             switch (type) {
             case NetworkMediaModel.TYPE_DISC:
-                return "qrc://sd/disc.svg"
+                return "qrc:///sd/disc.svg"
             case NetworkMediaModel.TYPE_CARD:
-                return "qrc://sd/capture-card.svg"
+                return "qrc:///sd/capture-card.svg"
             case NetworkMediaModel.TYPE_STREAM:
-                return "qrc://sd/stream.svg"
+                return "qrc:///sd/stream.svg"
             case NetworkMediaModel.TYPE_PLAYLIST:
-                return "qrc://sd/playlist.svg"
+                return "qrc:///sd/playlist.svg"
             case NetworkMediaModel.TYPE_FILE:
-                return "qrc://sd/file.svg"
+                return "qrc:///sd/file.svg"
             default:
-                return "qrc://sd/directory.svg"
+                return "qrc:///sd/directory.svg"
             }
         }
 
@@ -74,7 +76,7 @@ Widgets.GridItem {
                             .uri()
     }
 
-    title: model.name || I18n.qtr("Unknown share")
+    title: model.name || qsTr("Unknown share")
     subtitle: {
        if (!model.mrl) {
          return ""

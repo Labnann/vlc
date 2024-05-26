@@ -34,6 +34,8 @@
 #include <vlc_subpicture.h>
 #include "subpicture.h"
 
+#include <limits.h>
+
 struct subpicture_private_t
 {
     video_format_t src;
@@ -47,7 +49,6 @@ subpicture_t *subpicture_New( const subpicture_updater_t *p_upd )
         return NULL;
 
     p_subpic->i_order    = 0;
-    p_subpic->b_absolute = true;
     p_subpic->b_fade     = false;
     p_subpic->b_subtitle = false;
     p_subpic->i_alpha    = 0xFF;
@@ -101,16 +102,19 @@ vlc_render_subpicture *vlc_render_subpicture_New( void )
     vlc_render_subpicture *p_subpic = malloc( sizeof(*p_subpic) );
     if( unlikely(p_subpic == NULL ) )
         return NULL;
-    p_subpic->i_alpha = 0xFF;
-    p_subpic->i_original_picture_width = 0;
-    p_subpic->i_original_picture_height = 0;
-    vlc_spu_regions_init(&p_subpic->regions);
+    vlc_vector_init(&p_subpic->regions);
     return p_subpic;
 }
 
 void vlc_render_subpicture_Delete( vlc_render_subpicture *p_subpic )
 {
-    vlc_spu_regions_Clear( &p_subpic->regions );
+    struct subpicture_region_rendered *p_region;
+    vlc_vector_foreach(p_region, &p_subpic->regions)
+    {
+        picture_Release( p_region->p_picture );
+        free( p_region );
+    }
+    vlc_vector_clear( &p_subpic->regions );
     free( p_subpic );
 }
 
@@ -147,10 +151,7 @@ subpicture_t *subpicture_NewFromPicture( vlc_object_t *p_obj,
     p_subpic->i_original_picture_width  = fmt_out.i_visible_width;
     p_subpic->i_original_picture_height = fmt_out.i_visible_height;
 
-    fmt_out.i_sar_num =
-    fmt_out.i_sar_den = 0;
-
-    subpicture_region_t *p_region = subpicture_region_ForPicture( &fmt_out, p_pip );
+    subpicture_region_t *p_region = subpicture_region_ForPicture( NULL, p_pip );
     picture_Release( p_pip );
 
     if (likely(p_region == NULL))
@@ -158,6 +159,14 @@ subpicture_t *subpicture_NewFromPicture( vlc_object_t *p_obj,
         subpicture_Delete(p_subpic);
         return NULL;
     }
+
+    p_region->b_absolute = true;
+    p_region->fmt.i_sar_num =
+    p_region->fmt.i_sar_den = 0;
+
+    // margin to the center or to the top/left if the subpicture is absolute
+    p_region->i_x = 0;
+    p_region->i_y = 0;
 
     vlc_spu_regions_push( &p_subpic->regions, p_region );
     return p_subpic;
@@ -218,9 +227,9 @@ static subpicture_region_t * subpicture_region_NewInternal( void )
     if( unlikely(p_region == NULL) )
         return NULL;
 
-    p_region->zoom_h.den = p_region->zoom_h.num = 1;
-    p_region->zoom_v.den = p_region->zoom_v.num = 1;
     p_region->i_alpha = 0xff;
+    p_region->i_x = INT_MAX;
+    p_region->i_y = INT_MAX;
 
     return p_region;
 }
@@ -233,15 +242,24 @@ subpicture_region_t *subpicture_region_New( const video_format_t *p_fmt )
         return NULL;
 
     video_format_Copy( &p_region->fmt, p_fmt );
+    p_region->p_picture = picture_NewFromFormat( &p_region->fmt );
+    if( !p_region->p_picture )
+    {
+        video_format_Clean( &p_region->fmt );
+        free( p_region );
+        return NULL;
+    }
+
     if ( p_fmt->i_chroma == VLC_CODEC_YUVP || p_fmt->i_chroma == VLC_CODEC_RGBP )
     {
         /* YUVP/RGBP should have a palette */
-        if( p_region->fmt.p_palette == NULL )
+        if( p_region->p_picture->format.p_palette == NULL )
         {
-            p_region->fmt.p_palette = calloc( 1, sizeof(*p_region->fmt.p_palette) );
-            if( p_region->fmt.p_palette == NULL )
+            p_region->p_picture->format.p_palette = calloc( 1, sizeof(*p_region->p_picture->format.p_palette) );
+            if( p_region->p_picture->format.p_palette == NULL )
             {
                 video_format_Clean( &p_region->fmt );
+                picture_Release( p_region->p_picture );
                 free( p_region );
                 return NULL;
             }
@@ -250,14 +268,6 @@ subpicture_region_t *subpicture_region_New( const video_format_t *p_fmt )
     else
     {
         assert(p_fmt->p_palette == NULL);
-    }
-
-    p_region->p_picture = picture_NewFromFormat( p_fmt );
-    if( !p_region->p_picture )
-    {
-        video_format_Clean( &p_region->fmt );
-        free( p_region );
-        return NULL;
     }
 
     return p_region;
@@ -278,23 +288,27 @@ subpicture_region_t *subpicture_region_NewText( void )
 
 subpicture_region_t *subpicture_region_ForPicture( const video_format_t *p_fmt, picture_t *pic )
 {
-    if ( !video_format_IsSameChroma( p_fmt, &pic->format ) )
+    assert( !p_fmt || video_format_IsSameChroma( p_fmt, &pic->format ) );
+    if ( p_fmt && !video_format_IsSameChroma( p_fmt, &pic->format ) )
         return NULL;
 
     subpicture_region_t *p_region = subpicture_region_NewInternal( );
     if( !p_region )
         return NULL;
 
+    if (p_fmt == NULL)
+        p_fmt = &pic->format;
+
     video_format_Copy( &p_region->fmt, p_fmt );
-    if ( p_fmt->i_chroma == VLC_CODEC_YUVP || p_fmt->i_chroma == VLC_CODEC_RGBP )
+    if ( pic->format.i_chroma == VLC_CODEC_YUVP || pic->format.i_chroma == VLC_CODEC_RGBP )
     {
         /* YUVP/RGBP should have a palette */
-        if( p_region->fmt.p_palette == NULL )
+        if( pic->format.p_palette == NULL )
         {
-            p_region->fmt.p_palette = calloc( 1, sizeof(*p_region->fmt.p_palette) );
-            if( p_region->fmt.p_palette == NULL )
+            pic->format.p_palette = calloc( 1, sizeof(*pic->format.p_palette) );
+            if( pic->format.p_palette == NULL )
             {
-                video_format_Clean( &p_region->fmt );
+                video_format_Clean( &pic->format );
                 free( p_region );
                 return NULL;
             }
@@ -302,7 +316,7 @@ subpicture_region_t *subpicture_region_ForPicture( const video_format_t *p_fmt, 
     }
     else
     {
-        assert(p_fmt->p_palette == NULL);
+        assert(pic->format.p_palette == NULL);
     }
 
     p_region->p_picture = picture_Hold(pic);
@@ -345,13 +359,13 @@ unsigned picture_BlendSubpicture(picture_t *dst,
 
     assert(src);
 
-    subpicture_region_t *r;
-    vlc_spu_regions_foreach(r, &src->regions) {
-        assert(r->p_picture && r->i_align == 0);
+    struct subpicture_region_rendered *r;
+    vlc_vector_foreach(r, &src->regions) {
+        assert(r->p_picture);
+
         if (filter_ConfigureBlend(blend, dst->format.i_width,
-                                  dst->format.i_height,  &r->fmt)
-         || filter_Blend(blend, dst, r->i_x, r->i_y, r->p_picture,
-                         src->i_alpha * r->i_alpha / 255))
+                                  dst->format.i_height,  &r->p_picture->format)
+         || filter_Blend(blend, dst, r->place.x, r->place.y, r->p_picture, r->i_alpha))
             msg_Err(blend, "blending %4.4s to %4.4s failed",
                     (char *)&blend->fmt_in.video.i_chroma,
                     (char *)&blend->fmt_out.video.i_chroma );

@@ -25,6 +25,7 @@
 #endif
 
 #include <assert.h>
+#include <stdckdint.h>
 
 #include <vlc/libvlc.h>
 #include <vlc/libvlc_renderer_discoverer.h>
@@ -688,6 +689,7 @@ libvlc_media_player_new( libvlc_instance_t *instance )
 
     var_Create (mp, "fullscreen", VLC_VAR_BOOL);
     var_Create (mp, "autoscale", VLC_VAR_BOOL | VLC_VAR_DOINHERIT);
+    var_Create (mp, "fit", VLC_VAR_INTEGER | VLC_VAR_DOINHERIT);
     var_Create (mp, "zoom", VLC_VAR_FLOAT | VLC_VAR_DOINHERIT);
     var_Create (mp, "aspect-ratio", VLC_VAR_STRING);
     var_Create (mp, "crop", VLC_VAR_STRING);
@@ -702,6 +704,7 @@ libvlc_media_player_new( libvlc_instance_t *instance )
     var_Create (mp, "sub-filter", VLC_VAR_STRING | VLC_VAR_DOINHERIT);
 
     var_Create (mp, "osd", VLC_VAR_BOOL); // off
+    var_Create (mp, "spu-fill", VLC_VAR_BOOL | VLC_VAR_DOINHERIT);
 
     doinherit = module_exists("marq") ? VLC_VAR_DOINHERIT : 0;
     var_Create(mp, "marq-marquee", VLC_VAR_STRING);
@@ -772,10 +775,10 @@ libvlc_media_player_new( libvlc_instance_t *instance )
     mp->p_md = NULL;
     mp->p_libvlc_instance = instance;
     /* use a reentrant lock to allow calling libvlc functions from callbacks */
-    mp->player = vlc_player_New(VLC_OBJECT(mp), VLC_PLAYER_LOCK_REENTRANT,
-                                NULL, NULL);
+    mp->player = vlc_player_New(VLC_OBJECT(mp), VLC_PLAYER_LOCK_REENTRANT);
     if (unlikely(!mp->player))
         goto error1;
+    vlc_cond_init(&mp->wait);
 
     vlc_player_Lock(mp->player);
 
@@ -887,6 +890,26 @@ void libvlc_media_player_release( libvlc_media_player_t *p_mi )
         return;
 
     libvlc_media_player_destroy( p_mi );
+}
+
+void libvlc_media_player_lock( libvlc_media_player_t *mp )
+{
+    vlc_player_Lock(mp->player);
+}
+
+void libvlc_media_player_unlock( libvlc_media_player_t *mp )
+{
+    vlc_player_Unlock(mp->player);
+}
+
+void libvlc_media_player_wait( libvlc_media_player_t *mp )
+{
+    vlc_player_CondWait(mp->player, &mp->wait);
+}
+
+void libvlc_media_player_signal( libvlc_media_player_t *mp )
+{
+    vlc_cond_broadcast(&mp->wait);
 }
 
 /**************************************************************************
@@ -1710,60 +1733,6 @@ void libvlc_media_player_navigate( libvlc_media_player_t* p_mi,
     vlc_player_Unlock(player);
 }
 
-/* internal function, used by audio, video */
-libvlc_track_description_t *
-        libvlc_get_track_description( libvlc_media_player_t *p_mi,
-                                      enum es_format_category_e cat )
-{
-    vlc_player_t *player = p_mi->player;
-    vlc_player_Lock(player);
-
-    libvlc_track_description_t *ret, **pp = &ret;
-
-    size_t count = vlc_player_GetTrackCount(player, cat);
-    for (size_t i = 0; i < count; i++)
-    {
-        libvlc_track_description_t *tr = malloc(sizeof (*tr));
-        if (unlikely(tr == NULL))
-        {
-            libvlc_printerr("Not enough memory");
-            continue;
-        }
-
-        const struct vlc_player_track *track =
-            vlc_player_GetTrackAt(player, cat, i);
-
-        *pp = tr;
-        tr->i_id = vlc_es_id_GetInputId(track->es_id);
-        tr->psz_name = strdup(track->name);
-        if (unlikely(!tr->psz_name))
-        {
-            free(tr);
-            continue;
-        }
-        pp = &tr->p_next;
-    }
-
-    *pp = NULL;
-
-    vlc_player_Unlock(player);
-    return ret;
-}
-
-void libvlc_track_description_list_release( libvlc_track_description_t *p_td )
-{
-    libvlc_track_description_t *p_actual, *p_before;
-    p_actual = p_td;
-
-    while ( p_actual )
-    {
-        free( p_actual->psz_name );
-        p_before = p_actual;
-        p_actual = p_before->p_next;
-        free( p_before );
-    }
-}
-
 bool libvlc_media_player_can_pause(libvlc_media_player_t *p_mi)
 {
     vlc_player_t *player = p_mi->player;
@@ -2176,9 +2145,8 @@ libvlc_media_player_get_programlist( libvlc_media_player_t *p_mi )
         goto error;
 
     size_t size;
-    if( mul_overflow( count, sizeof(libvlc_player_program_t *), &size) )
-        goto error;
-    if( add_overflow( size, sizeof(libvlc_player_programlist_t), &size) )
+    if (ckd_mul(&size, count, sizeof (libvlc_player_program_t *)) ||
+        ckd_add(&size, sizeof (libvlc_player_programlist_t), size))
         goto error;
 
     libvlc_player_programlist_t *list = malloc( size );

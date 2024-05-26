@@ -45,6 +45,7 @@
 #include <limits.h>
 
 #include "input_decoder.h"
+#include "../lib/libvlc_internal.h"
 
 const char vlc_module_name[] = MODULE_STRING;
 
@@ -364,7 +365,7 @@ static void play_scenario(intf_thread_t *intf, struct input_decoder_scenario *sc
         input_item_AddOption(media, scenario->item_option, VLC_INPUT_OPTION_TRUSTED);
 
     vlc_player_t *player = vlc_player_New(&intf->obj,
-        VLC_PLAYER_LOCK_NORMAL, NULL, NULL);
+        VLC_PLAYER_LOCK_NORMAL);
     assert(player);
 
     intf->p_sys = (intf_sys_t *)player;
@@ -479,8 +480,8 @@ int main( int argc, char **argv )
 
     libvlc_instance_t *vlc = libvlc_new(ARRAY_SIZE(args), args);
 
-    libvlc_add_intf(vlc, MODULE_STRING);
-    libvlc_playlist_play(vlc);
+    libvlc_InternalAddIntf(vlc->p_libvlc_int, MODULE_STRING);
+    libvlc_InternalPlay(vlc->p_libvlc_int);
 
     libvlc_release(vlc);
     assert(input_decoder_scenarios_count == current_scenario);

@@ -55,7 +55,7 @@ char *BufferGetToken( buffer_t *p_buffer );
 /** struct commandparams_t - command params structure */
 typedef struct commandparams_t
 {
-    int32_t i_id;       /*< overlay id */
+    size_t  i_id;       /*< overlay id */
     int32_t i_shmid;    /*< shared memory identifier */
 
     vlc_fourcc_t fourcc;/*< chroma */
@@ -133,7 +133,11 @@ typedef struct overlay_t
     int i_alpha;
     bool b_active;
 
-    video_format_t format;
+    enum {
+        OVERLAY_UNSET,
+        OVERLAY_IS_TEXT,
+        OVERLAY_IS_PICTURE,
+    } type;
     text_style_t *p_fontstyle;
     union {
         picture_t *p_pic;

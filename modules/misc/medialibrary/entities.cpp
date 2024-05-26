@@ -240,6 +240,7 @@ bool Convert( const medialibrary::IMedia* input, vlc_ml_media_t& output )
     output.i_playcount = input->playCount();
     output.f_progress = input->lastPosition();
     output.i_last_played_date = input->lastPlayedDate();
+    output.b_is_public = input->isPublic();
 
     output.psz_title = strdup( input->title().c_str() );
     if ( unlikely( output.psz_title == nullptr ) )
@@ -469,12 +470,13 @@ bool Convert( const medialibrary::IPlaylist* input, vlc_ml_playlist_t& output )
         return false;
 
     // NOTE: mrl() must only be called when isReadOnly() is true.
-    if( output.b_is_read_only && !strdup_helper( input->mrl(), output.psz_mrl ) )
-        return false;
-    else
+    if (!output.b_is_read_only)
+    {
         output.psz_mrl = nullptr;
+        return true;
+    }
 
-    return true;
+    return strdup_helper(input->mrl(), output.psz_mrl) == true;
 }
 
 bool Convert( const medialibrary::IFolder* input, vlc_ml_folder_t& output )
@@ -484,6 +486,8 @@ bool Convert( const medialibrary::IFolder* input, vlc_ml_folder_t& output )
     output.i_nb_media = input->nbMedia();
     output.i_nb_audio = input->nbAudio();
     output.i_nb_video = input->nbVideo();
+
+    output.i_duration = input->duration();
 
     output.b_banned = input->isBanned();
 

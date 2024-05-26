@@ -40,14 +40,6 @@
 #include "../opengl/gl_api.h"
 #include "../opengl/sub_renderer.h"
 
-struct sub_region
-{
-    int x;
-    int y;
-    unsigned int width;
-    unsigned int height;
-};
-
 struct subpicture
 {
     vlc_window_t *window;
@@ -55,13 +47,12 @@ struct subpicture
     struct vlc_gl_api api;
     struct vlc_gl_interop *interop;
     struct vlc_gl_sub_renderer *renderer;
-    vout_display_place_t place;
     bool place_changed;
     bool is_dirty;
     bool clear;
 
     int64_t last_order;
-    struct VLC_VECTOR(struct sub_region) regions;
+    struct VLC_VECTOR(vout_display_place_t) regions;
 
     struct {
         PFNGLFLUSHPROC Flush;
@@ -76,15 +67,6 @@ struct sys
     struct subpicture sub;
 };
 
-static void FlipVerticalAlign(struct vout_display_placement *dp)
-{
-    /* Reverse vertical alignment as the GL tex are Y inverted */
-    if (dp->align.vertical == VLC_VIDEO_ALIGN_TOP)
-        dp->align.vertical = VLC_VIDEO_ALIGN_BOTTOM;
-    else if (dp->align.vertical == VLC_VIDEO_ALIGN_BOTTOM)
-        dp->align.vertical = VLC_VIDEO_ALIGN_TOP;
-}
-
 static int subpicture_Control(vout_display_t *vd, int query)
 {
     struct sys *sys = vd->sys;
@@ -93,15 +75,11 @@ static int subpicture_Control(vout_display_t *vd, int query)
     switch (query)
     {
     case VOUT_DISPLAY_CHANGE_DISPLAY_SIZE:
-    case VOUT_DISPLAY_CHANGE_DISPLAY_FILLED:
-    case VOUT_DISPLAY_CHANGE_ZOOM:
+        vlc_gl_Resize(sub->gl, vd->cfg->display.width, vd->cfg->display.height);
+        // fallthrough
+    case VOUT_DISPLAY_CHANGE_SOURCE_PLACE:
     {
-        struct vout_display_placement dp = vd->cfg->display;
-
-        FlipVerticalAlign(&dp);
-        vout_display_PlacePicture(&sub->place, vd->source, &dp);
         sub->place_changed = true;
-        vlc_gl_Resize(sub->gl, dp.width, dp.height);
         return VLC_SUCCESS;
     }
 
@@ -131,10 +109,8 @@ static bool subpicture_NeedDraw(vout_display_t *vd,
 
     sub->clear = true;
 
-    const subpicture_region_t *r;
-    size_t count = 0;
-    vlc_spu_regions_foreach_const(r, &subpicture->regions)
-        count++;
+    size_t count = subpicture->regions.size;
+    const struct subpicture_region_rendered *r;
 
     if (subpicture->i_order != sub->last_order)
     {
@@ -148,12 +124,10 @@ static bool subpicture_NeedDraw(vout_display_t *vd,
     if (count == sub->regions.size)
     {
         size_t i = 0;
-        vlc_spu_regions_foreach_const(r, &subpicture->regions)
+        vlc_vector_foreach(r, &subpicture->regions)
         {
-            struct sub_region *cmp = &sub->regions.data[i++];
-            if (cmp->x != r->i_x || cmp->y != r->i_y
-             || cmp->width != r->fmt.i_visible_width
-             || cmp->height != r->fmt.i_visible_height)
+            vout_display_place_t *cmp = &sub->regions.data[i++];
+            if (!vout_display_PlaceEquals(cmp, &r->place))
             {
                 /* Subpicture regions are different */
                 draw = true;
@@ -178,15 +152,9 @@ end:
 
     sub->regions.size = 0;
 
-    vlc_spu_regions_foreach_const(r, &subpicture->regions)
+    vlc_vector_foreach(r, &subpicture->regions)
     {
-        struct sub_region reg = {
-            .x = r->i_x,
-            .y = r->i_y,
-            .width = r->fmt.i_visible_width,
-            .height = r->fmt.i_visible_height,
-        };
-        bool res = vlc_vector_push(&sub->regions, reg);
+        bool res = vlc_vector_push(&sub->regions, r->place);
         /* Already checked with vlc_vector_reserve */
         assert(res); (void) res;
     }
@@ -218,8 +186,8 @@ static void subpicture_Prepare(vout_display_t *vd, const vlc_render_subpicture *
 
     if (sub->place_changed)
     {
-        sub->api.vt.Viewport(sub->place.x, sub->place.y,
-                             sub->place.width, sub->place.height);
+        sub->api.vt.Viewport(0, 0,
+                             vd->cfg->display.width, vd->cfg->display.height);
         sub->place_changed = false;
     }
 
@@ -335,11 +303,8 @@ static int subpicture_OpenDisplay(vout_display_t *vd)
         goto disable_win;
 
     /* Initialize and configure subpicture renderer/interop */
-    struct vout_display_placement dp = vd->cfg->display;
-    FlipVerticalAlign(&dp);
-    vout_display_PlacePicture(&sub->place, vd->source, &dp);
     sub->place_changed = true;
-    vlc_gl_Resize(sub->gl, dp.width, dp.height);
+    vlc_gl_Resize(sub->gl, vd->cfg->display.width, vd->cfg->display.height);
 
     if (vlc_gl_MakeCurrent(sub->gl))
         goto delete_gl;
@@ -456,8 +421,7 @@ static int Control(vout_display_t *vd, int query)
                                                   vd->cfg->display.height);
         return VLC_SUCCESS;
     }
-    case VOUT_DISPLAY_CHANGE_ZOOM:
-    case VOUT_DISPLAY_CHANGE_DISPLAY_FILLED:
+    case VOUT_DISPLAY_CHANGE_SOURCE_PLACE:
         return VLC_SUCCESS;
     default:
         msg_Warn(vd, "Unknown request in android-display: %d", query);

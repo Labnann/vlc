@@ -52,9 +52,7 @@
 
 #include <windows.h>
 #include <d3d9.h>
-#ifdef HAVE_D3DX9EFFECT_H
 #include <d3dx9effect.h>
-#endif
 #include "../../video_chroma/d3d9_fmt.h"
 #include <dxvahd.h>
 
@@ -268,17 +266,31 @@ static void orientationVertexOrder(video_orientation_t orientation, int vertex_o
 }
 
 static void  Direct3D9SetupVertices(CUSTOMVERTEX *vertices,
-                                  const RECT *full_texture, const RECT *visible_texture,
-                                  const RECT *rect_in_display,
+                                  const RECT *full_texture, const video_format_t *src_fmt,
+                                  const vout_display_place_t *place_in_display,
                                   int alpha,
                                   video_orientation_t orientation)
 {
+    RECT rect_in_display = {
+        .left   = place_in_display->x,
+        .right  = place_in_display->x + place_in_display->width,
+        .top    = place_in_display->y,
+        .bottom = place_in_display->y + place_in_display->height,
+    };
+
+    RECT visible_texture = {
+        .left   = src_fmt->i_x_offset,
+        .right  = src_fmt->i_x_offset + src_fmt->i_visible_width,
+        .top    = src_fmt->i_y_offset,
+        .bottom = src_fmt->i_y_offset + src_fmt->i_visible_height,
+    };
+
     /* Vertices of the dst rectangle in the unrotated (clockwise) order. */
     const int vertices_coords[4][2] = {
-        { rect_in_display->left,  rect_in_display->top    },
-        { rect_in_display->right, rect_in_display->top    },
-        { rect_in_display->right, rect_in_display->bottom },
-        { rect_in_display->left,  rect_in_display->bottom },
+        { rect_in_display.left,  rect_in_display.top    },
+        { rect_in_display.right, rect_in_display.top    },
+        { rect_in_display.right, rect_in_display.bottom },
+        { rect_in_display.left,  rect_in_display.bottom },
     };
 
     /* Compute index remapping necessary to implement the rotation. */
@@ -290,10 +302,10 @@ static void  Direct3D9SetupVertices(CUSTOMVERTEX *vertices,
         vertices[i].y  = vertices_coords[vertex_order[i]][1];
     }
 
-    float texture_right  = (float)visible_texture->right / (float)full_texture->right;
-    float texture_left   = (float)visible_texture->left  / (float)full_texture->right;
-    float texture_top    = (float)visible_texture->top    / (float)full_texture->bottom;
-    float texture_bottom = (float)visible_texture->bottom / (float)full_texture->bottom;
+    float texture_right  = (float)visible_texture.right / (float)full_texture->right;
+    float texture_left   = (float)visible_texture.left  / (float)full_texture->right;
+    float texture_top    = (float)visible_texture.top    / (float)full_texture->bottom;
+    float texture_bottom = (float)visible_texture.bottom / (float)full_texture->bottom;
 
     vertices[0].tu = texture_left;
     vertices[0].tv = texture_top;
@@ -400,14 +412,8 @@ static int Direct3D9ImportPicture(vout_display_t *vd,
 
     /* */
     region->texture = sys->sceneTexture;
-    RECT rect_in_display = {
-        .left   = sys->area.place.x,
-        .right  = sys->area.place.x + sys->area.place.width,
-        .top    = sys->area.place.y,
-        .bottom = sys->area.place.y + sys->area.place.height,
-    };
-    Direct3D9SetupVertices(region->vertex, &texture_visible_rect, &source_visible_rect,
-                           &rect_in_display, 255, vd->source->orientation);
+    Direct3D9SetupVertices(region->vertex, &texture_visible_rect, vd->source,
+                           &sys->area.place, 255, vd->source->orientation);
     return VLC_SUCCESS;
 }
 
@@ -657,7 +663,6 @@ static int Direct3D9CreateScene(vout_display_t *vd, const video_format_t *fmt)
     return VLC_SUCCESS;
 }
 
-#ifdef HAVE_D3DX9EFFECT_H
 static int Direct3D9CompileShader(vout_display_t *vd, const char *shader_source, size_t source_length)
 {
     vout_display_sys_t *sys = vd->sys;
@@ -711,9 +716,6 @@ static int Direct3D9CompileShader(vout_display_t *vd, const char *shader_source,
     }
     return VLC_SUCCESS;
 }
-#else
-# define Direct3D9CompileShader(a,b,c)  VLC_EGENERIC
-#endif
 
 #define MAX_SHADER_FILE_SIZE  (1024*1024)
 
@@ -872,10 +874,8 @@ static void Direct3D9ImportSubpicture(vout_display_t *vd,
 {
     vout_display_sys_t *sys = vd->sys;
 
-    size_t count = 0;
-    const subpicture_region_t *r;
-    vlc_spu_regions_foreach_const(r, &subpicture->regions)
-        count++;
+    size_t count = subpicture->regions.size;
+    const struct subpicture_region_rendered *r;
 
     *count_ptr = count;
     *region    = calloc(count, sizeof(**region));
@@ -885,7 +885,7 @@ static void Direct3D9ImportSubpicture(vout_display_t *vd,
     }
 
     int i = 0;
-    vlc_spu_regions_foreach_const(r, &subpicture->regions) {
+    vlc_vector_foreach(r, &subpicture->regions) {
         d3d_region_t *d3dr = &(*region)[i];
         HRESULT hr;
 
@@ -894,17 +894,18 @@ static void Direct3D9ImportSubpicture(vout_display_t *vd,
             d3d_region_t *cache = &sys->d3dregion[j];
             if (cache->texture &&
                 cache->format == sys->d3dregion_format &&
-                cache->width  == r->fmt.i_width &&
-                cache->height == r->fmt.i_height) {
+                cache->width  == r->p_picture->format.i_width &&
+                cache->height == r->p_picture->format.i_height) {
                 *d3dr = *cache;
                 memset(cache, 0, sizeof(*cache));
+                sys->clear_scene = true;
                 break;
             }
         }
         if (!d3dr->texture) {
             d3dr->format = sys->d3dregion_format;
-            d3dr->width  = r->fmt.i_width;
-            d3dr->height = r->fmt.i_height;
+            d3dr->width  = r->p_picture->format.i_width;
+            d3dr->height = r->p_picture->format.i_height;
             hr = IDirect3DDevice9_CreateTexture(sys->d3d9_device->d3ddev.dev,
                                                 d3dr->width, d3dr->height,
                                                 1,
@@ -922,7 +923,7 @@ static void Direct3D9ImportSubpicture(vout_display_t *vd,
             }
 #ifndef NDEBUG
             msg_Dbg(vd, "Created %dx%d texture for OSD",
-                    r->fmt.i_width, r->fmt.i_height);
+                    r->p_picture->format.i_width, r->p_picture->format.i_height);
 #endif
         }
 
@@ -934,18 +935,18 @@ static void Direct3D9ImportSubpicture(vout_display_t *vd,
             uint8_t  *src_data   = r->p_picture->p->p_pixels;
             int       src_pitch  = r->p_picture->p->i_pitch;
 
-            if (d3dr->format == D3DFMT_A8B8G8R8) {
+            if (d3dr->format == D3DFMT_A8B8G8R8 /*|| d3dr->format == D3DFMT_A8R8G8B8*/) {
                 if (dst_pitch == r->p_picture->p->i_pitch) {
-                    memcpy(dst_data, src_data, r->fmt.i_height * dst_pitch);
+                    memcpy(dst_data, src_data, r->p_picture->format.i_height * dst_pitch);
                 } else {
                     int copy_pitch = __MIN(dst_pitch, r->p_picture->p->i_pitch);
-                    for (unsigned y = 0; y < r->fmt.i_height; y++) {
+                    for (unsigned y = 0; y < r->p_picture->format.i_height; y++) {
                         memcpy(&dst_data[y * dst_pitch], &src_data[y * src_pitch], copy_pitch);
                     }
                 }
             } else {
                 int copy_pitch = __MIN(dst_pitch, r->p_picture->p->i_pitch);
-                for (unsigned y = 0; y < r->fmt.i_height; y++) {
+                for (unsigned y = 0; y < r->p_picture->format.i_height; y++) {
                     for (int x = 0; x < copy_pitch; x += 4) {
                         dst_data[y * dst_pitch + x + 0] = src_data[y * src_pitch + x + 2];
                         dst_data[y * dst_pitch + x + 1] = src_data[y * src_pitch + x + 1];
@@ -962,34 +963,14 @@ static void Direct3D9ImportSubpicture(vout_display_t *vd,
         }
 
         /* Map the subpicture to sys->sys.sys.place */
-        const float scale_w = (float)(sys->area.place.width)  / subpicture->i_original_picture_width;
-        const float scale_h = (float)(sys->area.place.height) / subpicture->i_original_picture_height;
-
-        RECT rect_in_display;
-        rect_in_display.left   =            scale_w * r->i_x,
-        rect_in_display.right  = rect_in_display.left + scale_w * r->fmt.i_visible_width,
-        rect_in_display.top    =            scale_h * r->i_y,
-        rect_in_display.bottom = rect_in_display.top  + scale_h * r->fmt.i_visible_height;
-
-        rect_in_display.left   += sys->area.place.x;
-        rect_in_display.right  += sys->area.place.x;
-        rect_in_display.top    += sys->area.place.y;
-        rect_in_display.bottom += sys->area.place.y;
-
         RECT texture_rect;
         texture_rect.left   = 0;
-        texture_rect.right  = r->fmt.i_width;
+        texture_rect.right  = r->p_picture->format.i_width;
         texture_rect.top    = 0;
-        texture_rect.bottom = r->fmt.i_height;
+        texture_rect.bottom = r->p_picture->format.i_height;
 
-        RECT texture_visible_rect;
-        texture_visible_rect.left   = r->fmt.i_x_offset;
-        texture_visible_rect.right  = r->fmt.i_x_offset + r->fmt.i_visible_width;
-        texture_visible_rect.top    = r->fmt.i_y_offset;
-        texture_visible_rect.bottom = r->fmt.i_y_offset + r->fmt.i_visible_height;
-
-        Direct3D9SetupVertices(d3dr->vertex, &texture_rect, &texture_visible_rect,
-                              &rect_in_display, subpicture->i_alpha * r->i_alpha / 255, ORIENT_NORMAL);
+        Direct3D9SetupVertices(d3dr->vertex, &texture_rect, &r->p_picture->format,
+                              &r->place, r->i_alpha, ORIENT_NORMAL);
         i++;
     }
 }
@@ -1081,7 +1062,7 @@ static void Direct3D9RenderScene(vout_display_t *vd,
     if (sys->startEndRenderingCb && !sys->startEndRenderingCb( sys->outside_opaque, true ))
         return;
 
-    if (sys->clear_scene) {
+    if (sys->clear_scene || sys->d3dregion_count != subpicture_count) {
         /* Clear the backbuffer and the zbuffer */
         hr = IDirect3DDevice9_Clear(d3ddev, 0, NULL, D3DCLEAR_TARGET,
                                   D3DCOLOR_XRGB(0, 0, 0), 1.0f, 0);

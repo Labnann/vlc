@@ -16,7 +16,7 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
 
-import QtQuick 2.12
+import QtQuick
 
 import org.videolan.vlc 0.1
 
@@ -27,7 +27,7 @@ Image {
     id: root
 
     property var button: MainCtx.csdButtonModel.systemMenuButton
-    /* required */ property color color
+    required property color color
 
     sourceSize.width: VLCStyle.icon_normal
     sourceSize.height: VLCStyle.icon_normal
@@ -53,18 +53,18 @@ Image {
                 target: root
 
                 // handles VLCStyle.scale changes
-                onXChanged: Qt.callLater(root.updateRect)
-                onYChanged: Qt.callLater(root.updateRect)
-                onWidthChanged: Qt.callLater(root.updateRect)
-                onHeightChanged: Qt.callLater(root.updateRect)
+                function onXChanged() { Qt.callLater(root.updateRect) }
+                function onYChanged() { Qt.callLater(root.updateRect) }
+                function onWidthChanged() { Qt.callLater(root.updateRect) }
+                function onHeightChanged() { Qt.callLater(root.updateRect) }
             }
 
             Connections {
                 target: VLCStyle
 
                 // handle window resize
-                onAppWidthChanged: Qt.callLater(root.updateRect)
-                onAppHeightChanged: Qt.callLater(root.updateRect)
+                function onAppWidthChanged() { Qt.callLater(root.updateRect) }
+                function onAppHeightChanged() { Qt.callLater(root.updateRect) }
             }
         }
     }

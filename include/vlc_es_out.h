@@ -23,8 +23,6 @@
 #ifndef VLC_ES_OUT_H
 #define VLC_ES_OUT_H 1
 
-#include <assert.h>
-
 #include <vlc_es.h>
 
 #include <vlc_tick.h>
@@ -90,7 +88,7 @@ enum es_out_query_e
 
     /* Stop any buffering being done, and ask if es_out has no more data to
      * play.
-     * It will not block and so MUST be used carrefully. The only good reason
+     * It will not block and so MUST be used carefully. The only good reason
      * is for interactive playback (like for DVD menu).
      * XXX You SHALL call ES_OUT_RESET_PCR before any other es_out_Control/Send calls. */
     ES_OUT_GET_EMPTY,       /* arg1=bool*   res=cannot fail */
@@ -133,10 +131,6 @@ struct es_out_callbacks
     void         (*del)(es_out_t *, es_out_id_t *);
     int          (*control)(es_out_t *, input_source_t *in, int query, va_list);
     void         (*destroy)(es_out_t *);
-    /**
-     * Private control callback, must be NULL for es_out created from modules.
-     */
-    int          (*priv_control)(es_out_t *, input_source_t *in, int query, va_list);
 };
 
 struct es_out_t

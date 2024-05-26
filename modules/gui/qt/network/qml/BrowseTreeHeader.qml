@@ -17,9 +17,9 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
 
-import QtQuick 2.11
-import QtQuick.Layouts 1.11
-import QtQuick.Templates 2.12 as T
+import QtQuick
+import QtQuick.Layouts
+import QtQuick.Templates as T
 
 import org.videolan.vlc 0.1
 
@@ -28,11 +28,11 @@ import "qrc:///util/Helpers.js" as Helpers
 import "qrc:///widgets/" as Widgets
 import "qrc:///style/"
 
-T.Control {
+T.Pane {
     id: root
 
     // Network* model
-    /* required */ property var providerModel
+    required property BaseModel providerModel
 
     readonly property ColorContext colorContext: ColorContext {
         id: theme
@@ -40,30 +40,20 @@ T.Control {
         colorSet: ColorContext.View
     }
 
+    topPadding: VLCStyle.layoutTitle_top_padding
+    bottomPadding: VLCStyle.layoutTitle_bottom_padding
+
     height: implicitHeight
     implicitHeight: layout.implicitHeight + topPadding + bottomPadding
-
-    leftPadding: VLCStyle.margin_large
-    rightPadding: VLCStyle.margin_small
-    topPadding: VLCStyle.margin_large
-    bottomPadding: VLCStyle.margin_normal
+    implicitWidth: layout.implicitWidth + leftPadding + rightPadding
 
     focus: medialibraryBtn.visible
-
     Navigation.navigable: medialibraryBtn.visible
 
     RowLayout {
         id: layout
 
-        anchors {
-            fill: parent
-
-            leftMargin: root.leftPadding
-            rightMargin: root.rightPadding
-
-            topMargin: root.topPadding
-            bottomMargin: root.bottomPadding
-        }
+        anchors.fill: parent
 
         Widgets.SubtitleLabel {
             text: providerModel.name
@@ -75,18 +65,19 @@ T.Control {
         Widgets.ButtonExt {
             id: medialibraryBtn
 
+            readonly property NetworkMediaModel networkModel: providerModel as NetworkMediaModel
+
             focus: true
 
-            iconTxt: providerModel.indexed ? VLCIcons.remove : VLCIcons.add
+            iconTxt: networkModel?.indexed ? VLCIcons.remove : VLCIcons.add
 
-            text: providerModel.indexed
-                  ? I18n.qtr("Remove from medialibrary")
-                  : I18n.qtr("Add to medialibrary")
+            text: networkModel?.indexed
+                  ? qsTr("Remove from medialibrary")
+                  : qsTr("Add to medialibrary")
 
-            visible: !providerModel.is_on_provider_list
-                     && !!providerModel.canBeIndexed
+            visible: providerModel?.canBeIndexed ?? false
 
-            onClicked: providerModel.indexed = !providerModel.indexed
+            onClicked: networkModel.indexed = !networkModel.indexed
 
             Layout.preferredWidth: implicitWidth
 

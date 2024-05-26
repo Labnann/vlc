@@ -31,6 +31,8 @@
 #include <vlc_picture.h>
 #include <vlc_text_style.h>
 #include <vlc_list.h>
+#include <vlc_vector.h>
+#include <vlc_vout_display.h>
 
 /**
  * \defgroup subpicture Video sub-pictures
@@ -70,6 +72,7 @@ struct subpicture_region_t
     video_format_t  fmt;                          /**< format of the picture */
     picture_t       *p_picture;          /**< picture comprising this region */
 
+    bool            b_absolute;       /**< position is absolute in the movie */
     int             i_x;      /**< position of region, relative to alignment */
     int             i_y;      /**< position of region, relative to alignment */
     int             i_align;                  /**< alignment flags of region */
@@ -80,9 +83,6 @@ struct subpicture_region_t
     int             text_flags;      /**< VLC_SUBPIC_TEXT_FLAG_xxx and SUBPICTURE_ALIGN_xxx */
     int             i_max_width;     /** horizontal rendering/cropping target/limit */
     int             i_max_height;    /** vertical rendering/cropping target/limit */
-
-    vlc_rational_t  zoom_h;
-    vlc_rational_t  zoom_v;
 
     struct vlc_list node;             /**< for inclusion in a vlc_spu_regions */
     subpicture_region_private_t *p_private;  /**< Private data for spu_t *only* */
@@ -147,6 +147,10 @@ VLC_API subpicture_region_t * subpicture_region_NewText( void );
  * The chroma of the format must match the one of the picture.
  * The dimensions of the format should not exceed the ones of the picture. This
  * is not checked explicitly in the function.
+ *
+ * \param p_fmt format for the subpicture cropping/SAR (may be NULL)
+ *
+ * \note if p_fmt is NULL, the format of the picture will be used.
  */
 VLC_API subpicture_region_t * subpicture_region_ForPicture( const video_format_t *p_fmt, picture_t *pic );
 
@@ -202,13 +206,17 @@ typedef struct
 
 typedef struct subpicture_private_t subpicture_private_t;
 
+struct subpicture_region_rendered
+{
+    picture_t       *p_picture;          /**< picture comprising this region */
+    vout_display_place_t place;     /**< visible area in display coordinates */
+    int             i_alpha;                               /**< transparency */
+};
+
 struct vlc_render_subpicture
 {
-    vlc_spu_regions regions;                  /**< list of regions to render */
-    int          i_alpha;                                  /**< transparency */
+    struct VLC_VECTOR(struct subpicture_region_rendered *) regions; /**< list of regions to render */
     int64_t      i_order;                    /** an increasing unique number */
-    unsigned     i_original_picture_width;  /**< original width of the movie */
-    unsigned     i_original_picture_height;/**< original height of the movie */
 };
 
 typedef struct vlc_render_subpicture vlc_render_subpicture;
@@ -240,9 +248,12 @@ struct subpicture_t
     /** \name Date properties */
     /**@{*/
     vlc_tick_t      i_start;                  /**< beginning of display date */
-    vlc_tick_t      i_stop;                         /**< end of display date */
+    vlc_tick_t      i_stop;                   /**< end of display date. Will be
+                                      considered invalid if set to TICK_INVALID
+                                      or less than i_start. See b_ephemer */
     bool            b_ephemer;    /**< If this flag is set to true the subtitle
-                                will be displayed until the next one appear */
+                                   will be displayed until the next one appears
+                                   or if i_stop is reached when it is valid */
     bool            b_fade;                               /**< enable fading */
     /**@}*/
 
@@ -252,7 +263,6 @@ struct subpicture_t
      * subtitle type. */
     /**@{*/
     bool         b_subtitle;            /**< the picture is a movie subtitle */
-    bool         b_absolute;                       /**< position is absolute */
     unsigned     i_original_picture_width;  /**< original width of the movie */
     unsigned     i_original_picture_height;/**< original height of the movie */
     int          i_alpha;                                  /**< transparency */

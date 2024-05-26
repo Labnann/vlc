@@ -15,10 +15,10 @@
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
-import QtQuick 2.12
-import QtQuick.Controls 2.12
-import QtQml.Models 2.12
-import QtQuick.Layouts 1.12
+import QtQuick
+import QtQuick.Controls
+import QtQml.Models
+import QtQuick.Layouts
 
 import org.videolan.vlc 0.1
 
@@ -76,7 +76,7 @@ GridView {
                 return false
         }
 
-        onDropped: {
+        onDropped: (drop) => {
             if (isFromList())
                 return
 
@@ -159,7 +159,7 @@ GridView {
             }
         }
 
-        onPressed: {
+        onPressed: (mouse) => {
             const pos = mapToItem(buttonDragItem.parent, mouseX, mouseY)
             buttonDragItem.y = pos.y + VLCStyle.dragDelta
             buttonDragItem.x = pos.x + VLCStyle.dragDelta
@@ -196,6 +196,7 @@ GridView {
 
                     color: theme.fg.secondary
                     elide: Text.ElideNone
+                    fontSizeMode: Text.Fit
                     text: PlayerControlbarControls.controlList[model.index].text
                     wrapMode: Text.WordWrap
                     horizontalAlignment: Text.AlignHCenter

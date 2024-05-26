@@ -15,10 +15,10 @@
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
-import QtQuick 2.12
-import QtQuick.Controls 2.12
-import QtQml.Models 2.12
-import QtQml 2.11
+import QtQuick
+import QtQuick.Controls
+import QtQml.Models
+import QtQml
 
 import org.videolan.vlc 0.1
 
@@ -50,7 +50,7 @@ Widgets.PageLoader {
     localMenuDelegate: (pageName !== "home") ? componentBar : null
 
     Accessible.role: Accessible.Client
-    Accessible.name: I18n.qtr("Browse view")
+    Accessible.name: qsTr("Browse view")
 
     //functions
 
@@ -96,8 +96,8 @@ Widgets.PageLoader {
 
         BrowseDeviceView {
             property var sortModel: [
-                { text: I18n.qtr("Alphabetic"), criteria: "name" },
-                { text: I18n.qtr("Url"),        criteria: "mrl"  }
+                { text: qsTr("Alphabetic"), criteria: "name" },
+                { text: qsTr("Url"),        criteria: "mrl"  }
             ]
 
             displayMarginEnd: g_mainDisplay.displayMargin
@@ -120,11 +120,12 @@ Widgets.PageLoader {
         BrowseDeviceView {
             id: viewDevice
 
-            /*required*/ property var sd_source
+            //@type {NetworkDeviceModel.SDCatType}
+            required property int sd_source
 
             property var sortModel: [
-                { text: I18n.qtr("Alphabetic"), criteria: "name" },
-                { text: I18n.qtr("Url"),        criteria: "mrl"  }
+                { text: qsTr("Alphabetic"), criteria: "name" },
+                { text: qsTr("Url"),        criteria: "mrl"  }
             ]
 
             displayMarginEnd: g_mainDisplay.displayMargin
@@ -187,7 +188,7 @@ Widgets.PageLoader {
         NetworkAddressbar {
             path: root.pageName === "browse" ? root.currentItem.model.path : []
 
-            onHomeButtonClicked: root._showHome(reason)
+            onHomeButtonClicked: reason => root._showHome(reason)
 
             onBrowse:  (tree, reason) => { root._showBrowseNode(tree, reason) }
         }

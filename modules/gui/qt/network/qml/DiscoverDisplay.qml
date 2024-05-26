@@ -15,10 +15,10 @@
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
-import QtQuick 2.12
-import QtQuick.Controls 2.12
-import QtQml.Models 2.12
-import QtQml 2.11
+import QtQuick
+import QtQuick.Controls
+import QtQml.Models
+import QtQml
 
 import org.videolan.vlc 0.1
 
@@ -30,12 +30,12 @@ Widgets.PageLoader {
     id: root
 
     pageModel: [{
-            displayText: I18n.qtr("Services"),
+            displayText: qsTr("Services"),
             default: true,
             name: "services",
             url: "qrc:///network/ServicesHomeDisplay.qml"
         }, {
-            displayText: I18n.qtr("URL"),
+            displayText: qsTr("URL"),
             name: "url",
             url: "qrc:///network/DiscoverUrlDisplay.qml"
         }
@@ -44,7 +44,7 @@ Widgets.PageLoader {
     localMenuDelegate: menuDelegate
 
     Accessible.role: Accessible.Client
-    Accessible.name: I18n.qtr("Discover view")
+    Accessible.name: qsTr("Discover view")
 
     function loadIndex(index) {
         const pageName = root.pageModel[index].name

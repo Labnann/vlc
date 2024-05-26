@@ -15,10 +15,10 @@
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
-import QtQuick 2.12
-import QtQuick.Controls 2.12
-import QtQml.Models 2.12
-import QtQuick.Layouts 1.12
+import QtQuick
+import QtQuick.Controls
+import QtQml.Models
+import QtQuick.Layouts
 
 import org.videolan.vlc 0.1
 import org.videolan.medialib 0.1
@@ -34,6 +34,8 @@ Widgets.KeyNavigableTableView {
 
     readonly property bool isSearchable: true
 
+    property var pagePrefix: []
+
     property alias searchPattern: rootmodel.searchPattern
     property alias sortOrder: rootmodel.sortOrder
     property alias sortCriteria: rootmodel.sortCriteria
@@ -48,7 +50,7 @@ Widgets.KeyNavigableTableView {
     property var _lineTitle: ({
         criteria: "title",
 
-        text: I18n.qtr("Title"),
+        text: qsTr("Title"),
 
         showSection: "title",
 
@@ -61,7 +63,7 @@ Widgets.KeyNavigableTableView {
     property var _lineAlbum: ({
         criteria: "album_title",
 
-        text: I18n.qtr("Album"),
+        text: qsTr("Album"),
 
         showSection: "album_title"
     })
@@ -69,7 +71,7 @@ Widgets.KeyNavigableTableView {
     property var _lineArtist: ({
         criteria: "main_artist",
 
-        text: I18n.qtr("Artist"),
+        text: qsTr("Artist"),
 
         showSection: "main_artist"
     })
@@ -77,7 +79,7 @@ Widgets.KeyNavigableTableView {
     property var _lineDuration: ({
         criteria: "duration",
 
-        text: I18n.qtr("Duration"),
+        text: qsTr("Duration"),
 
         showSection: "",
 
@@ -88,7 +90,7 @@ Widgets.KeyNavigableTableView {
     property var _lineTrack: ({
         criteria: "track_number",
 
-        text: I18n.qtr("Track"),
+        text: qsTr("Track"),
 
         showSection: ""
     })
@@ -96,7 +98,7 @@ Widgets.KeyNavigableTableView {
     property var _lineDisc: ({
         criteria: "disc_number",
 
-        text: I18n.qtr("Disc"),
+        text: qsTr("Disc"),
 
         showSection: ""
     })
@@ -153,7 +155,7 @@ Widgets.KeyNavigableTableView {
 
             subCriterias: [ "duration", "album_title" ],
 
-            text: I18n.qtr("Title"),
+            text: qsTr("Title"),
 
             showSection: "title",
 
@@ -184,10 +186,14 @@ Widgets.KeyNavigableTableView {
 
     onDragItemChanged: console.assert(root.dragItem === tableDragItem)
 
-    onActionForSelection:  model.addAndPlay(selection)
-    onItemDoubleClicked: MediaLib.addAndPlay(model.id)
-    onContextMenuButtonClicked: contextMenu.popup(selectionModel.selectedIndexes, globalMousePos)
-    onRightClick: contextMenu.popup(selectionModel.selectedIndexes, globalMousePos)
+    onActionForSelection: (selection) => model.addAndPlay(selection)
+    onItemDoubleClicked: (index, model) => MediaLib.addAndPlay(model.id)
+    onContextMenuButtonClicked: (_,_, globalMousePos) => {
+        contextMenu.popup(selectionModel.selectedIndexes, globalMousePos)
+    }
+    onRightClick: (_,_, globalMousePos) => {
+        contextMenu.popup(selectionModel.selectedIndexes, globalMousePos)
+    }
 
     Widgets.MLDragItem {
         id: tableDragItem

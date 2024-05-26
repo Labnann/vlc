@@ -15,9 +15,9 @@
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
-import QtQuick 2.12
-import QtQuick.Controls 2.12
-import QtQuick.Layouts 1.12
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
 
 import org.videolan.vlc 0.1
 
@@ -48,9 +48,9 @@ RowLayout {
 
             anchors.centerIn: parent
 
-            size: VLCStyle.icon_playlist
-            text: I18n.qtr("Loop")
-            iconText: (MainPlaylistController.repeatMode === PlaylistController.PLAYBACK_REPEAT_CURRENT)
+            font.pixelSize: VLCStyle.icon_playlist
+            description: qsTr("Loop")
+            text: (MainPlaylistController.repeatMode === PlaylistController.PLAYBACK_REPEAT_CURRENT)
                       ? VLCIcons.repeat_one
                       : VLCIcons.repeat_all
             checked: MainPlaylistController.repeatMode !== PlaylistController.PLAYBACK_REPEAT_NONE
@@ -73,9 +73,9 @@ RowLayout {
             anchors.centerIn: parent
 
             checked: MainPlaylistController.random
-            size: VLCStyle.icon_playlist
-            text: I18n.qtr("Shuffle")
-            iconText: VLCIcons.shuffle
+            font.pixelSize: VLCStyle.icon_playlist
+            description: qsTr("Shuffle")
+            text: VLCIcons.shuffle
             onClicked: MainPlaylistController.toggleRandom()
             focusPolicy: Qt.NoFocus
         }
@@ -93,7 +93,7 @@ RowLayout {
 
             anchors.centerIn: parent
 
-            size: VLCStyle.icon_playlist
+            font.pixelSize: VLCStyle.icon_playlist
 
             enabled: MainPlaylistController.count > 1
 
@@ -105,11 +105,11 @@ RowLayout {
 
             model: MainPlaylistController.sortKeyTitleList
 
-            onSortSelected: {
+            onSortSelected: key => {
                 MainPlaylistController.sortKey = key
             }
 
-            onSortOrderSelected: {
+            onSortOrderSelected: type => {
                 if (type === Qt.AscendingOrder)
                     MainPlaylistController.sortOrder = PlaylistController.SORT_ORDER_ASC
                 else if (type === Qt.DescendingOrder)
@@ -143,10 +143,10 @@ RowLayout {
 
             anchors.centerIn: parent
 
-            size: VLCStyle.icon_playlist
+            font.pixelSize: VLCStyle.icon_playlist
             enabled: !MainPlaylistController.empty
-            text: I18n.qtr("Clear playqueue")
-            iconText: VLCIcons.playlist_clear
+            description: qsTr("Clear playqueue")
+            text: VLCIcons.playlist_clear
             onClicked: MainPlaylistController.clear()
             focusPolicy: Qt.NoFocus
         }

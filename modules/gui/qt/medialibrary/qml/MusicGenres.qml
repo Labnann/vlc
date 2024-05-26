@@ -15,10 +15,10 @@
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
-import QtQuick 2.12
-import QtQuick.Controls 2.12
-import QtQuick.Templates 2.12 as T
-import QtQml.Models 2.12
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Templates as T
+import QtQml.Models
 
 import org.videolan.vlc 0.1
 import org.videolan.medialib 0.1
@@ -33,7 +33,12 @@ MainInterface.MainViewLoader {
     id: root
 
     // Properties
-    readonly property var currentIndex: Helpers.get(currentItem, "currentIndex", - 1)
+    readonly property var currentIndex: currentItem?.currentIndex ?? - 1
+
+    property Component header: null
+    
+    readonly property int contentLeftMargin: currentItem?.contentLeftMargin ?? 0
+    readonly property int contentRightMargin: currentItem?.contentRightMargin ?? 0
 
     property alias searchPattern: genreModel.searchPattern
     property alias sortOrder: genreModel.sortOrder
@@ -48,7 +53,7 @@ MainInterface.MainViewLoader {
     model: genreModel
 
     sortModel: [
-        { text: I18n.qtr("Alphabetic"), criteria: "name" }
+        { text: qsTr("Alphabetic"), criteria: "name" }
     ]
 
     list: tableComponent
@@ -118,9 +123,10 @@ MainInterface.MainViewLoader {
 
             selectionModel: root.selectionModel
             model: genreModel
-            topMargin: VLCStyle.margin_large
 
-           delegate: Widgets.GridItem {
+            headerDelegate: root.header
+
+            delegate: Widgets.GridItem {
                 id: item
 
                 property var model: ({})
@@ -130,21 +136,24 @@ MainInterface.MainViewLoader {
                 height: width / 2
                 pictureWidth: width
                 pictureHeight: height
+
                 image: model.cover || ""
+                cacheImage: true // for this view, we generate custom covers, cache it
+
                 fallbackImage: VLCStyle.noArtAlbumCover
 
                 playCoverBorderWidth: VLCStyle.dp(3, VLCStyle.scale)
                 dragItem: genreDragItem
 
-                onItemDoubleClicked: root.showAlbumView(model.id, model.name, Qt.MouseFocusReason)
-                onItemClicked: gridView_id.leftClickOnItem(modifier, item.index)
+                onItemDoubleClicked: (_,_,modifier) => { root.showAlbumView(model.id, model.name, Qt.MouseFocusReason) }
+                onItemClicked: (_,_,modifier) => { gridView_id.leftClickOnItem(modifier, item.index) }
 
                 onPlayClicked: {
                     if (model.id)
                         MediaLib.addAndPlay(model.id)
                 }
 
-                onContextMenuButtonClicked: {
+                onContextMenuButtonClicked: (_, globalMousePos) => {
                     gridView_id.rightClickOnItem(index)
                     contextMenu.popup(selectionModel.selectedIndexes, globalMousePos)
                 }
@@ -171,14 +180,14 @@ MainInterface.MainViewLoader {
                              elide: Text.ElideRight
                              font.pixelSize: VLCStyle.fontSize_large
                              font.weight: Font.DemiBold
-                             text: model.name || I18n.qtr("Unknown genre")
+                             text: model.name || qsTr("Unknown genre")
                              color: "white"
                              horizontalAlignment: Text.AlignHCenter
                         }
 
                         Widgets.CaptionLabel {
                             width: item.width
-                            text: model.nb_tracks > 1 ? I18n.qtr("%1 Tracks").arg(model.nb_tracks) : I18n.qtr("%1 Track").arg(model.nb_tracks)
+                            text: model.nb_tracks > 1 ? qsTr("%1 Tracks").arg(model.nb_tracks) : qsTr("%1 Track").arg(model.nb_tracks)
                             opacity: .7
                             color: "white"
                             horizontalAlignment: Text.AlignHCenter
@@ -192,7 +201,7 @@ MainInterface.MainViewLoader {
             cellWidth: VLCStyle.colWidth(2)
             cellHeight: cellWidth / 2
 
-            onActionAtIndex: _actionAtIndex(index)
+            onActionAtIndex: (index) => { _actionAtIndex(index) }
 
             Navigation.parentItem: root
         }
@@ -214,7 +223,7 @@ MainInterface.MainViewLoader {
 
                     subCriterias: [ "nb_tracks" ],
 
-                    text: I18n.qtr("Name"),
+                    text: qsTr("Name"),
 
                     headerDelegate: tableColumns.titleHeaderDelegate,
                     colDelegate: tableColumns.titleDelegate
@@ -227,7 +236,9 @@ MainInterface.MainViewLoader {
                 model: {
                     criteria: "cover",
 
-                    text: I18n.qtr("Cover"),
+                    text: qsTr("Cover"),
+
+                    isSortable: false,
 
                     headerDelegate: tableColumns.titleHeaderDelegate,
                     colDelegate: tableColumns.titleDelegate
@@ -238,7 +249,7 @@ MainInterface.MainViewLoader {
                 model: {
                     criteria: "name",
 
-                    text: I18n.qtr("Name")
+                    text: qsTr("Name")
                 }
             }, {
                 size: 1,
@@ -246,7 +257,9 @@ MainInterface.MainViewLoader {
                 model: {
                     criteria: "nb_tracks",
 
-                    text: I18n.qtr("Tracks")
+                    text: qsTr("Tracks"),
+
+                    isSortable: false
                 }
             }]
 
@@ -257,18 +270,24 @@ MainInterface.MainViewLoader {
 
             selectionModel: root.selectionModel
             focus: true
-            onActionForSelection: _actionAtIndex(selection)
+            onActionForSelection: (selection) => _actionAtIndex(selection)
             Navigation.parentItem: root
             dragItem: genreDragItem
             rowHeight: VLCStyle.tableCoverRow_height
-            headerTopPadding: VLCStyle.margin_normal
 
-            onItemDoubleClicked: {
+            header: root.header
+
+            onItemDoubleClicked: (index, model) => {
                 root.showAlbumView(model.id, model.name, Qt.MouseFocusReason)
             }
 
-            onContextMenuButtonClicked: contextMenu.popup(selectionModel.selectedIndexes, globalMousePos)
-            onRightClick: contextMenu.popup(selectionModel.selectedIndexes, globalMousePos)
+            onContextMenuButtonClicked: (_,_,globalMousePos) => {
+                contextMenu.popup(selectionModel.selectedIndexes, globalMousePos)
+            }
+
+            onRightClick: (_,_,globalMousePos) => {
+                contextMenu.popup(selectionModel.selectedIndexes, globalMousePos)
+            }
 
             Widgets.TableColumns {
                 id: tableColumns
@@ -288,7 +307,7 @@ MainInterface.MainViewLoader {
         id: emptyLabelComponent
 
         Widgets.EmptyLabelButton {
-            text: I18n.qtr("No genres found\nPlease try adding sources, by going to the Browse tab")
+            text: qsTr("No genres found\nPlease try adding sources, by going to the Browse tab")
             Navigation.parentItem: root
             cover: VLCStyle.noArtAlbumCover
         }

@@ -15,12 +15,11 @@
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
-import QtQuick 2.12
-import QtQuick.Layouts 1.12
-import QtQuick.Controls 2.12
+import QtQuick
+import QtQuick.Layouts
+import QtQuick.Controls
 
 import org.videolan.vlc 0.1
-import org.videolan.compat 0.1
 
 Repeater {
     id: repeater
@@ -34,9 +33,11 @@ Repeater {
     signal menuOpened(var menu)
 
     // NOTE: We apply the 'navigation chain' after adding the item.
-    onItemAdded: item.applyNavigation()
+    onItemAdded: (index, item) => {
+        item.applyNavigation()
+    }
 
-    onItemRemoved: {
+    onItemRemoved: (index, item) => {
         // NOTE: We update the 'navigation chain' after removing the item.
         item.removeNavigation()
 
@@ -62,7 +63,7 @@ Repeater {
 
         Layout.alignment: repeater.alignment
 
-        BindingCompat on visible {
+        Binding on visible {
             delayed: true // this is important
             value: (loader.x + loader.Layout.minimumWidth <= repeater.availableWidth)
         }
@@ -70,7 +71,7 @@ Repeater {
         // Events
 
         onActiveFocusChanged: {
-            if (activeFocus && (!!item && !item.focus)) {
+            if (activeFocus && !item?.focus) {
                 recoverFocus()
             }
         }
@@ -86,10 +87,6 @@ Repeater {
             if (typeof item.activeFocusOnTab === "boolean")
                 item.activeFocusOnTab = true
 
-            // FIXME: Do we really need to enforce a defaultSize ?
-            if (item.size !== undefined)
-                item.size = Qt.binding(function() { return defaultSize; })
-
             item.visible = Qt.binding(function() { return loader.visible })
 
             if (item.requestLockUnlockAutoHide)
@@ -97,6 +94,12 @@ Repeater {
 
             if (item.menuOpened)
                 item.menuOpened.connect(repeater.menuOpened)
+
+            //can't connect to enabledChanged in a Connections
+            item.onEnabledChanged.connect(() => {
+                if (loader.activeFocus && !item.enabled) // Loader has focus but item is not enabled
+                    recoverFocus()
+            })
         }
 
         // Connections
@@ -106,13 +109,8 @@ Repeater {
 
             enabled: loader.status === Loader.Ready
 
-            onEnabledChanged: {
-                if (activeFocus && !item.enabled) // Loader has focus but item is not enabled
-                    recoverFocus()
-            }
-
-            onVisibleChanged: {
-                if (activeFocus && !item.visible)
+            function onVisibleChanged() {
+                if (loader.activeFocus && !item.visible)
                     recoverFocus()
             }
         }
@@ -211,7 +209,7 @@ Repeater {
         // Private
 
         function _focusIfFocusable(_loader) {
-            if (!!_loader && !!_loader.item && _loader.item.focus) {
+            if (_loader?.item?.focus) {
                 if (item.focusReason !== undefined)
                     _loader.item.forceActiveFocus(item.focusReason)
                 else {

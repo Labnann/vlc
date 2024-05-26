@@ -74,12 +74,7 @@
 {
     [self addObserver:self forKeyPath:@"collectionViews" options:NSKeyValueObservingOptionNew context:nil];
     [self addObserver:self forKeyPath:@"tableViews" options:NSKeyValueObservingOptionNew context:nil];
-
-    NSNotificationCenter * const notificationCenter = NSNotificationCenter.defaultCenter;
-    [notificationCenter addObserver:self
-                           selector:@selector(libraryModelAudioMediaItemsReset:)
-                               name:VLCLibraryModelAudioMediaListReset
-                             object:nil];
+    [self connect];
 }
 
 - (void)observeValueForKeyPath:(NSString *)keyPath
@@ -103,6 +98,24 @@
     [self updateRepresentedListOfAlbums];
 }
 
+- (void)connect
+{
+    NSNotificationCenter * const notificationCenter = NSNotificationCenter.defaultCenter;
+
+    [notificationCenter addObserver:self
+                           selector:@selector(libraryModelAudioMediaItemsReset:)
+                               name:VLCLibraryModelAudioMediaListReset
+                             object:nil];
+    // TODO: Handle item deletion, update
+
+    [self reloadData];
+}
+
+- (void)disconnect
+{
+    [NSNotificationCenter.defaultCenter removeObserver:self];
+}
+
 - (void)reloadTableViews
 {
     NSArray<NSTableView *> * const tableViews = self.tableViews;
@@ -119,7 +132,7 @@
     }
 }
 
-- (void)reloadViews
+- (void)reloadData
 {
     [self reloadTableViews];
     [self reloadCollectionViews];
@@ -140,7 +153,7 @@
         }
 
         dispatch_async(dispatch_get_main_queue(), ^{
-            [self reloadViews];
+            [self reloadData];
         });
     });
 }
@@ -239,10 +252,14 @@ viewForSupplementaryElementOfKind:(NSCollectionViewSupplementaryElementKind)kind
                atIndexPath:(NSIndexPath *)indexPath
 {
     if ([kind isEqualToString:VLCLibraryCollectionViewAlbumSupplementaryDetailViewKind]) {
+        NSArray<VLCMediaLibraryAlbum *> * const albums = self.representedListOfAlbums;
+        if (albums == nil || albums.count == 0 || indexPath.item >= albums.count) {
+            return nil;
+        }
 
         VLCLibraryCollectionViewAlbumSupplementaryDetailView* albumSupplementaryDetailView = [collectionView makeSupplementaryViewOfKind:kind withIdentifier:VLCLibraryCollectionViewAlbumSupplementaryDetailViewKind forIndexPath:indexPath];
 
-        VLCMediaLibraryAlbum * const album = self.representedListOfAlbums[indexPath.item];
+        VLCMediaLibraryAlbum * const album = albums[indexPath.item];
         VLCLibraryRepresentedItem * const representedItem = [[VLCLibraryRepresentedItem alloc] initWithItem:album parentType:_currentParentType];
 
         albumSupplementaryDetailView.representedItem = representedItem;

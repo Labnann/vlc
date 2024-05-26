@@ -40,7 +40,7 @@ dnl Check for tools
 dnl
 AC_PROG_CC
 AC_USE_SYSTEM_EXTENSIONS
-VLC_PROG_CC_C11
+VLC_PROG_CC_C17
 AH_VERBATIM([FORTIFY_SOURCE],
   [/* Enable compile-time and run-time bounds-checking, and some warnings,
    without upsetting glibc 2.15+ or toolchains predefining _FORTIFY_SOURCE */
@@ -63,7 +63,7 @@ AC_PROG_YACC
 AC_ARG_VAR([DESKTOP_FILE_VALIDATE], [Validator for desktop entry files])
 AC_CHECK_PROGS([DESKTOP_FILE_VALIDATE], [${DESKTOP_FILE_VALIDATE} desktop-file-validate], :)
 AC_ARG_VAR([BUILDCC], [Build system C11 or C99 compiler command])
-AC_CHECK_PROGS([BUILDCC], [c11-gcc c11 c99-gcc c99], [false])
+AC_CHECK_PROGS([BUILDCC], [c17-gcc c17 c11-gcc c11 c99-gcc c99], [false])
 AS_IF([test "$BUILDCC" = "false"], [
   AC_MSG_ERROR([Cannot find native C99 compiler: please define BUILDCC.])
 ])
@@ -73,7 +73,7 @@ AC_C_CONST
 AC_C_INLINE
 AC_C_RESTRICT
 AC_LANG_PUSH([C++])
-AX_CXX_COMPILE_STDCXX_14([noext], [mandatory])
+AX_CXX_COMPILE_STDCXX_17([noext], [mandatory])
 AX_CXX_TYPEOF
 AC_LANG_POP([C++])
 
@@ -116,6 +116,8 @@ HAVE_WIN64="0"
 HAVE_IOS="0"
 HAVE_OSX="0"
 HAVE_TVOS="0"
+HAVE_IOS_OR_TVOS="0"
+HAVE_XROS="0"
 
 dnl  Set x86 asm flags and defines
 X86ASMFLAGS=""
@@ -217,6 +219,7 @@ int foo() { return my_array[0]; }
              yes
              #endif],
              [HAVE_IOS="1"
+             HAVE_IOS_OR_TVOS="1"
              ac_cv_func_wordexp=no],
              [HAVE_OSX="1"])
 
@@ -226,8 +229,23 @@ int foo() { return my_array[0]; }
              yes
              #endif],
              [HAVE_TVOS="1"
+             HAVE_IOS_OR_TVOS="1"
              HAVE_IOS="0"
              HAVE_OSX="0"
+             HAVE_XROS="0"
+             ac_cv_func_fork=no
+             ],)
+
+    AC_EGREP_CPP(yes,
+            [#import <TargetConditionals.h>
+             #if TARGET_OS_VISION
+             yes
+             #endif],
+             [HAVE_XROS="1"
+             HAVE_IOS="0"
+             HAVE_OSX="0"
+             HAVE_TVOS="0"
+             HAVE_IOS_OR_TVOS="0"
              ac_cv_func_fork=no
              ],)
 
@@ -396,6 +414,32 @@ int foo() { return my_array[0]; }
     ;;
 esac
 
+ANDROID_API=17
+dnl Vendor-specific configuration
+case "${host_os}" in
+  linux-android*)
+    VENDOR=android
+    AC_MSG_CHECKING([Check Android API version])
+    ANDROID_API="`echo ${host_os} | tr -c -d '[[:digit:]]'`"
+    AC_MSG_RESULT([${ANDROID_API}])
+
+    dnl GLESv2 and EGL are provided by android NDK without .pc files
+    GLES2_LIBS="-lGLESv2"
+    GLES2_CFLAGS=" "
+    EGL_LIBS="-lEGL"
+    EGL_CFLAGS=" "
+
+    AS_IF([test -n "$ANDROID_API" -a "$ANDROID_API" -lt "26"],[
+        ac_cv_header_sys_shm_h=no
+    ])
+
+    dnl Those functions and headers are not functional on android, use vlc_fixups instead
+    ac_cv_header_search_h=no
+    ac_cv_func_tdestroy=no
+    ac_cv_func_tfind=no
+    ;;
+esac
+
 dnl WinRT
 AC_ARG_ENABLE([winstore_app],
      AS_HELP_STRING([--enable-winstore-app],
@@ -439,12 +483,15 @@ AS_IF([test "${SYS}" = "mingw32"],[
 
 AM_CONDITIONAL([HAVE_FREEBSD], [test "${SYS}" = "freebsd"])
 AM_CONDITIONAL([HAVE_LINUX],   [test "${SYS}" = "linux"])
+AM_CONDITIONAL([HAVE_ANDROID], [test "${VENDOR}" = "android"])
 AM_CONDITIONAL([HAVE_OS2],     [test "${SYS}" = "os2"])
 
 AM_CONDITIONAL([HAVE_DARWIN],  [test "${SYS}" = "darwin"])
 AM_CONDITIONAL([HAVE_IOS],     [test "${HAVE_IOS}" = "1"])
 AM_CONDITIONAL([HAVE_OSX],     [test "${HAVE_OSX}" = "1"])
 AM_CONDITIONAL([HAVE_TVOS],    [test "${HAVE_TVOS}" = "1"])
+AM_CONDITIONAL([HAVE_IOS_OR_TVOS], [test "${HAVE_IOS_OR_TVOS}" = "1"])
+AM_CONDITIONAL([HAVE_XROS],    [test "${HAVE_XROS}" = "1"])
 
 AM_CONDITIONAL([HAVE_LIBANL],  [test "${HAVE_LIBANL}" = "1"])
 
@@ -486,23 +533,6 @@ case "${build_os}" in
     ;;
 esac
 AC_SUBST([BUILDEXEEXT])
-
-dnl Android is linux, but a bit different
-AS_IF([test "$SYS" = linux],[
-    AC_MSG_CHECKING([for an Android system])
-    AC_PREPROC_IFELSE([AC_LANG_PROGRAM(
-        [[#ifndef __ANDROID__
-         # error Not Android
-         #endif
-        ]],[[;]])
-    ],[
-      HAVE_ANDROID="1"
-      AC_MSG_RESULT([yes])
-    ],[
-      AC_MSG_RESULT([no])
-    ])
-])
-AM_CONDITIONAL([HAVE_ANDROID], [test "${HAVE_ANDROID}" = "1"])
 
 dnl
 dnl  Check for the contrib directory
@@ -564,16 +594,6 @@ AS_IF([test -n "${CONTRIB_DIR}"], [
     AC_MSG_CHECKING([if contribs provide luac])
     AS_IF([test -x "${CONTRIB_DIR}/../bin/${host_alias}-luac${BUILDEXEEXT}"], [
       LUAC="${CONTRIB_DIR}/../bin/${host_alias}-luac${BUILDEXEEXT}"
-      AC_MSG_RESULT([yes])
-    ],[
-      AC_MSG_RESULT([no])
-    ])
-  ])
-
-  AS_IF([test -z "$PROTOC"], [
-    AC_MSG_CHECKING([if contribs provide protoc])
-    AS_IF([test -x "${CONTRIB_DIR}/../bin/${host_alias}-protoc${BUILDEXEEXT}"], [
-      PROTOC="${CONTRIB_DIR}/../bin/${host_alias}-protoc${BUILDEXEEXT}"
       AC_MSG_RESULT([yes])
     ],[
       AC_MSG_RESULT([no])
@@ -663,7 +683,7 @@ dnl Check for broken versions of mingw-runtime compatability library
     AC_PREPROC_IFELSE([AC_LANG_SOURCE([
 #include <_mingw.h>
 #if defined(__MINGW64_VERSION_MAJOR)
-# if __MINGW64_VERSION_MAJOR < 5
+# if __MINGW64_VERSION_MAJOR < 6
 #  error Update your mingw-w64! This one is too old.
 # endif
 #else
@@ -673,7 +693,7 @@ dnl Check for broken versions of mingw-runtime compatability library
         AC_MSG_RESULT([ok])
     ], [
         AC_MSG_RESULT([present])
-        AC_MSG_ERROR([LibVLC requires Mingw-w64 version 5.0 or higher!])
+        AC_MSG_ERROR([LibVLC requires Mingw-w64 version 6.0 or higher!])
     ])
 
     AS_IF([test "${win_ucrt_build}" = "no"], [
@@ -983,6 +1003,9 @@ dnl
 AC_CHECK_HEADER([stdbit.h],, [
   CPPFLAGS="${CPPFLAGS} -I\$(top_srcdir)/compat/stdbit"
 ])
+AC_CHECK_HEADER([stdckdint.h],, [
+  CPPFLAGS="${CPPFLAGS} -I\$(top_srcdir)/compat/stdckdint"
+])
 
 dnl  POSIX
 AC_CHECK_HEADERS([arpa/inet.h poll.h pthread.h search.h sys/shm.h sys/socket.h sys/uio.h wordexp.h])
@@ -1165,9 +1188,9 @@ AC_ARG_ENABLE([extra_checks],
                     [Turn some warnings into compilation error (default disabled)]),,
                     [enable_extra_checks="no"])
 AS_IF([test "${enable_extra_checks}" = "yes"], [
-    AX_APPEND_COMPILE_FLAGS([-Werror=missing-field-initializers -Werror=format -Werror=incompatible-pointer-types -Werror=restrict -Werror=int-conversion -Werror=return-type], [CFLAGS])
+    AX_APPEND_COMPILE_FLAGS([-Werror=missing-field-initializers -Werror=format -Werror=incompatible-pointer-types -Werror=restrict -Werror=int-conversion -Werror=return-type -Werror=implicit-int -Werror=return-mismatch -Werror=declaration-missing-parameter-type], [CFLAGS])
     AC_LANG_PUSH(C++)
-    AX_APPEND_COMPILE_FLAGS([-Werror=missing-field-initializers -Werror=format -Werror=return-type], [CXXFLAGS])
+    AX_APPEND_COMPILE_FLAGS([-Werror=missing-field-initializers -Werror=format -Werror=return-type -Werror=return-mismatch], [CXXFLAGS])
     AC_LANG_POP(C++)
 ])
 
@@ -1176,9 +1199,6 @@ AS_IF([test "${SYS}" = "mingw32"], [
   AC_MSG_CHECKING(for if_nametoindex availability)
   AC_COMPILE_IFELSE([AC_LANG_PROGRAM(
       [[#include <windows.h>
-        #if defined(__MINGW64_VERSION_MAJOR) && __MINGW64_VERSION_MAJOR < 6
-        # include <wincrypt.h>
-        #endif
         #include <iphlpapi.h>
         static void test (void) {
           if_nametoindex("");
@@ -2162,6 +2182,20 @@ AS_IF([test "$enable_nvdec" != "no"], [
   ])
 ])
 AM_CONDITIONAL([HAVE_NVDEC], [test "${have_nvdec}" != "no"])
+
+dnl
+dnl  AMD Advanced Media Framework API
+dnl
+AC_ARG_ENABLE([amf-scaler], AS_HELP_STRING([--disable-amf-scaler],
+  [disable AMD AMF API (default auto)]))
+have_amf_scaler="no"
+AS_IF([test "$enable_amf_scaler" != "no"], [
+  AC_CHECK_HEADERS([AMF/core/PropertyStorage.h AMF/components/HQScaler.h], [
+    have_amf_scaler="yes"
+    AC_DEFINE(HAVE_AMF_SCALER, 1, AMD HQScaler supported)
+  ])
+])
+AM_CONDITIONAL([HAVE_AMF_SCALER], [test "${have_amf_scaler}" != "no"])
 
 dnl
 dnl special access module for Blackmagic SDI cards
@@ -3221,12 +3255,7 @@ AM_CONDITIONAL([HAVE_LIBPLACEBO_GL], [test "$have_libplacebo_gl" = "yes"])
 dnl
 dnl  OpenGL
 dnl
-PKG_CHECK_MODULES([EGL], [egl], [
-  have_egl="yes"
-], [
-  have_egl="no"
-])
-AM_CONDITIONAL([HAVE_EGL], [test "${have_egl}" = "yes"])
+PKG_HAVE_WITH_MODULES([EGL], [egl])
 
 have_gl="no"
 PKG_CHECK_MODULES([GL], [gl], [
@@ -3272,14 +3301,7 @@ AS_IF([test "${have_gl}" = "yes"], [
 ])
 
 dnl OpenGL ES 2: depends on EGL 1.1
-have_gles2="no"
-AC_ARG_ENABLE(gles2,
-  [AS_HELP_STRING([--enable-gles2],
-      [enable GLES2 support (default disabled)])])
-AS_IF([test "$enable_gles2" = "yes"], [
-  PKG_CHECK_MODULES([GLES2], [glesv2], [have_gles2="yes"], [])
-  ])
-AM_CONDITIONAL([HAVE_GLES2], [test "${have_gles2}" = "yes"])
+PKG_HAVE_WITH_MODULES([GLES2], [glesv2], [enable GLES2 support (default auto)])
 
 dnl
 dnl Vulkan
@@ -3618,15 +3640,10 @@ AC_ARG_ENABLE([directx],
 ])
 AS_IF([test "${enable_directx}" != "no"], [
   dnl Direct3D11
-  AC_CHECK_HEADERS([d3d11.h], [
-    VLC_ADD_PLUGIN([direct3d11 direct3d11_filters])
-  ])
+  VLC_ADD_PLUGIN([direct3d11 direct3d11_filters])
 
   dnl Direct3D9
-  AC_CHECK_HEADERS([d3d9.h], [
-    VLC_ADD_PLUGIN([direct3d9 direct3d9_filters])
-    AC_CHECK_HEADERS([d3dx9effect.h])
-  ])
+  VLC_ADD_PLUGIN([direct3d9 direct3d9_filters])
 ])
 
 dnl
@@ -3840,13 +3857,11 @@ dnl  OpenSLES Android
 dnl
 AC_ARG_ENABLE([opensles],
   AS_HELP_STRING([--enable-opensles], [Android OpenSL ES audio module (default disabled)]))
-if test "${HAVE_ANDROID}" = "1"; then
-  if test "${enable_opensles}" = "yes"; then
-      AC_CHECK_HEADERS([SLES/OpenSLES.h],
-        [ VLC_ADD_PLUGIN([opensles_android]) ],
-        [ AC_MSG_ERROR([cannot find OpenSLES headers])] )
-  fi
-fi
+AS_IF([test "${VENDOR}" = "android" -a "${enable_opensles}" = "yes"],[
+  AC_CHECK_HEADERS([SLES/OpenSLES.h],
+    [ VLC_ADD_PLUGIN([opensles_android]) ],
+    [ AC_MSG_ERROR([cannot find OpenSLES headers])] )
+])
 
 dnl
 dnl libsamplerate plugin
@@ -3904,52 +3919,24 @@ PKG_WITH_MODULES([CHROMECAST],[protobuf-lite], [],[
 ], [(Chromecast streaming support)], [auto])
 
 AC_ARG_VAR(PROTOC, [protobuf compiler])
-dnl Intentionally using prefixed binaries for native tool in contribs
 AS_IF([test -n "$PKG_CONFIG"],[
-    AC_CHECK_TOOL(PROTOC, protoc, no)
+    AC_PATH_PROGS(PROTOC, [protoc], no, ["${CONTRIB_DIR}/../bin:$PATH"])
     AS_IF([test "${PROTOC}" != "no"], [
         dnl silently checks the protoc version matches the protobuf library
         PROTOBUF_VERSION="$(eval ${PROTOC} --version 2>/dev/null | head -1 | sed s/'.* '// | cut -d '.' -f -2)"
         protoc_ver_next="${PROTOBUF_VERSION%.*}.$((${PROTOBUF_VERSION##*.}+1))"
         AC_MSG_CHECKING([protobuf-lite matches ${PROTOC} version ${PROTOBUF_VERSION}])
-        AS_IF([test -n "$PKG_CONFIG"],[
-            ($PKG_CONFIG --exists --print-errors "protobuf-lite >= ${PROTOBUF_VERSION} protobuf-lite < ${protoc_ver_next}") 2>&5
-            ac_status=$?
-            AS_IF([test $ac_status = 0],[
-                protoc_matching=yes
-                AC_MSG_RESULT([yes])
-            ],[
-                protoc_matching=no
-                AC_MSG_RESULT([no])
-            ])
+        ($PKG_CONFIG --exists --print-errors "protobuf-lite >= ${PROTOBUF_VERSION} protobuf-lite < ${protoc_ver_next}") 2>&AS_MESSAGE_FD
+        ac_status=$?
+        AS_IF([test $ac_status = 0],[
+            protoc_matching=yes
+            AC_MSG_RESULT([yes])
+        ],[
+            protoc_matching=no
+            AC_MSG_RESULT([no])
         ])
     ],[
         protoc_matching=no
-    ])
-    AS_IF([test "${protoc_matching}" != "yes"], [
-        dnl Reset cache from the previous test
-        unset PROTOC
-        unset ac_cv_prog_PROTOC
-        dnl checking plain 'protoc' (possibly a second time)
-        AC_CHECK_PROG(PROTOC, protoc, no)
-
-        AS_IF([test "${PROTOC}" != "no"], [
-            dnl silently checks the protoc version matches the protobuf library
-            PROTOBUF_VERSION="$(eval ${PROTOC} --version 2>/dev/null | head -1 | sed s/'.* '// | cut -d '.' -f -2)"
-            protoc_ver_next="${PROTOBUF_VERSION%.*}.$((${PROTOBUF_VERSION##*.}+1))"
-            AC_MSG_CHECKING([protobuf-lite matches ${PROTOC} version ${PROTOBUF_VERSION}])
-            ($PKG_CONFIG --exists --print-errors "protobuf-lite >= ${PROTOBUF_VERSION} protobuf-lite < ${protoc_ver_next}") 2>&5
-            ac_status=$?
-            AS_IF([test $ac_status = 0],[
-                protoc_matching=yes
-                AC_MSG_RESULT([yes])
-            ],[
-                AC_MSG_RESULT([no])
-                AS_IF([test "${enable_chromecast}" != "no"], [
-                    AC_MSG_ERROR(protoc compiler needed for [chromecast] was not found)
-                ])
-            ])
-        ])
     ])
 ])
 AC_SUBST([PROTOBUF_VERSION])
@@ -3962,6 +3949,16 @@ dnl
 EXTEND_HELP_STRING([Interface plugins:])
 
 dnl
+dnl  KF6WindowSystem
+dnl
+PKG_CHECK_MODULES([KF6WINDOWSYSTEM], [KF6WindowSystem >= 6.0.0], [
+  have_kf6windowsystem="yes"
+], [
+  have_kf6windowsystem="no"
+])
+AM_CONDITIONAL([HAVE_KF6WINDOWSYSTEM], [test "${have_kf6windowsystem}" = "yes"])
+
+dnl
 dnl QT
 dnl
 AC_ARG_ENABLE([qt],
@@ -3971,77 +3968,131 @@ AC_ARG_ENABLE([qt],
     enable_qt="no"
   ])
 ])
-have_qt5_x11="no"
-have_qt5_gtk="no"
-have_qt5_quick_test="no"
+have_qt_gtk="no"
+have_qt_quick_test="no"
+have_qt_declarative_private="no"
+have_qt_gui_private="no"
+have_qt_core_private="no"
+have_fxc="no"
 AS_IF([test "${enable_qt}" != "no"], [
-  PKG_CHECK_MODULES([QT], [Qt5Core >= 5.12.0 Qt5Widgets Qt5Gui Qt5Quick Qt5QuickWidgets Qt5QuickControls2 Qt5Svg], [
-      PKG_CHECK_MODULES([QT5_X11], [Qt5X11Extras], [
-          have_qt5_x11="yes"
+  dnl Note that Qt < 6.2.5 does not provide pc files!
+  QT_MINIMUM_VERSION=6.2
+  PKG_CHECK_MODULES([QT], m4_foreach([pkg], [
+      Qt6Core Qt6Widgets Qt6Gui Qt6Qml Qt6QmlModels Qt6QmlWorkerScript
+      Qt6Quick Qt6QuickControls2 Qt6QuickLayouts Qt6QuickTemplates2
+      Qt6Svg
+    ], [pkg >= ${QT_MINIMUM_VERSION}]), [
+
+      QT_PREFIX_PATH="$(eval $PKG_CONFIG --variable=prefix Qt6Core)"
+      QT_PLUGINS_PATH="${QT_PREFIX_PATH}/plugins"
+
+      PKG_CHECK_MODULES([QT_WAYLAND], [Qt6WaylandClient >= ${QT_MINIMUM_VERSION}], [
+          have_qt_wayland="yes"
+      ],[:])
+
+      QT_INCLUDE_DIRECTORY="$(eval $PKG_CONFIG --variable=includedir Qt6Core)"
+      QT_LIB_DIRECTORY="$(eval $PKG_CONFIG --variable=libdir Qt6Core)"
+      QT_VERSION_CORE="$(eval $PKG_CONFIG --modversion Qt6Core)"
+      QT_VERSION_GUI="$(eval $PKG_CONFIG --modversion Qt6Gui)"
+      QT_VERSION_QML="$(eval $PKG_CONFIG --modversion Qt6Qml)"
+      QT_VERSION_QUICK="$(eval $PKG_CONFIG --modversion Qt6Quick)"
+
+      AS_IF([test "${host}" = "${build}"],[
+        dnl native build, we can use the exectuables of the Qt6 target
+        QT_BIN_DIRECTORY="$(eval $PKG_CONFIG --variable=bindir Qt6Core)"
+        QT_LIBEXEC_DIRECTORY="$(eval $PKG_CONFIG --variable=libexecdir Qt6Core)"
+        QT_QML_LIBEXEC_DIRECTORY="$(eval $PKG_CONFIG --variable=libexecdir Qt6Qml)"
+        QT_SHADERTOOLS_BIN_DIRECTORY="$(eval $PKG_CONFIG --variable=bindir Qt6ShaderTools)"
       ],[
-          AC_MSG_WARN([Not building Qt Interface with X11 helpers.])
-      ])
-      dnl TODO
-      PKG_CHECK_MODULES([QT5_WAYLAND], [Qt5WaylandClient], [
-          have_qt5_wayland="yes"
-      ],[
-          AC_MSG_WARN([Not building Qt Interface with wayland support.])
+        dnl cross compilation, use Qt6 native tools from contribs
+        AS_IF([test -n "${CONTRIB_DIR}"], [
+          QT_BIN_DIRECTORY=${CONTRIB_DIR}/../bin
+          QT_LIBEXEC_DIRECTORY=${CONTRIB_DIR}/../libexec
+          QT_QML_LIBEXEC_DIRECTORY=${QT_LIBEXEC_DIRECTORY}
+          QT_SHADERTOOLS_BIN_DIRECTORY=${QT_BIN_DIRECTORY}
+        ])
       ])
 
-      QT_PATH="$(eval $PKG_CONFIG --variable=exec_prefix Qt5Core)"
-      QT_HOST_PATH="$(eval $PKG_CONFIG --variable=host_bins Qt5Core)"
-      QT_INCLUDE_DIRECTORY="$(eval $PKG_CONFIG --variable=includedir Qt5Core)"
-      QT_VERSION="$(eval $PKG_CONFIG --modversion Qt5Gui)"
-      AC_PATH_PROGS(QMAKE, [qmake], qmake, ["${QT_HOST_PATH}" "${QT_PATH}/bin"])
-      AC_PATH_PROGS(MOC, [moc-qt5 moc], moc, ["${QT_HOST_PATH}" "${QT_PATH}/bin"])
-      AC_PATH_PROGS(RCC, [rcc-qt5 rcc], rcc, ["${QT_HOST_PATH}" "${QT_PATH}/bin"])
-      AC_PATH_PROGS(UIC, [uic-qt5 uic], uic, ["${QT_HOST_PATH}" "${QT_PATH}/bin"])
-      AC_PATH_PROGS(QMLCACHE, [qmlcachegen-qt5 qmlcachegen], no, ["${QT_HOST_PATH}" "${QT_PATH}/bin"])
-      AS_IF([test "${QMLCACHE}" = "no"], [
+      AC_MSG_CHECKING([if contribs provide target_qt.conf])
+      AS_IF([test -e "${CONTRIB_DIR}/bin/target_qt.conf"], [
+        QT_CONF=${CONTRIB_DIR}/bin/target_qt.conf
+        AC_MSG_RESULT([yes])
+      ],[
+        AC_MSG_RESULT([no])
+      ])
+
+      dnl check native in contribs and keep the full path if found there
+      AC_PATH_PROGS(QMAKE6, [qmake6], qmake6, ["${QT_BIN_DIRECTORY}"])
+      AC_PATH_PROGS(MOC, [moc], moc, ["${QT_LIBEXEC_DIRECTORY}"])
+      AC_PATH_PROGS(RCC, [rcc], rcc, ["${QT_LIBEXEC_DIRECTORY}"])
+      AC_PATH_PROGS(UIC, [uic], uic, ["${QT_LIBEXEC_DIRECTORY}"])
+      AC_PATH_PROGS(QSB, [qsb], qsb, ["${QT_SHADERTOOLS_BIN_DIRECTORY}"])
+      AC_PATH_PROGS(QMLCACHEGEN, [qmlcachegen], no, ["${QT_QML_LIBEXEC_DIRECTORY}"])
+      AS_IF([test "${QMLCACHEGEN}" = "no"], [
           AC_MSG_WARN([qmlcachegen not found])
       ])
 
       AC_CHECK_PROGS(PYTHON3, [python3], [no])
+      AC_MSG_CHECKING([if required Qt plugins are installed with ${QMAKE6} and conf ${QT_CONF}])
       AS_IF([test "$PYTHON3" != "no" && ${PYTHON3} ${srcdir}/buildsystem/check_qml_module.py \
-            --qmake "${QMAKE}" \
+            --qmake "${QMAKE6}" \
+            --qtconf "${QT_CONF}" \
             --modules \
-            QtQml.Models=2.12 \
-            QtQuick.Layouts=1.12 \
-            QtQuick.Window=2.12 \
-            QtQuick.Controls=2.12 \
-            QtGraphicalEffects=1.12],
-      [],[
-          AC_MSG_WARN([qt runtime dependencies are missing, disabling qt interface])
-          enable_qt="no"
+            QtQml.Models="" \
+            QtQml.WorkerScript="" \
+            QtQuick.Layouts="" \
+            QtQuick.Window="" \
+            QtQuick.Controls="" \
+            Qt5Compat.GraphicalEffects="" \
+            >&AS_MESSAGE_FD ], [
+        AC_MSG_RESULT([yes])
+      ],[
+        AC_MSG_RESULT([no])
+        AC_MSG_WARN([qt runtime dependencies are missing, disabling qt interface])
+        enable_qt="no"
       ])
 
-      PKG_CHECK_MODULES([QT5_QUICK_TEST], [Qt5QuickTest], [
-          AS_IF([test "$PYTHON3" != "no" && ${PYTHON3} ${srcdir}/buildsystem/check_qml_module.py --qmake "${QMAKE}" --modules QtTest=1.12], [
-              have_qt5_quick_test="yes"
+      PKG_CHECK_MODULES([QT_QUICK_TEST], [Qt6QuickTest >= ${QT_MINIMUM_VERSION}], [
+          AS_IF([test "$PYTHON3" != "no" && ${PYTHON3} ${srcdir}/buildsystem/check_qml_module.py \
+            --qmake "${QMAKE6}" \
+            --qtconf "${QT_CONF}" \
+            --modules QtTest="" \
+            >&AS_MESSAGE_FD ], [
+              have_qt_quick_test="yes"
           ], [])
       ],[
       ])
 
+      AC_PATH_PROGS(FXC, [fxc], [no], [${CONTRIB_DIR}/bin])
+      AS_IF([test "$FXC" != "no"],[
+        have_fxc="yes"
+        FXC_PATH=$(echo $FXC | head -c-5)
+        AC_SUBST([FXC_PATH])
+      ])
 
-      dnl Check private headers avaibility
+      dnl Check private headers availability
       VLC_SAVE_FLAGS
       CPPFLAGS="${CPPFLAGS} ${QT_CFLAGS}"
-      CPPFLAGS="${CPPFLAGS} -I${QT_INCLUDE_DIRECTORY}/QtCore/${QT_VERSION}"
-      CPPFLAGS="${CPPFLAGS} -I${QT_INCLUDE_DIRECTORY}/QtCore/${QT_VERSION}/QtCore"
-      CPPFLAGS="${CPPFLAGS} -I${QT_INCLUDE_DIRECTORY}/QtGui/${QT_VERSION}"
-      CPPFLAGS="${CPPFLAGS} -I${QT_INCLUDE_DIRECTORY}/QtGui/${QT_VERSION}/QtGui"
-      CPPFLAGS="${CPPFLAGS} -I${QT_INCLUDE_DIRECTORY}/QtQml/${QT_VERSION}"
-      CPPFLAGS="${CPPFLAGS} -I${QT_INCLUDE_DIRECTORY}/QtQml/${QT_VERSION}/QtQml"
-      CPPFLAGS="${CPPFLAGS} -I${QT_INCLUDE_DIRECTORY}/QtQuick/${QT_VERSION}"
-      CPPFLAGS="${CPPFLAGS} -I${QT_INCLUDE_DIRECTORY}/QtQuick/${QT_VERSION}/QtQuick"
+      CPPFLAGS="${CPPFLAGS} -I${QT_INCLUDE_DIRECTORY}/QtCore/${QT_VERSION_CORE}"
+      CPPFLAGS="${CPPFLAGS} -I${QT_INCLUDE_DIRECTORY}/QtCore/${QT_VERSION_CORE}/QtCore"
+      CPPFLAGS="${CPPFLAGS} -I${QT_INCLUDE_DIRECTORY}/QtGui/${QT_VERSION_GUI}"
+      CPPFLAGS="${CPPFLAGS} -I${QT_INCLUDE_DIRECTORY}/QtGui/${QT_VERSION_GUI}/QtGui"
+      CPPFLAGS="${CPPFLAGS} -I${QT_INCLUDE_DIRECTORY}/QtQml/${QT_VERSION_QML}"
+      CPPFLAGS="${CPPFLAGS} -I${QT_INCLUDE_DIRECTORY}/QtQml/${QT_VERSION_QML}/QtQml"
+      CPPFLAGS="${CPPFLAGS} -I${QT_INCLUDE_DIRECTORY}/QtQuick/${QT_VERSION_QUICK}"
+      CPPFLAGS="${CPPFLAGS} -I${QT_INCLUDE_DIRECTORY}/QtQuick/${QT_VERSION_QUICK}/QtQuick"
 
       AS_IF([test "${SYS}" != "mingw32"], [
           CPPFLAGS="${CPPFLAGS} -fPIC"
       ])
 
       AC_LANG_PUSH([C++])
+      AC_CHECK_HEADERS([private/qobject_p.h],
+         [have_qt_core_private="yes"], [])
       AC_CHECK_HEADERS([private/qquickitem_p.h private/qquickwindow_p.h],
-         [have_declarative_private="yes"], [])
+         [have_qt_declarative_private="yes"], [])
+      AC_CHECK_HEADERS([QtGui/qpa/qplatformnativeinterface.h],
+         [have_qt_gui_private="yes"], [])
       AC_LANG_POP([C++])
       VLC_RESTORE_FLAGS
 
@@ -4053,39 +4104,15 @@ AS_IF([test "${enable_qt}" != "no"], [
       VLC_RESTORE_FLAGS
 
       AS_IF([test "${have_qt_static}" = "yes"],[
-        PKG_CHECK_MODULES([QT5_PLUGINS], [
-          qtgraphicaleffectsplugin qtquick2plugin qtquickcontrols2plugin
-          qtquicktemplates2plugin qquicklayoutsplugin windowplugin
-          qmlshapesplugin qmlplugin modelsplugin qsvg qsvgicon
-          qtgraphicaleffectsprivate qjpeg ])
-
-        PKG_CHECK_MODULES([QT5_XCB_PLUGINS], [
-          qxcb-glx-integration qxcb
-        ], [VLC_ADD_LIBS([qt],[${QT5_XCB_PLUGINS_LIBS}])], [:])
-
-        PKG_CHECK_MODULES([QT5_WAYLAND_PLUGINS], [
-          qwayland-generic qwayland-egl xdg-shell
-        ], [VLC_ADD_LIBS([qt],[${QT5_WAYLAND_PLUGINS_LIBS}])], [:])
-
-        dnl Platform plugins are mandatory on those platforms, as opposed to
-        dnl the previous integration for linux which are optional
-
-        AS_IF([test "${SYS}" = "mingw32"], [
-          PKG_CHECK_MODULES([QT5_PLATFORM_PLUGINS], [qwindows qwindowsvistastyle])
+        PKG_CHECK_MODULES([VLCQTDEPS], [qtvlcdeps], [], [
+            enable_qt="no"
         ])
-
-        AS_IF([test "${SYS}" = "darwin" -a "${HAVE_OSX}" = 1], [
-          PKG_CHECK_MODULES([QT5_PLATFORM_PLUGINS], [qcocoa])
-        ])
-
       ])
 
-      AS_IF([test  "${SYS}" != "mingw32" -a "${SYS}" != "darwin"], [
-          dnl gtk theme provider
-          PKG_CHECK_MODULES([GTK3], [gtk+-3.0 >= 3.20], [
-            have_qt5_gtk=yes
-          ], [:])
-      ])
+      dnl gtk theme provider
+      PKG_CHECK_MODULES([GTK3], [gtk+-3.0 >= 3.20], [
+        have_qt_gtk="yes"
+      ], [:])
     ], [
       AS_IF([test -n "${enable_qt}"],[
         AC_MSG_ERROR([${QT_PKG_ERRORS}. If you want to build VLC without GUI, pass --disable-qt.])
@@ -4099,7 +4126,7 @@ AS_IF([test "${enable_qt}" != "no"], [
 AC_ARG_ENABLE([qt-qml-cache],
   AS_HELP_STRING([--enable-qt-qml-cache],
     [enable qml cache generation]))
-AM_CONDITIONAL([HAVE_QMLCACHE], [test "${enable_qt_qml_cache}" = "yes" && test "$QMLCACHE" != "no"])
+AM_CONDITIONAL([HAVE_QMLCACHEGEN], [test "${enable_qt_qml_cache}" = "yes" && test "$QMLCACHEGEN" != "no"])
 
 AC_ARG_ENABLE([qt-qml-debug],
   AS_HELP_STRING([--enable-qt-qml-debug], [enable qml debugger]))
@@ -4108,14 +4135,21 @@ AM_CONDITIONAL(QT_QML_DEBUG, [test "${enable_qt_qml_debug}" = "yes"])
 AS_IF([test "${enable_qt}" != "no"], [
   ALIASES="${ALIASES} qvlc"
 ])
-AC_SUBST([QT_VERSION])
+AC_SUBST([QT_VERSION_CORE])
+AC_SUBST([QT_VERSION_GUI])
+AC_SUBST([QT_VERSION_QML])
+AC_SUBST([QT_VERSION_QUICK])
 AC_SUBST([QT_INCLUDE_DIRECTORY])
+AC_SUBST([QT_INDIRECT_LIBS])
 AM_CONDITIONAL([ENABLE_QT], [test "$enable_qt" != "no"])
-AM_CONDITIONAL([HAVE_QT5_X11], [test "${have_qt5_x11}" = "yes"])
-AM_CONDITIONAL([HAVE_QT5_WAYLAND], [test "${have_qt5_wayland}" = "yes"])
-AM_CONDITIONAL([HAVE_QT5_GTK], [test "${have_qt5_gtk}" = "yes"])
-AM_CONDITIONAL([HAVE_QT5_DECLARATIVE_PRIVATE], [test "${have_declarative_private}" = "yes"])
-AM_CONDITIONAL([HAVE_QT5_QUICK_TEST], [test "${have_qt5_quick_test}" = "yes"])
+AM_CONDITIONAL([QT_STATIC], [test "${have_qt_static}" = "yes"])
+AM_CONDITIONAL([HAVE_QT_WAYLAND], [test "${have_qt_wayland}" = "yes"])
+AM_CONDITIONAL([HAVE_QT_GTK], [test "${have_qt_gtk}" = "yes"])
+AM_CONDITIONAL([HAVE_QT_QUICK_TEST], [test "${have_qt_quick_test}" = "yes"])
+AM_CONDITIONAL([HAVE_QT_DECLARATIVE_PRIVATE], [test "${have_qt_declarative_private}" = "yes"])
+AM_CONDITIONAL([HAVE_QT_GUI_PRIVATE], [test "${have_qt_gui_private}" = "yes"])
+AM_CONDITIONAL([HAVE_QT_CORE_PRIVATE], [test "${have_qt_core_private}" = "yes"])
+AM_CONDITIONAL([HAVE_FXC], [test "${have_fxc}" = "yes"])
 
 dnl
 dnl detect kde4-config patch (used for kde solids).
@@ -4540,7 +4574,7 @@ dnl Libnotify notification plugin
 dnl
 PKG_ENABLE_MODULES_VLC([NOTIFY], [], [libnotify], [libnotify notification], [auto])
 
-PKG_ENABLE_MODULES_VLC([MEDIALIBRARY], [medialibrary], [medialibrary >= 0.12.0], (medialibrary support), [auto])
+PKG_ENABLE_MODULES_VLC([MEDIALIBRARY], [medialibrary], [medialibrary >= 0.13.0], (medialibrary support), [auto])
 
 dnl
 dnl  Endianness check
@@ -4560,7 +4594,7 @@ AC_ARG_WITH(kde-solid,
   AS_HELP_STRING([--with-kde-solid=PATH],
                  [KDE Solid actions directory (auto)]),, [
 
-if test "${SYS}" != "mingw32" -a "${SYS}" != "darwin" -a "${HAVE_ANDROID}" != "1" ; then
+if test "${SYS}" != "mingw32" -a "${SYS}" != "darwin" -a "${VENDOR}" != "android" ; then
   with_kde_solid="yes"
 fi
 ])
@@ -4717,6 +4751,7 @@ AC_SUBST([ASM])
 AC_SUBST([MOC])
 AC_SUBST([RCC])
 AC_SUBST([UIC])
+AC_SUBST([QSB])
 AC_SUBST([WINDRES])
 AC_SUBST([LIBEXT])
 AC_SUBST([AM_CPPFLAGS])

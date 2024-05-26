@@ -134,7 +134,7 @@ static void SetupESDS( demux_t *p_demux, const mp4_track_t *p_track,
     if( p_fmt->i_codec == VLC_CODEC_SPU &&
             p_fmt->i_extra >= sizeof(p_fmt->subs.spu.palette) )
     {
-        for( int i = 0; i < ARRAY_SIZE(p_fmt->subs.spu.palette); i++ )
+        for (size_t i = 0; i < ARRAY_SIZE(p_fmt->subs.spu.palette); i++)
         {
             p_fmt->subs.spu.palette[i] = GetDWBE((char*)p_fmt->p_extra + i * 4);
         }
@@ -815,6 +815,10 @@ int SetupVideoES( demux_t *p_demux, const mp4_track_t *p_track, const MP4_Box_t 
             break;
     }
 
+    /* Codec like QTRLE will need to provide depth. */
+    if (p_fmt->i_profile == -1 && p_fmt->i_level == -1 &&
+        p_fmt->video.i_chroma == 0)
+        p_fmt->i_level = p_vide->i_depth;
     return 1;
 }
 

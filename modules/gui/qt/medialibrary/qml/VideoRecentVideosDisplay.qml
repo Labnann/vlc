@@ -18,7 +18,7 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
 
-import QtQuick 2.12
+import QtQuick
 
 import org.videolan.vlc 0.1
 import org.videolan.medialib 0.1
@@ -47,15 +47,9 @@ VideoAll {
 
     contextMenu: Util.MLContextMenu { model: recentModel; showPlayAsAudioAction: true }
 
-    header: Widgets.SubtitleLabel {
-        width: root.width
+    header: Widgets.ViewHeader {
+        view: root
 
-        // NOTE: We want this to be properly aligned with the grid items.
-        leftPadding: root.contentMargin
-        topPadding: VLCStyle.margin_large
-        bottomPadding: VLCStyle.margin_normal
-
-        text: I18n.qtr("Continue Watching")
-        color: root.colorContext.fg.primary
+        text: qsTr("Continue Watching")
     }
 }

@@ -15,9 +15,9 @@
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
-import QtQuick 2.12
-import QtQuick.Controls 2.12
-import QtQuick.Layouts 1.12
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
 
 import org.videolan.vlc 0.1
 
@@ -34,6 +34,8 @@ MainInterface.MainGridView {
     readonly property bool hasGridListMode: false
     readonly property bool isSearchable: true
 
+    property var pagePrefix: []
+
     //signals
 
     signal browseServiceManage(int reason)
@@ -42,9 +44,14 @@ MainInterface.MainGridView {
     //settings
 
     model: sourcesModel
-    topMargin: VLCStyle.margin_large
     cellWidth: VLCStyle.gridItem_network_width
     cellHeight: VLCStyle.gridCover_network_height + VLCStyle.margin_xsmall + VLCStyle.fontHeight_normal
+
+    headerDelegate: Widgets.ViewHeader {
+        view: root
+
+        text: qsTr("Services")
+    }
 
     delegate: Widgets.GridItem {
 
@@ -52,7 +59,7 @@ MainInterface.MainGridView {
         property int index: -1
         readonly property bool is_dummy: model.type === NetworkSourcesModel.TYPE_DUMMY
 
-        title: is_dummy ? I18n.qtr("Add a service") : model.long_name
+        title: is_dummy ? qsTr("Add a service") : model.long_name
         subtitle: ""
         pictureWidth: VLCStyle.colWidth(1)
         pictureHeight: VLCStyle.gridCover_network_height
@@ -88,21 +95,21 @@ MainInterface.MainGridView {
                 .uri()
         }
 
-        onItemDoubleClicked: {
+        onItemDoubleClicked: (_, _, modifier) => {
             if (is_dummy)
                 root.browseServiceManage(Qt.MouseFocusReason)
             else
                 root.browseSourceRoot(model.name, Qt.TabFocusReason)
         }
 
-        onItemClicked : {
+        onItemClicked : (_, _, modifier) => {
             root.selectionModel.updateSelection(modifier, root.currentIndex, index)
             root.currentIndex = index
             root.forceActiveFocus()
         }
     }
 
-    onActionAtIndex: {
+    onActionAtIndex: (index) => {
         const itemData = sourcesModel.getDataAt(index);
 
         if (itemData.type === NetworkSourcesModel.TYPE_DUMMY)

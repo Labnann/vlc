@@ -18,8 +18,8 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
 
-import QtQuick 2.12
-import QtQuick.Controls 2.12
+import QtQuick
+import QtQuick.Controls
 
 import org.videolan.vlc 0.1
 
@@ -43,8 +43,6 @@ Widgets.IconToolButton {
     // Settings
 
     color: (popup.visible) ? control.colorContext.accent : control.colorContext.fg.primary
-
-    size: VLCStyle.icon_toolbar
 
     // FIXME: We can't use upItem because a Popup is not an Item.
     Navigation.upAction: function() {
@@ -78,7 +76,7 @@ Widgets.IconToolButton {
 
         // This popup should not exceed the boundaries of the scene.
         // Setting margins to >=0 makes it sure that this is satisfied.
-        margins: 0
+        margins: MainCtx.windowExtendedMargin
 
         modal: true
 
@@ -113,9 +111,7 @@ Widgets.IconToolButton {
             radius: VLCStyle.dp(8, VLCStyle.scale)
 
             // NOTE: The opacity should be stronger on a light background for readability.
-            color: (popupTheme.palette.isDark)
-                   ? VLCStyle.setColorAlpha(popupTheme.bg.primary, 0.8)
-                   : VLCStyle.setColorAlpha(popupTheme.bg.primary, 0.96)
+            color: popupTheme.bg.primary.alpha(popupTheme.palette.isDark ? 0.8 : 0.96)
         }
     }
 }

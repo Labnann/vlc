@@ -1665,13 +1665,12 @@ static void subpictureUpdaterUpdate(subpicture_t *p_subpic,
         if (p_dst == NULL)
             break;
 
+        p_dst->b_absolute = p_src->b_absolute;
         p_dst->i_x      = p_src->i_x;
         p_dst->i_y      = p_src->i_y;
         // fields not modified on the source
         p_dst->i_align  = p_src->i_align;
         p_dst->i_alpha  = p_src->i_alpha;
-        p_dst->zoom_h   = p_src->zoom_h;
-        p_dst->zoom_v   = p_src->zoom_v;
 
         vlc_spu_regions_push(&p_subpic->regions, p_dst);
     }
@@ -1723,7 +1722,6 @@ static subpicture_t *bluraySubpictureCreate(bluray_overlay_t *p_ov)
 
     p_pic->i_original_picture_width = p_ov->width;
     p_pic->i_original_picture_height = p_ov->height;
-    p_pic->b_absolute = true;
 
     vlc_mutex_init(&p_upd_sys->lock);
     p_upd_sys->ref_cnt = 2;
@@ -1892,14 +1890,18 @@ static void blurayDrawOverlay(demux_t *p_demux, const BD_OVERLAY* const eventov)
     vlc_mutex_lock(&ov->lock);
 
     /* Find a region to update */
-    subpicture_region_t *p_reg;
-    vlc_spu_regions_foreach(p_reg, &ov->regions) {
+    subpicture_region_t *p_reg = NULL;
+    subpicture_region_t *found;
+    vlc_spu_regions_foreach(found, &ov->regions) {
         if (p_reg->i_x == eventov->x &&
             p_reg->i_y == eventov->y &&
-            p_reg->fmt.i_width == eventov->w &&
-            p_reg->fmt.i_height == eventov->h &&
-            p_reg->fmt.i_chroma == VLC_CODEC_YUVP)
+            p_reg->p_picture->format.i_width == eventov->w &&
+            p_reg->p_picture->format.i_height == eventov->h &&
+            p_reg->p_picture->format.i_chroma == VLC_CODEC_YUVP)
+        {
+            p_reg = found;
             break;
+        }
     }
 
     if (!eventov->img) {
@@ -1920,6 +1922,7 @@ static void blurayDrawOverlay(demux_t *p_demux, const BD_OVERLAY* const eventov)
 
         p_reg = subpicture_region_New(&fmt);
         if (p_reg) {
+            p_reg->b_absolute = true;
             p_reg->i_x = eventov->x;
             p_reg->i_y = eventov->y;
             /* Append it to our list. */
@@ -1943,12 +1946,12 @@ static void blurayDrawOverlay(demux_t *p_demux, const BD_OVERLAY* const eventov)
         }
 
     if (eventov->palette) {
-        p_reg->fmt.p_palette->i_entries = 256;
+        p_reg->p_picture->format.p_palette->i_entries = 256;
         for (int i = 0; i < 256; ++i) {
-            p_reg->fmt.p_palette->palette[i][0] = eventov->palette[i].Y;
-            p_reg->fmt.p_palette->palette[i][1] = eventov->palette[i].Cb;
-            p_reg->fmt.p_palette->palette[i][2] = eventov->palette[i].Cr;
-            p_reg->fmt.p_palette->palette[i][3] = eventov->palette[i].T;
+            p_reg->p_picture->format.p_palette->palette[i][0] = eventov->palette[i].Y;
+            p_reg->p_picture->format.p_palette->palette[i][1] = eventov->palette[i].Cb;
+            p_reg->p_picture->format.p_palette->palette[i][2] = eventov->palette[i].Cr;
+            p_reg->p_picture->format.p_palette->palette[i][3] = eventov->palette[i].T;
         }
     }
 
@@ -2040,11 +2043,14 @@ static void blurayDrawArgbOverlay(demux_t *p_demux, const BD_ARGB_OVERLAY* const
             vlc_mutex_unlock(&ov->lock);
             return;
         }
+        p_reg->b_absolute = true;
+        p_reg->i_x = 0;
+        p_reg->i_y = 0;
         vlc_spu_regions_push(&ov->regions, p_reg);
     }
 
     /* Find a region to update */
-    if (p_reg->fmt.i_chroma != rgbchroma) {
+    if (p_reg->p_picture->format.i_chroma != rgbchroma) {
         vlc_mutex_unlock(&ov->lock);
         return;
     }

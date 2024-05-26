@@ -23,6 +23,7 @@
 #import "VLCLibraryAudioViewController.h"
 
 #import "extensions/NSString+Helpers.h"
+#import "extensions/NSWindow+VLCAdditions.h"
 
 #import "library/VLCLibraryCollectionViewDelegate.h"
 #import "library/VLCLibraryCollectionViewFlowLayout.h"
@@ -30,6 +31,7 @@
 #import "library/VLCLibraryDataTypes.h"
 #import "library/VLCLibraryModel.h"
 #import "library/VLCLibraryNavigationStack.h"
+#import "library/VLCLibrarySegment.h"
 #import "library/VLCLibraryTwoPaneSplitViewDelegate.h"
 #import "library/VLCLibraryWindow.h"
 #import "library/VLCLibraryWindowPersistentPreferences.h"
@@ -44,6 +46,8 @@
 #import "library/video-library/VLCLibraryVideoViewController.h"
 
 #import "main/VLCMain.h"
+
+#import "views/VLCLoadingOverlayView.h"
 
 #import "windows/video/VLCVoutView.h"
 #import "windows/video/VLCMainVideoViewController.h"
@@ -61,6 +65,8 @@ NSString *VLCLibraryPlaceholderAudioViewIdentifier = @"VLCLibraryPlaceholderAudi
     VLCLibraryAudioTableViewDelegate *_audioLibraryTableViewDelegate;
     VLCLibraryAudioGroupTableViewDelegate *_audioGroupLibraryTableViewDelegate;
     VLCLibraryTwoPaneSplitViewDelegate *_splitViewDelegate;
+
+    NSArray<NSLayoutConstraint *> *_loadingOverlayViewConstraints;
 }
 @end
 
@@ -72,7 +78,9 @@ NSString *VLCLibraryPlaceholderAudioViewIdentifier = @"VLCLibraryPlaceholderAudi
 {
     self = [super init];
 
-    if(self) {
+    if (self) {
+        _currentSegmentType = VLCLibraryLowSentinelSegment;
+
         [self setupPropertiesFromLibraryWindow:libraryWindow];
         [self setupAudioDataSource];
 
@@ -82,10 +90,10 @@ NSString *VLCLibraryPlaceholderAudioViewIdentifier = @"VLCLibraryPlaceholderAudi
         _splitViewDelegate = [[VLCLibraryTwoPaneSplitViewDelegate alloc] init];
 
         [self setupAudioPlaceholderView];
+        [self setupLoadingOverlayView];
         [self setupAudioCollectionView];
         [self setupGridModeSplitView];
         [self setupAudioTableViews];
-        [self setupAudioSegmentedControl];
         [self setupAudioLibraryViews];
 
         NSNotificationCenter *notificationCenter = NSNotificationCenter.defaultCenter;
@@ -97,6 +105,29 @@ NSString *VLCLibraryPlaceholderAudioViewIdentifier = @"VLCLibraryPlaceholderAudi
                                selector:@selector(libraryModelUpdated:)
                                    name:VLCLibraryModelAudioMediaItemDeleted
                                  object:nil];
+
+        NSString * const audioMediaResetLongLoadStartNotification = [VLCLibraryModelAudioMediaListReset stringByAppendingString:VLCLongNotificationNameStartSuffix];
+        NSString * const audioMediaResetLongLoadFinishNotification = [VLCLibraryModelAudioMediaListReset stringByAppendingString:VLCLongNotificationNameFinishSuffix];
+        NSString * const audioMediaDeletedLongLoadStartNotification = [VLCLibraryModelAudioMediaItemDeleted stringByAppendingString:VLCLongNotificationNameStartSuffix];
+        NSString * const audioMediaDeletedLongLoadFinishNotification = [VLCLibraryModelAudioMediaItemDeleted stringByAppendingString:VLCLongNotificationNameFinishSuffix];
+
+        [notificationCenter addObserver:self
+                               selector:@selector(libraryModelLongLoadStarted:)
+                                   name:audioMediaResetLongLoadStartNotification
+                                 object:nil];
+        [notificationCenter addObserver:self
+                               selector:@selector(libraryModelLongLoadFinished:)
+                                   name:audioMediaResetLongLoadFinishNotification
+                                 object:nil];
+        [notificationCenter addObserver:self
+                               selector:@selector(libraryModelLongLoadStarted:)
+                                   name:audioMediaDeletedLongLoadStartNotification
+                                 object:nil];
+        [notificationCenter addObserver:self
+                               selector:@selector(libraryModelLongLoadFinished:)
+                                   name:audioMediaDeletedLongLoadFinishNotification
+                                 object:nil];
+
     }
 
     return self;
@@ -124,12 +155,9 @@ NSString *VLCLibraryPlaceholderAudioViewIdentifier = @"VLCLibraryPlaceholderAudi
     _audioLibraryGridModeSplitViewListSelectionCollectionViewScrollView = libraryWindow.audioLibraryGridModeSplitViewListSelectionCollectionViewScrollView;
     _audioLibraryGridModeSplitViewListSelectionCollectionView = libraryWindow.audioLibraryGridModeSplitViewListSelectionCollectionView;
 
-    _audioSegmentedControl = libraryWindow.audioSegmentedControl;
-    _segmentedTitleControl = libraryWindow.segmentedTitleControl;
     _placeholderImageView = libraryWindow.placeholderImageView;
     _placeholderLabel = libraryWindow.placeholderLabel;
     _emptyLibraryView = libraryWindow.emptyLibraryView;
-    _optionBarView = libraryWindow.optionBarView;
 }
 
 - (void)setupAudioDataSource
@@ -245,20 +273,40 @@ NSString *VLCLibraryPlaceholderAudioViewIdentifier = @"VLCLibraryPlaceholderAudi
     ];
 }
 
-- (void)setupAudioSegmentedControl
+- (void)setupLoadingOverlayView
 {
-    _audioSegmentedControl.segmentCount = 4;
-    [_audioSegmentedControl setLabel:_NS("Artists") forSegment:VLCAudioLibraryArtistsSegment];
-    [_audioSegmentedControl setLabel:_NS("Albums") forSegment:VLCAudioLibraryAlbumsSegment];
-    [_audioSegmentedControl setLabel:_NS("Songs") forSegment:VLCAudioLibrarySongsSegment];
-    [_audioSegmentedControl setLabel:_NS("Genres") forSegment:VLCAudioLibraryGenresSegment];
-    _audioSegmentedControl.selectedSegment = 0;
-}
-
-- (void)configureAudioSegmentedControl
-{
-    [_audioSegmentedControl setTarget:self];
-    [_audioSegmentedControl setAction:@selector(segmentedControlAction:)];
+    _loadingOverlayView = [[VLCLoadingOverlayView alloc] init];
+    self.loadingOverlayView.translatesAutoresizingMaskIntoConstraints = NO;
+    _loadingOverlayViewConstraints = @[
+        [NSLayoutConstraint constraintWithItem:self.loadingOverlayView
+                                     attribute:NSLayoutAttributeTop
+                                     relatedBy:NSLayoutRelationEqual
+                                        toItem:self.libraryTargetView
+                                     attribute:NSLayoutAttributeTop
+                                    multiplier:1
+                                      constant:0],
+        [NSLayoutConstraint constraintWithItem:self.loadingOverlayView
+                                     attribute:NSLayoutAttributeRight
+                                     relatedBy:NSLayoutRelationEqual
+                                        toItem:self.libraryTargetView
+                                     attribute:NSLayoutAttributeRight
+                                    multiplier:1
+                                      constant:0],
+        [NSLayoutConstraint constraintWithItem:self.loadingOverlayView
+                                     attribute:NSLayoutAttributeBottom
+                                     relatedBy:NSLayoutRelationEqual
+                                        toItem:self.libraryTargetView
+                                     attribute:NSLayoutAttributeBottom
+                                    multiplier:1
+                                      constant:0],
+        [NSLayoutConstraint constraintWithItem:self.loadingOverlayView
+                                     attribute:NSLayoutAttributeLeft
+                                     relatedBy:NSLayoutRelationEqual
+                                        toItem:self.libraryTargetView
+                                     attribute:NSLayoutAttributeLeft
+                                    multiplier:1
+                                      constant:0]
+    ];
 }
 
 - (void)setupAudioLibraryViews
@@ -267,12 +315,7 @@ NSString *VLCLibraryPlaceholderAudioViewIdentifier = @"VLCLibraryPlaceholderAudi
     _audioLibraryGridModeSplitViewListTableView.rowHeight = VLCLibraryUIUnits.mediumTableViewRowHeight;
     _audioGroupSelectionTableView.rowHeight = VLCLibraryAlbumTableCellView.defaultHeight;
 
-    const NSEdgeInsets defaultContentInsets = VLCLibraryUIUnits.libraryViewScrollViewContentInsets;
-    const CGFloat topAudioScrollViewContentInset = defaultContentInsets.top + _optionBarView.frame.size.height;
-    const NSEdgeInsets audioScrollViewContentInsets = NSEdgeInsetsMake(topAudioScrollViewContentInset,
-                                                                       defaultContentInsets.left,
-                                                                       defaultContentInsets.bottom,
-                                                                       defaultContentInsets.right);
+    const NSEdgeInsets audioScrollViewContentInsets = VLCLibraryUIUnits.libraryViewScrollViewContentInsets;
     const NSEdgeInsets audioScrollViewScrollerInsets = VLCLibraryUIUnits.libraryViewScrollViewScrollerInsets;
 
     _audioCollectionViewScrollView.automaticallyAdjustsContentInsets = NO;
@@ -299,9 +342,7 @@ NSString *VLCLibraryPlaceholderAudioViewIdentifier = @"VLCLibraryPlaceholderAudi
 - (void)presentAudioView
 {
     _libraryTargetView.subviews = @[];
-
-    [self configureAudioSegmentedControl];
-    [self segmentedControlAction:VLCMain.sharedInstance.libraryWindow.navigationStack];
+    [self updatePresentedView];
 }
 
 - (void)presentPlaceholderAudioView
@@ -313,7 +354,10 @@ NSString *VLCLibraryPlaceholderAudioViewIdentifier = @"VLCLibraryPlaceholderAudi
         constraint.active = YES;
     }
 
-    const NSInteger selectedLibrarySegment = _audioSegmentedControl.selectedSegment;
+    const NSInteger selectedLibrarySegment = self.audioDataSource.audioLibrarySegment;
+    NSAssert(selectedLibrarySegment != VLCAudioLibraryRecentsSegment &&
+             selectedLibrarySegment != VLCAudioLibraryUnknownSegment,
+             @"Received invalid audio library segment from audio data source!");
 
     if(selectedLibrarySegment < _placeholderImageNames.count && selectedLibrarySegment >= 0) {
         _placeholderImageView.image = [NSImage imageNamed:_placeholderImageNames[selectedLibrarySegment]];
@@ -324,7 +368,11 @@ NSString *VLCLibraryPlaceholderAudioViewIdentifier = @"VLCLibraryPlaceholderAudi
     }
 
     _emptyLibraryView.translatesAutoresizingMaskIntoConstraints = NO;
-    _libraryTargetView.subviews = @[_emptyLibraryView];
+    if ([self.libraryTargetView.subviews containsObject:self.loadingOverlayView]) {
+        _libraryTargetView.subviews = @[_emptyLibraryView, self.loadingOverlayView];
+    } else {
+        _libraryTargetView.subviews = @[_emptyLibraryView];
+    }
     NSDictionary * const dict = NSDictionaryOfVariableBindings(_emptyLibraryView);
     [_libraryTargetView addConstraints:[NSLayoutConstraint constraintsWithVisualFormat:@"H:|[_emptyLibraryView(>=572.)]|" options:0 metrics:0 views:dict]];
     [_libraryTargetView addConstraints:[NSLayoutConstraint constraintsWithVisualFormat:@"V:|[_emptyLibraryView(>=444.)]|" options:0 metrics:0 views:dict]];
@@ -334,11 +382,15 @@ NSString *VLCLibraryPlaceholderAudioViewIdentifier = @"VLCLibraryPlaceholderAudi
 
 - (void)prepareAudioLibraryView
 {
-    _audioLibraryView.translatesAutoresizingMaskIntoConstraints = NO;
-    _libraryTargetView.subviews = @[_audioLibraryView];
+    self.audioLibraryView.translatesAutoresizingMaskIntoConstraints = NO;
+    if ([self.libraryTargetView.subviews containsObject:self.loadingOverlayView]) {
+        self.libraryTargetView.subviews = @[self.audioLibraryView, self.loadingOverlayView];
+    } else {
+        self.libraryTargetView.subviews = @[self.audioLibraryView];
+    }
     NSDictionary *dict = NSDictionaryOfVariableBindings(_audioLibraryView);
-    [_libraryTargetView addConstraints:[NSLayoutConstraint constraintsWithVisualFormat:@"H:|[_audioLibraryView(>=572.)]|" options:0 metrics:0 views:dict]];
-    [_libraryTargetView addConstraints:[NSLayoutConstraint constraintsWithVisualFormat:@"V:|[_audioLibraryView(>=444.)]|" options:0 metrics:0 views:dict]];
+    [self.libraryTargetView addConstraints:[NSLayoutConstraint constraintsWithVisualFormat:@"H:|[_audioLibraryView(>=572.)]|" options:0 metrics:0 views:dict]];
+    [self.libraryTargetView addConstraints:[NSLayoutConstraint constraintsWithVisualFormat:@"V:|[_audioLibraryView(>=444.)]|" options:0 metrics:0 views:dict]];
 }
 
 - (void)hideAllViews
@@ -351,8 +403,9 @@ NSString *VLCLibraryPlaceholderAudioViewIdentifier = @"VLCLibraryPlaceholderAudi
 
 - (void)presentAudioGridModeView
 {
-    if (_audioSegmentedControl.selectedSegment == VLCAudioLibrarySongsSegment ||
-        _audioSegmentedControl.selectedSegment == VLCAudioLibraryAlbumsSegment) {
+    const VLCLibrarySegmentType selectedSegment = self.currentSegmentType;
+    if (selectedSegment == VLCLibrarySongsMusicSubSegment ||
+        selectedSegment == VLCLibraryAlbumsMusicSubSegment) {
 
         [_audioLibraryCollectionView deselectAll:self];
         [(VLCLibraryCollectionViewFlowLayout *)_audioLibraryCollectionView.collectionViewLayout resetLayout];
@@ -365,7 +418,7 @@ NSString *VLCLibraryPlaceholderAudioViewIdentifier = @"VLCLibraryPlaceholderAudi
 
 - (void)presentAudioTableView
 {
-    if (_audioSegmentedControl.selectedSegment == VLCAudioLibrarySongsSegment) {
+    if (self.currentSegmentType == VLCLibrarySongsMusicSubSegment) {
         _audioSongTableViewScrollView.hidden = NO;
     } else {
         _audioLibrarySplitView.hidden = NO;
@@ -376,29 +429,47 @@ NSString *VLCLibraryPlaceholderAudioViewIdentifier = @"VLCLibraryPlaceholderAudi
 {
     VLCLibraryWindowPersistentPreferences * const libraryWindowPrefs = VLCLibraryWindowPersistentPreferences.sharedInstance;
 
-    switch (_audioSegmentedControl.selectedSegment) {
-        case VLCAudioLibraryArtistsSegment:
+    switch (self.currentSegmentType) {
+        case VLCLibraryArtistsMusicSubSegment:
             return libraryWindowPrefs.artistLibraryViewMode;
-        case VLCAudioLibraryGenresSegment:
+        case VLCLibraryGenresMusicSubSegment:
             return libraryWindowPrefs.genreLibraryViewMode;
-        case VLCAudioLibrarySongsSegment:
+        case VLCLibrarySongsMusicSubSegment:
             return libraryWindowPrefs.songsLibraryViewMode;
-        case VLCAudioLibraryAlbumsSegment:
+        case VLCLibraryAlbumsMusicSubSegment:
             return libraryWindowPrefs.albumLibraryViewMode;
         default:
             return VLCLibraryGridViewModeSegment;
     }
 }
 
+- (VLCAudioLibrarySegment)currentLibrarySegmentToAudioLibrarySegment
+{
+    switch (self.currentSegmentType) {
+        case VLCLibraryMusicSegment:
+        case VLCLibraryArtistsMusicSubSegment:
+            return VLCAudioLibraryArtistsSegment;
+        case VLCLibraryAlbumsMusicSubSegment:
+            return VLCAudioLibraryAlbumsSegment;
+        case VLCLibrarySongsMusicSubSegment:
+            return VLCAudioLibrarySongsSegment;
+        case VLCLibraryGenresMusicSubSegment:
+            return VLCAudioLibraryGenresSegment;
+        default:
+            NSAssert(false, @"Non-audio or unknown library subsegment received");
+            return VLCAudioLibraryUnknownSegment;
+    }
+}
+
 - (void)updatePresentedView
 {
+    _audioDataSource.audioLibrarySegment = [self currentLibrarySegmentToAudioLibrarySegment];
     if (_audioDataSource.libraryModel.numberOfAudioMedia == 0) {
         [self presentPlaceholderAudioView];
     } else {
         [self prepareAudioLibraryView];
         [self hideAllViews];
 
-        _audioDataSource.audioLibrarySegment = _audioSegmentedControl.selectedSegment;
         const VLCLibraryViewModeSegment viewModeSegment = [self viewModeSegmentForCurrentLibrarySegment];
 
         if (viewModeSegment == VLCLibraryListViewModeSegment) {
@@ -413,8 +484,9 @@ NSString *VLCLibraryPlaceholderAudioViewIdentifier = @"VLCLibraryPlaceholderAudi
     }
 }
 
-- (IBAction)segmentedControlAction:(id)sender
+- (void)setCurrentSegmentType:(VLCLibrarySegmentType)currentSegmentType
 {
+    _currentSegmentType = currentSegmentType;
     [self updatePresentedView];
 }
 
@@ -499,13 +571,13 @@ NSString *VLCLibraryPlaceholderAudioViewIdentifier = @"VLCLibraryPlaceholderAudi
     // If the library item is a media item, we need to select the corresponding segment
     // in the segmented control. We then need to update the presented view.
     if ([libraryItem isKindOfClass:VLCMediaLibraryAlbum.class]) {
-        [self.audioSegmentedControl setSelectedSegment:VLCAudioLibraryAlbumsSegment];
+        self.currentSegmentType = VLCLibraryAlbumsMusicSubSegment;
     } else if ([libraryItem isKindOfClass:VLCMediaLibraryArtist.class]) {
-        [self.audioSegmentedControl setSelectedSegment:VLCAudioLibraryArtistsSegment];
+        self.currentSegmentType = VLCLibraryArtistsMusicSubSegment;
     } else if ([libraryItem isKindOfClass:VLCMediaLibraryGenre.class]) {
-        [self.audioSegmentedControl setSelectedSegment:VLCAudioLibraryGenresSegment];
+        self.currentSegmentType = VLCLibraryGenresMusicSubSegment;
     } else {
-        [self.audioSegmentedControl setSelectedSegment:VLCAudioLibrarySongsSegment];
+        self.currentSegmentType = VLCLibrarySongsMusicSubSegment;
     }
 
     [NSNotificationCenter.defaultCenter addObserver:self
@@ -521,18 +593,67 @@ NSString *VLCLibraryPlaceholderAudioViewIdentifier = @"VLCLibraryPlaceholderAudi
 
 - (void)libraryModelUpdated:(NSNotification *)aNotification
 {
-    NSParameterAssert(aNotification);
-    VLCLibraryModel *model = (VLCLibraryModel *)aNotification.object;
-    NSAssert(model, @"Notification object should be a VLCLibraryModel");
+    VLCLibraryModel * const model = VLCMain.sharedInstance.libraryController.libraryModel;
     const NSUInteger audioCount = model.numberOfAudioMedia;
 
-    if (_segmentedTitleControl.selectedSegment == VLCLibraryMusicSegment &&
+    if ((self.libraryWindow.librarySegmentType == VLCLibraryMusicSegment ||
+         self.libraryWindow.librarySegmentType == VLCLibrarySongsMusicSubSegment ||
+         self.libraryWindow.librarySegmentType == VLCLibraryArtistsMusicSubSegment ||
+         self.libraryWindow.librarySegmentType == VLCLibraryAlbumsMusicSubSegment ||
+         self.libraryWindow.librarySegmentType == VLCLibraryGenresMusicSubSegment) &&
         ((audioCount == 0 && ![_libraryTargetView.subviews containsObject:_emptyLibraryView]) ||
          (audioCount > 0 && ![_libraryTargetView.subviews containsObject:_audioLibraryView])) &&
         _libraryWindow.videoViewController.view.hidden) {
 
         [self updatePresentedView];
     }
+}
+
+- (void)libraryModelLongLoadStarted:(NSNotification *)notification
+{
+    if ([self.libraryTargetView.subviews containsObject:self.loadingOverlayView]) {
+        return;
+    }
+
+    [self.audioDataSource disconnect];
+    [self.audioGroupDataSource disconnect];
+
+    self.loadingOverlayView.wantsLayer = YES;
+    self.loadingOverlayView.alphaValue = 0.0;
+
+    NSArray * const views = [self.libraryTargetView.subviews arrayByAddingObject:self.loadingOverlayView];
+    self.libraryTargetView.subviews = views;
+    [self.libraryTargetView addConstraints:_loadingOverlayViewConstraints];
+
+    [NSAnimationContext runAnimationGroup:^(NSAnimationContext * const context) {
+        context.duration = 0.5;
+        self.loadingOverlayView.animator.alphaValue = 1.0;
+    } completionHandler:nil];
+    [self.loadingOverlayView.indicator startAnimation:self];
+}
+
+- (void)libraryModelLongLoadFinished:(NSNotification *)notification
+{
+    if (![self.libraryTargetView.subviews containsObject:self.loadingOverlayView]) {
+        return;
+    }
+
+    [self.audioDataSource connect];
+    [self.audioGroupDataSource connect];
+
+    self.loadingOverlayView.wantsLayer = YES;
+    self.loadingOverlayView.alphaValue = 1.0;
+
+    [NSAnimationContext runAnimationGroup:^(NSAnimationContext * const context) {
+        context.duration = 1.0;
+        self.loadingOverlayView.animator.alphaValue = 0.0;
+    } completionHandler:^{
+        [self.libraryTargetView removeConstraints:_loadingOverlayViewConstraints];
+        NSMutableArray * const views = self.libraryTargetView.subviews.mutableCopy;
+        [views removeObject:self.loadingOverlayView];
+        self.libraryTargetView.subviews = views.copy;
+        [self.loadingOverlayView.indicator stopAnimation:self];
+    }];
 }
 
 @end

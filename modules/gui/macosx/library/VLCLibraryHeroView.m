@@ -35,13 +35,6 @@
 
 #import "views/VLCImageView.h"
 
-@interface VLCLibraryHeroView ()
-
-@property (readonly) VLCMediaLibraryMediaItem *randomItem;
-@property (readonly) VLCMediaLibraryMediaItem *latestPartiallyPlayedItem;
-
-@end
-
 @implementation VLCLibraryHeroView
 
 + (instancetype)fromNibWithOwner:(id)owner
@@ -54,15 +47,18 @@
 - (void)awakeFromNib
 {
     self.largeImageView.contentGravity = VLCImageViewContentGravityResizeAspectFill;
+    [self connectItemUpdaters];
 }
 
 - (void)updateRepresentedItem
 {
     NSAssert(self.representedItem != nil, @"Should not update nil represented item!");
     const id<VLCMediaLibraryItemProtocol> actualItem = self.representedItem.item;
-    self.largeImageView.image = [VLCLibraryImageCache thumbnailForLibraryItem:actualItem];
     self.titleTextField.stringValue = actualItem.displayString;
     self.detailTextField.stringValue = actualItem.primaryDetailString;
+    [VLCLibraryImageCache thumbnailForLibraryItem:actualItem withCompletion:^(NSImage * const image) {
+        self.largeImageView.image = image;
+    }];
 }
 
 - (void)setRepresentedItem:(VLCLibraryRepresentedItem *)representedItem
@@ -79,9 +75,13 @@
 - (VLCMediaLibraryMediaItem *)randomItem
 {
     VLCLibraryModel * const libraryModel = VLCMain.sharedInstance.libraryController.libraryModel;
-    const size_t videoCount = libraryModel.numberOfVideoMedia;
+    NSArray * const videos = libraryModel.listOfVideoMedia;
+    const NSInteger videoCount = videos.count;
+    if (videoCount == 0) {
+        return nil;
+    }
     const uint32_t randIdx = arc4random_uniform((uint32_t)(videoCount - 1));
-    return [libraryModel.listOfVideoMedia objectAtIndex:randIdx];
+    return [videos objectAtIndex:randIdx];
 }
 
 - (VLCMediaLibraryMediaItem *)latestPartiallyPlayedItem
@@ -126,12 +126,83 @@
         return;
     }
 
-    NSLog(@"Could not find a food media item for hero view!");
+    NSLog(@"Could not find a good media item for hero view!");
+    [self connectForNewVideo];
 }
 
 - (IBAction)playRepresentedItem:(id)sender
 {
     [self.representedItem play];
+}
+
+- (void)connectForNewVideo
+{
+    NSNotificationCenter * const notificationCenter = NSNotificationCenter.defaultCenter;
+    [notificationCenter addObserver:self
+                           selector:@selector(newVideosAvailable:)
+                               name:VLCLibraryModelVideoMediaListReset
+                             object:nil];
+    [notificationCenter addObserver:self
+                           selector:@selector(newVideosAvailable:)
+                               name:VLCLibraryModelRecentsMediaListReset
+                             object:nil];
+}
+
+- (void)disconnectForNewVideo
+{
+    NSNotificationCenter * const notificationCenter = NSNotificationCenter.defaultCenter;
+    [notificationCenter removeObserver:self name:VLCLibraryModelVideoMediaListReset object:nil];
+    [notificationCenter removeObserver:self name:VLCLibraryModelRecentsMediaListReset object:nil];
+}
+
+- (void)newVideosAvailable:(NSNotification *)notification
+{
+    [self setOptimalRepresentedItem];
+    [self disconnectForNewVideo];
+}
+
+- (void)connectItemUpdaters
+{
+    NSNotificationCenter * const notificationCenter = NSNotificationCenter.defaultCenter;
+    [notificationCenter addObserver:self
+                           selector:@selector(itemUpdated:)
+                               name:VLCLibraryModelVideoMediaItemUpdated
+                             object:nil];
+    [notificationCenter addObserver:self
+                           selector:@selector(itemUpdated:)
+                               name:VLCLibraryModelAudioMediaItemUpdated
+                             object:nil];
+    [notificationCenter addObserver:self
+                           selector:@selector(itemDeleted:)
+                               name:VLCLibraryModelVideoMediaItemDeleted
+                             object:nil];
+    [notificationCenter addObserver:self
+                           selector:@selector(itemDeleted:)
+                               name:VLCLibraryModelAudioMediaItemDeleted
+                             object:nil];
+}
+
+- (void)itemUpdated:(NSNotification *)notification
+{
+    VLCMediaLibraryMediaItem * const mediaItem = notification.object;
+    NSAssert(mediaItem != nil, @"Notification should contain a media item!");
+    if (mediaItem.libraryID != self.representedItem.item.libraryID) {
+        return;
+    }
+
+    VLCLibraryRepresentedItem * const item = [[VLCLibraryRepresentedItem alloc] initWithItem:mediaItem parentType:item.parentType];
+    self.representedItem = item;
+}
+
+- (void)itemDeleted:(NSNotification *)notification
+{
+    VLCMediaLibraryMediaItem * const mediaItem = notification.object;
+    NSAssert(mediaItem != nil, @"Notification should contain a media item!");
+    if (mediaItem.libraryID != self.representedItem.item.libraryID) {
+        return;
+    }
+
+    [self setOptimalRepresentedItem];
 }
 
 @end

@@ -122,7 +122,9 @@
 #define VLC_CODEC_VP4             VLC_FOURCC('V','P','4','0')
 #define VLC_CODEC_VP7             VLC_FOURCC('V','P','7','0')
 #define VLC_CODEC_VP8             VLC_FOURCC('V','P','8','0')
+#define VLC_CODEC_VP8ALPHA_ES     VLC_FOURCC('V','P','8','a')
 #define VLC_CODEC_VP9             VLC_FOURCC('V','P','9','0')
+#define VLC_CODEC_VP9ALPHA_ES     VLC_FOURCC('V','P','9','a')
 #define VLC_CODEC_VP10            VLC_FOURCC('V','P',':','0')
 #define VLC_CODEC_AV1             VLC_FOURCC('a','v','0','1')
 #define VLC_CODEC_JPEG2000        VLC_FOURCC('J','P','2','K')
@@ -467,6 +469,7 @@
 #define VLC_CODEC_D3D11_OPAQUE_10B      VLC_FOURCC('D','X','1','0') /* 4:2:0 10 bpc */
 #define VLC_CODEC_D3D11_OPAQUE_RGBA     VLC_FOURCC('D','X','R','G')
 #define VLC_CODEC_D3D11_OPAQUE_BGRA     VLC_FOURCC('D','A','G','R')
+#define VLC_CODEC_D3D11_OPAQUE_ALPHA    VLC_FOURCC('D','A','1','1') /* 4:2:0  8 bpc with extra alpha plane */
 
 /* NVDEC opaque video format for use the NVDec API */
 #define VLC_CODEC_NVDEC_OPAQUE          VLC_FOURCC('N','V','D','8') /* 4:2:0  8 bpc */
@@ -675,7 +678,8 @@
 #define VLC_CODEC_WEBVTT    VLC_FOURCC('w','v','t','t')
 
 /* XYZ colorspace 12 bits packed in 16 bits, organisation |XXX0|YYY0|ZZZ0| */
-#define VLC_CODEC_XYZ12     VLC_FOURCC('X','Y','1','2')
+#define VLC_CODEC_XYZ_12L   VLC_FOURCC('X','Y','c','L')
+#define VLC_CODEC_XYZ_12B   VLC_FOURCC('X','Y','c','B')
 
 
 /* Special endian dependent values

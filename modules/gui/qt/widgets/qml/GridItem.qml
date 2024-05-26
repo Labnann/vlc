@@ -15,14 +15,13 @@
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
-import QtQuick 2.12
-import QtQuick.Controls 2.12
-import QtQuick.Templates 2.12 as T
-import QtQuick.Layouts 1.12
-import QtQml.Models 2.12
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Templates as T
+import QtQuick.Layouts
+import QtQml.Models
 
 import org.videolan.vlc 0.1
-import org.videolan.compat 0.1
 
 import "qrc:///widgets/" as Widgets
 import "qrc:///util/Helpers.js" as Helpers
@@ -51,6 +50,7 @@ T.ItemDelegate {
     // Aliases
 
     property alias image: picture.source
+    property alias cacheImage: picture.cacheImage
     property alias isImageReady: picture.isImageReady
     property alias fallbackImage: picture.fallbackImageSource
 
@@ -188,7 +188,7 @@ T.ItemDelegate {
 
         drag.smoothed: false
 
-        onClicked: {
+        onClicked: (mouse) => {
             if (mouse.button === Qt.RightButton)
                 contextMenuButtonClicked(picture, root.mapToGlobal(mouse.x,mouse.y));
             else {
@@ -196,12 +196,12 @@ T.ItemDelegate {
             }
         }
 
-        onDoubleClicked: {
+        onDoubleClicked: (mouse) => {
             if (mouse.button === Qt.LeftButton)
                 root.itemDoubleClicked(picture,mouse.buttons, mouse.modifiers)
         }
 
-        onPressed: {
+        onPressed: (mouse) => {
             _modifiersOnLastPress = mouse.modifiers
         }
 
@@ -219,7 +219,7 @@ T.ItemDelegate {
         TapHandler {
             acceptedDevices: PointerDevice.TouchScreen
 
-            onTapped: {
+            onTapped: (eventPoint, button) => {
                 root.itemClicked(picture, Qt.LeftButton, Qt.NoModifier)
                 root.itemDoubleClicked(picture, Qt.LeftButton, Qt.NoModifier)
             }
@@ -252,7 +252,7 @@ T.ItemDelegate {
                 Layout.preferredWidth: pictureWidth
                 Layout.preferredHeight: pictureHeight
 
-                onPlayIconClicked: {
+                onPlayIconClicked: (mouse) => {
                     // emulate a mouse click before delivering the play signal as to select the item
                     // this helps in updating the selection and restore of initial index in the parent views
                     root.itemClicked(picture, mouse.button, mouse.modifiers)
@@ -262,27 +262,31 @@ T.ItemDelegate {
                 DefaultShadow {
                     id: unselectedShadow
 
-                    anchors.fill: parent
-                    anchors.margins: VLCStyle.dp(1) // outside border (unselected)
+                    anchors.centerIn: parent
 
                     visible: opacity > 0
 
-                    xRadius: parent.radius
-                    yRadius: parent.radius
+                    sourceItem: parent
+
+                    width: viewportWidth
+                    height: viewportHeight
+                    sourceSize: Qt.size(128, 128)
                 }
 
                 DoubleShadow {
                     id: selectedShadow
 
-                    anchors.fill: parent
-                    anchors.margins: VLCStyle.dp(1)
-                    z: -1
+                    anchors.centerIn: parent
 
                     visible: opacity > 0
                     opacity: 0
 
-                    xRadius: parent.radius
-                    yRadius: parent.radius
+                    sourceItem: parent
+
+                    width: viewportWidth
+                    height: viewportHeight
+
+                    sourceSize: Qt.size(128, 128)
 
                     primaryVerticalOffset: VLCStyle.dp(6, VLCStyle.scale)
                     primaryBlurRadius: VLCStyle.dp(18, VLCStyle.scale)
@@ -292,7 +296,7 @@ T.ItemDelegate {
                 }
             }
 
-            Widgets.ScrollingText {
+            Widgets.TextAutoScroller {
                 id: titleTextRect
 
                 label: titleLabel

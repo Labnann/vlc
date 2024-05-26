@@ -22,14 +22,6 @@
 
 #import <Cocoa/Cocoa.h>
 
-@interface VLCBottomBarView : NSVisualEffectView
-
-@property NSGradient *lightGradient;
-@property NSGradient *darkGradient;
-
-@property NSColor *lightStroke;
-@property NSColor *darkStroke;
-
-@property (readwrite) BOOL isDark;
+@interface VLCBottomBarView : NSView
 
 @end

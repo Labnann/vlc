@@ -68,6 +68,7 @@ struct vlc_gl_sub_renderer
 
     gl_region_t *regions;
     unsigned region_count;
+    unsigned output_width, output_height;
 
     GLuint program_id;
     struct {
@@ -130,6 +131,8 @@ vlc_gl_sub_renderer_New(vlc_gl_t *gl, const struct vlc_gl_api *api,
     sr->api = api;
     sr->vt = vt;
     sr->region_count = 0;
+    sr->output_width = 0;
+    sr->output_height = 0;
     sr->regions = NULL;
 
     static const char *const VERTEX_SHADER_SRC =
@@ -223,11 +226,22 @@ vlc_gl_sub_renderer_Delete(struct vlc_gl_sub_renderer *sr)
     free(sr);
 }
 
+void
+vlc_gl_sub_renderer_SetOutputSize(struct vlc_gl_sub_renderer *sr,
+                                  unsigned width, unsigned height)
+{
+    sr->output_width = width;
+    sr->output_height = height;
+}
+
 int
 vlc_gl_sub_renderer_Prepare(struct vlc_gl_sub_renderer *sr,
                             const vlc_render_subpicture *subpicture)
 {
     GL_ASSERT_NOERROR(sr->vt);
+
+    if (unlikely(sr->output_width == 0 || sr->output_height == 0))
+        return VLC_EINVAL;
 
     const struct vlc_gl_interop *interop = sr->interop;
 
@@ -235,10 +249,8 @@ vlc_gl_sub_renderer_Prepare(struct vlc_gl_sub_renderer *sr,
     gl_region_t *last = sr->regions;
 
     if (subpicture) {
-        int count = 0;
-        const subpicture_region_t *r;
-        vlc_spu_regions_foreach_const(r, &subpicture->regions)
-            count++;
+        int count = subpicture->regions.size;
+        const struct subpicture_region_rendered *r;
 
         gl_region_t *regions = calloc(count, sizeof(*regions));
         if (!regions)
@@ -248,25 +260,25 @@ vlc_gl_sub_renderer_Prepare(struct vlc_gl_sub_renderer *sr,
         sr->regions = regions;
 
         int i = 0;
-        vlc_spu_regions_foreach_const(r, &subpicture->regions) {
+        vlc_vector_foreach(r, &subpicture->regions) {
             gl_region_t *glr = &sr->regions[i];
 
-            glr->width  = r->fmt.i_visible_width;
-            glr->height = r->fmt.i_visible_height;
+            glr->width  = r->p_picture->format.i_visible_width;
+            glr->height = r->p_picture->format.i_visible_height;
             if (!sr->api->supports_npot) {
-                glr->width  = stdc_bit_ceil((unsigned)glr->width);
-                glr->height = stdc_bit_ceil((unsigned)glr->height);
-                glr->tex_width  = (float) r->fmt.i_visible_width  / glr->width;
-                glr->tex_height = (float) r->fmt.i_visible_height / glr->height;
+                glr->width  = stdc_bit_ceil(r->p_picture->format.i_visible_width);
+                glr->height = stdc_bit_ceil(r->p_picture->format.i_visible_height);
+                glr->tex_width  = (float) r->p_picture->format.i_visible_width  / glr->width;
+                glr->tex_height = (float) r->p_picture->format.i_visible_height / glr->height;
             } else {
                 glr->tex_width  = 1.0;
                 glr->tex_height = 1.0;
             }
-            glr->alpha  = (float)subpicture->i_alpha * r->i_alpha / 255 / 255;
-            glr->left   =  2.0 * (r->i_x                          ) / subpicture->i_original_picture_width  - 1.0;
-            glr->top    = -2.0 * (r->i_y                          ) / subpicture->i_original_picture_height + 1.0;
-            glr->right  =  2.0 * (r->i_x + r->fmt.i_visible_width ) / subpicture->i_original_picture_width  - 1.0;
-            glr->bottom = -2.0 * (r->i_y + r->fmt.i_visible_height) / subpicture->i_original_picture_height + 1.0;
+            glr->alpha  = (float)r->i_alpha / 255;
+            glr->left   =  2.0 * (r->place.x                  ) / sr->output_width  - 1.0;
+            glr->top    = -2.0 * (r->place.y                  ) / sr->output_height + 1.0;
+            glr->right  =  2.0 * (r->place.x + r->place.width ) / sr->output_width  - 1.0;
+            glr->bottom = -2.0 * (r->place.y + r->place.height) / sr->output_height + 1.0;
 
             glr->texture = 0;
             /* Try to recycle the textures allocated by the previous
@@ -282,8 +294,8 @@ vlc_gl_sub_renderer_Prepare(struct vlc_gl_sub_renderer *sr,
             }
 
             const size_t pixels_offset =
-                r->fmt.i_y_offset * r->p_picture->p->i_pitch +
-                r->fmt.i_x_offset * r->p_picture->p->i_pixel_pitch;
+                r->p_picture->format.i_y_offset * r->p_picture->p->i_pitch +
+                r->p_picture->format.i_x_offset * r->p_picture->p->i_pixel_pitch;
             if (!glr->texture)
             {
                 /* Could not recycle a previous texture, generate a new one. */
@@ -294,11 +306,11 @@ vlc_gl_sub_renderer_Prepare(struct vlc_gl_sub_renderer *sr,
                     break;
             }
             /* Use the visible pitch of the region */
-            r->p_picture->p[0].i_visible_pitch = r->fmt.i_visible_width
+            r->p_picture->p[0].i_visible_pitch = r->p_picture->format.i_visible_width
                                                * r->p_picture->p[0].i_pixel_pitch;
 
-            GLsizei width = r->fmt.i_visible_width;
-            GLsizei height = r->fmt.i_visible_height;
+            GLsizei width = r->p_picture->format.i_visible_width;
+            GLsizei height = r->p_picture->format.i_visible_height;
             int ret = interop->ops->update_textures(interop, &glr->texture,
                                                     &width, &height,
                                                     r->p_picture, &pixels_offset);
@@ -337,6 +349,8 @@ vlc_gl_sub_renderer_Draw(struct vlc_gl_sub_renderer *sr)
 
     vt->Enable(GL_BLEND);
     vt->BlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+
+    vt->Viewport(0, 0, sr->output_width, sr->output_height);
 
     /* We need two buffer objects for each region: for vertex and texture coordinates. */
     if (2 * sr->region_count > sr->buffer_object_count) {

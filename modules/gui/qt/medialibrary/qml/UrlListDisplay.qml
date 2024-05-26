@@ -16,9 +16,9 @@
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
-import QtQuick 2.12
-import QtQuick.Controls 2.12
-import QtQml.Models 2.12
+import QtQuick
+import QtQuick.Controls
+import QtQml.Models
 
 import org.videolan.vlc 0.1
 import org.videolan.medialib 0.1
@@ -39,12 +39,15 @@ Widgets.KeyNavigableTableView {
 
     readonly property int _nbCols: VLCStyle.gridColumnsForWidth(
                                        listView_id.availableRowWidth)
-    property Component urlHeaderDelegate: Widgets.IconLabel {
-        horizontalAlignment: Text.AlignHCenter
-        verticalAlignment: Text.AlignVCenter
-        font.pixelSize: VLCStyle.icon_tableHeader
-        text: VLCIcons.history
-        color: listView_id.colorContext.fg.secondary
+    property Component urlHeaderDelegate: Widgets.TableHeaderDelegate {
+        Widgets.IconLabel {
+            anchors.fill: parent
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            font.pixelSize: VLCStyle.icon_tableHeader
+            text: VLCIcons.history
+            color: parent.colorContext.fg.secondary
+        }
     }
 
     visible: urlModel.count > 0
@@ -56,7 +59,9 @@ Widgets.KeyNavigableTableView {
         model: {
             criteria: "url",
 
-            text: I18n.qtr("Url"),
+            text: qsTr("Url"),
+
+            isSortable: false,
 
             showSection: "url",
 
@@ -68,7 +73,9 @@ Widgets.KeyNavigableTableView {
         model: {
             criteria: "last_played_date",
 
-            text: I18n.qtr("Last played date"),
+            text: qsTr("Last played date"),
+
+            isSortable: false,
 
             showSection: "",
             showContextButton: true,
@@ -79,10 +86,14 @@ Widgets.KeyNavigableTableView {
 
     rowHeight: VLCStyle.listAlbumCover_height + VLCStyle.margin_xxsmall * 2
 
-    onActionForSelection: model.addAndPlay( selection )
-    onItemDoubleClicked: MediaLib.addAndPlay(model.id)
-    onContextMenuButtonClicked: contextMenu.popup(selectionModel.selectedIndexes, globalMousePos)
-    onRightClick: contextMenu.popup(selectionModel.selectedIndexes, globalMousePos)
+    onActionForSelection: (selection) => model.addAndPlay( selection )
+    onItemDoubleClicked: (index, model) => MediaLib.addAndPlay(model.id)
+    onContextMenuButtonClicked: (_,_,globalMousePos) => {
+        contextMenu.popup(selectionModel.selectedIndexes, globalMousePos)
+    }
+    onRightClick: (_,_,globalMousePos) => {
+        contextMenu.popup(selectionModel.selectedIndexes, globalMousePos)
+    }
 
     MLUrlModel {
         id: urlModel

@@ -16,22 +16,26 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
 
-import QtQuick 2.12
-import QtQuick.Controls 2.12
-import QtQuick.Layouts 1.12
-import QtQml.Models 2.12
+import QtQuick
+import QtQuick.Templates as T
+import QtQuick.Layouts
+import QtQml.Models
 
 import org.videolan.vlc 0.1
-import org.videolan.compat 0.1
 
 import "qrc:///player/"
 import "qrc:///widgets/" as Widgets
 import "qrc:///style/"
 
-Control {
+T.Control {
     id: control
 
     padding: background.border.width
+
+    implicitWidth: Math.max(implicitBackgroundWidth + leftInset + rightInset,
+                            implicitContentWidth + leftPadding + rightPadding)
+    implicitHeight: Math.max(implicitBackgroundHeight + topInset + bottomInset,
+                             implicitContentHeight + topPadding + bottomPadding)
 
     readonly property int controlId: model.id
     property ListView dndView: null
@@ -78,7 +82,7 @@ Control {
             }
         }
 
-        onPressed: {
+        onPressed: (mouse) => {
             const pos = mapToItem(control.contentItem.target.parent, mouseX, mouseY)
             control.contentItem.target.y = pos.y + VLCStyle.dragDelta
             control.contentItem.target.x = pos.x + VLCStyle.dragDelta
@@ -89,7 +93,7 @@ Control {
         id: dropArea
         anchors.fill: parent
 
-        onEntered: {
+        onEntered: (drag) => {
             if ((drag.source === null ||
                  (drag.source.dndView === dndView &&
                   (parent.DelegateModel.itemsIndex === drag.source.DelegateModel.itemsIndex + 1))) ||
@@ -97,7 +101,7 @@ Control {
                 drag.accepted = false
         }
 
-        onDropped: {
+        onDropped: (drop) => {
             let destIndex = parent.DelegateModel.itemsIndex
 
             if((drag.source.dndView === dndView)
@@ -108,7 +112,7 @@ Control {
         }
     }
 
-    BindingCompat {
+    Binding {
         when: dragActive
         value: true
 
@@ -136,8 +140,7 @@ Control {
         color: "transparent"
 
         border.width: VLCStyle.dp(1, VLCStyle.scale)
-        border.color: containsMouse && !pressed ? theme.border
-                                                : "transparent"
+        border.color: theme.border
     }
 
     contentItem: Item {

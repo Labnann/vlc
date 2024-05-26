@@ -1,5 +1,3 @@
-vlc_tests = []
-
 subdir('src')
 subdir('modules')
 subdir('libvlc')
@@ -16,6 +14,7 @@ foreach vlc_test: vlc_tests
     valid_dict_keys = [
         'name',
         'sources',
+        'moc_headers',
         'suite',
         'link_with',
         'module_depends',
@@ -23,6 +22,7 @@ foreach vlc_test: vlc_tests
         'c_args',
         'cpp_args',
         'objc_args',
+        'include_directories',
     ]
 
     foreach key : vlc_test.keys()
@@ -38,6 +38,7 @@ foreach vlc_test: vlc_tests
         '-DTOP_SRCDIR="@0@"'.format(vlc_src_root),
     ]
 
+    disabled_dependencies = []
     test_modules_deps = []
     foreach module_name : vlc_test.get('module_depends', [])
         if module_name not in vlc_plugins_targets.keys()
@@ -45,10 +46,25 @@ foreach vlc_test: vlc_tests
                   .format(vlc_test['name'], module_name))
         endif
         test_modules_deps += vlc_plugins_targets[module_name]
+        if not vlc_plugins_manifest[module_name].get('enabled', true)
+            disabled_dependencies += module_name
+        endif
     endforeach
 
+    if disabled_dependencies != []
+        # TODO: mark as skipped
+        continue
+    endif
+
+    moc_sources = []
+    if vlc_test.has_key('moc_headers') and qt6_dep.found()
+        moc_sources += qt6.preprocess(moc_headers: vlc_test['moc_headers'],
+        include_directories: qt_include_dir,
+        dependencies: qt6_dep)
+    endif
+
     test(vlc_test['name'],
-        executable(vlc_test['name'], vlc_test['sources'],
+        executable(vlc_test['name'], vlc_test['sources'], moc_sources,
             build_by_default: false,
             link_with: [vlc_test.get('link_with', []),
                 vlc_libcompat],

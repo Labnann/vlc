@@ -18,14 +18,14 @@ SUFFIXES += .ui .h .hpp .moc.cpp .qml
 TEST_EXTENSIONS = .qml
 EXTRA_DIST =
 
-vlc_qt_libs = $(QT5_PLUGINS_LIBS) $(QT5_PLATFORM_PLUGINS_LIBS) $(QT5_XCB_PLUGINS_LIBS) $(QT5_WAYLAND_PLUGINS_LIBS) $(QT_LIBS) $(LIBS_qt)
+vlc_qt_libs = $(QT_LIBS) $(VLCQTDEPS_LIBS)
 
 vlc_qt_check_SOURCES = vlc-qt-check.cpp plugins.hpp
 vlc_qt_check_CXXFLAGS = $(AM_CXXFLAGS) $(QT_CFLAGS) -fPIC $(CXXFLAGS_qt)
-vlc_qt_check_CPPFLAGS = $(AM_CPPFLAGS)
+vlc_qt_check_CPPFLAGS = $(AM_CPPFLAGS) $(CPPFLAGS_qt)
 vlc_qt_check_LDADD = $(vlc_qt_libs)
 
-libqt_plugin_la_CPPFLAGS = $(AM_CPPFLAGS) \
+libqt_plugin_la_CPPFLAGS = $(AM_CPPFLAGS) $(CPPFLAGS_qt) \
 	-DQT_STRICT_ITERATORS \
 	-I$(srcdir) -I$(builddir) \
 	-I$(builddir)/dialogs/extended \
@@ -38,7 +38,7 @@ libqt_plugin_la_CPPFLAGS = $(AM_CPPFLAGS) \
 	-I$(builddir)/dialogs/preferences \
 	-I$(builddir)/dialogs/sout \
 	-I$(builddir)/dialogs/vlm \
-	-DQPNI_HEADER=\<$(QT_VERSION)/QtGui/qpa/qplatformnativeinterface.h\>
+	-DQPNI_HEADER=\<$(QT_VERSION_GUI)/QtGui/qpa/qplatformnativeinterface.h\>
 
 libqt_plugin_la_CXXFLAGS = $(AM_CXXFLAGS) $(QT_CFLAGS) $(CXXFLAGS_qt)
 libqt_plugin_la_LIBADD = $(vlc_qt_libs)
@@ -47,36 +47,24 @@ if HAVE_DARWIN
 libqt_plugin_la_LDFLAGS += -Wl,-framework,Cocoa
 endif
 
+if HAVE_X
 if HAVE_XCB
-libqt_plugin_la_CXXFLAGS += $(XCB_CFLAGS)  -DQT5_HAS_X11
+libqt_plugin_la_CXXFLAGS += $(XCB_CFLAGS) -DQT_HAS_X11
 libqt_plugin_la_LIBADD += $(XCB_LIBS) $(X_LIBS) $(X_PRE_LIB) -lX11
-vlc_qt_check_CXXFLAGS += $(XCB_CFLAGS) -DQT5_HAS_X11
-
-if HAVE_QT5_X11
-if HAVE_XCB_DAMAGE
-if HAVE_XCB_XFIXES
-libqt_plugin_la_CXXFLAGS += -DQT5_HAS_X11_COMPOSITOR \
-	$(QT5_X11_CFLAGS) $(XCB_RENDER_CFLAGS) $(XCB_COMPOSITE_CFLAGS) $(XLCB_DAMAGE_CFLAGS) $(XCB_XFIXES_CFLAGS)
-libqt_plugin_la_LIBADD += $(QT5_X11_LIBS) $(XCB_RENDER_LIBS) $(XCB_COMPOSITE_LIBS) $(XCB_DAMAGE_LIBS) $(XCB_XFIXES_LIBS)
-endif
-endif
+vlc_qt_check_CXXFLAGS += $(XCB_CFLAGS) -DQT_HAS_X11
 endif
 endif
 
-if HAVE_WAYLAND
-libqt_plugin_la_CPPFLAGS += -DQT5_HAS_WAYLAND
-libqt_plugin_la_CXXFLAGS += $(WAYLAND_CLIENT_CFLAGS)
-libqt_plugin_la_LIBADD += $(WAYLAND_CLIENT_LIBS)
+if HAVE_QT_WAYLAND
+libqt_plugin_la_CPPFLAGS += $(QT_WAYLAND_CFLAGS)
+libqt_plugin_la_LIBADD += $(QT_WAYLAND_LIBS)
+vlc_qt_check_CPPFLAGS += $(QT_WAYLAND_CFLAGS) -DQT_HAS_WAYLAND
+vlc_qt_check_LDADD += $(QT_WAYLAND_LIBS)
 endif
-if HAVE_QT5_WAYLAND
-libqt_plugin_la_CPPFLAGS += $(QT5_WAYLAND_CFLAGS)
-libqt_plugin_la_LIBADD += $(QT5_WAYLAND_LIBS)
-vlc_qt_check_CPPFLAGS += $(QT5_WAYLAND_CFLAGS) -DQT5_HAS_WAYLAND
-vlc_qt_check_LDADD += $(QT5_WAYLAND_LIBS)
-endif
+
 if HAVE_WIN32
 libqt_plugin_la_CXXFLAGS += $(LIBCOMCXXFLAGS)
-libqt_plugin_la_LIBADD += $(LIBCOM) -lcomctl32 -luuid -ld3d11 -ldwmapi
+libqt_plugin_la_LIBADD += $(LIBCOM) -lcomctl32 -luuid -ldwmapi
 endif
 if UPDATE_CHECK
 libqt_plugin_la_CPPFLAGS += -DUPDATE_CHECK
@@ -84,19 +72,32 @@ endif
 if QT_QML_DEBUG
 libqt_plugin_la_CPPFLAGS += -DQT_QML_DEBUG
 endif
-if HAVE_QT5_GTK
-libqt_plugin_la_CPPFLAGS += -DQT5_HAS_GTK
+if HAVE_QT_GTK
+libqt_plugin_la_CPPFLAGS += -DQT_HAS_GTK
 endif
-if HAVE_QT5_DECLARATIVE_PRIVATE
-libqt_plugin_la_CPPFLAGS += -DQT5_DECLARATIVE_PRIVATE \
-	-I$(QT_INCLUDE_DIRECTORY)/QtCore/$(QT_VERSION) \
-	-I$(QT_INCLUDE_DIRECTORY)/QtCore/$(QT_VERSION)/QtCore \
-	-I$(QT_INCLUDE_DIRECTORY)/QtGui/$(QT_VERSION) \
-	-I$(QT_INCLUDE_DIRECTORY)/QtGui/$(QT_VERSION)/QtGui \
-	-I$(QT_INCLUDE_DIRECTORY)/QtQml/$(QT_VERSION) \
-	-I$(QT_INCLUDE_DIRECTORY)/QtQml/$(QT_VERSION)/QtQml \
-	-I$(QT_INCLUDE_DIRECTORY)/QtQuick/$(QT_VERSION) \
-	-I$(QT_INCLUDE_DIRECTORY)/QtQuick/$(QT_VERSION)/QtQuick
+
+if HAVE_QT_CORE_PRIVATE
+libqt_plugin_la_CPPFLAGS += -DQT_CORE_PRIVATE
+endif
+
+if HAVE_QT_GUI_PRIVATE
+libqt_plugin_la_CPPFLAGS += -DQT_GUI_PRIVATE \
+	-I$(QT_INCLUDE_DIRECTORY)/QtCore/$(QT_VERSION_CORE) \
+	-I$(QT_INCLUDE_DIRECTORY)/QtCore/$(QT_VERSION_CORE)/QtCore \
+	-I$(QT_INCLUDE_DIRECTORY)/QtGui/$(QT_VERSION_GUI) \
+	-I$(QT_INCLUDE_DIRECTORY)/QtGui/$(QT_VERSION_GUI)/QtGui
+endif
+
+if HAVE_QT_DECLARATIVE_PRIVATE
+libqt_plugin_la_CPPFLAGS += -DQT_DECLARATIVE_PRIVATE \
+	-I$(QT_INCLUDE_DIRECTORY)/QtCore/$(QT_VERSION_CORE) \
+	-I$(QT_INCLUDE_DIRECTORY)/QtCore/$(QT_VERSION_CORE)/QtCore \
+	-I$(QT_INCLUDE_DIRECTORY)/QtGui/$(QT_VERSION_GUI) \
+	-I$(QT_INCLUDE_DIRECTORY)/QtGui/$(QT_VERSION_GUI)/QtGui \
+	-I$(QT_INCLUDE_DIRECTORY)/QtQml/$(QT_VERSION_QML) \
+	-I$(QT_INCLUDE_DIRECTORY)/QtQml/$(QT_VERSION_QML)/QtQml \
+	-I$(QT_INCLUDE_DIRECTORY)/QtQuick/$(QT_VERSION_QUICK) \
+	-I$(QT_INCLUDE_DIRECTORY)/QtQuick/$(QT_VERSION_QUICK)/QtQuick
 
 endif
 
@@ -187,6 +188,7 @@ libqt_plugin_la_SOURCES = \
 	maininterface/videosurface.hpp \
 	maininterface/video_window_handler.cpp \
 	maininterface/video_window_handler.hpp \
+	maininterface/windoweffects_module.hpp \
 	medialibrary/medialib.cpp \
 	medialibrary/medialib.hpp \
 	medialibrary/mlalbum.cpp \
@@ -297,16 +299,17 @@ libqt_plugin_la_SOURCES = \
 	util/base_model.hpp util/base_model_p.hpp util/base_model.cpp \
 	util/color_scheme_model.cpp util/color_scheme_model.hpp \
 	util/color_svg_image_provider.cpp util/color_svg_image_provider.hpp \
+	util/vlcaccess_image_provider.cpp util/vlcaccess_image_provider.hpp \
 	util/covergenerator.cpp \
 	util/covergenerator.hpp \
 	util/imageluminanceextractor.cpp util/imageluminanceextractor.hpp \
 	util/csdbuttonmodel.cpp util/csdbuttonmodel.hpp \
 	util/imagehelper.cpp util/imagehelper.hpp \
-	util/i18n.cpp util/i18n.hpp \
 	util/keyhelper.cpp util/keyhelper.hpp \
 	util/listcache.hxx util/listcache.hpp \
 	util/listcacheloader.hpp \
 	util/locallistcacheloader.hpp \
+	util/locallistbasemodel.hpp \
 	util/navigation_history.cpp util/navigation_history.hpp \
 	util/item_key_event_filter.cpp \
 	util/item_key_event_filter.hpp \
@@ -325,6 +328,7 @@ libqt_plugin_la_SOURCES = \
 	util/vlctick.cpp \
 	util/vlctick.hpp \
 	util/shared_input_item.hpp \
+	util/fast_gaussian_blur_template.h \
 	util/effects_image_provider.cpp \
 	util/effects_image_provider.hpp \
 	util/qsgroundedrectangularimagenode.cpp \
@@ -349,46 +353,6 @@ libqt_plugin_la_SOURCES = \
 	widgets/native/roundimage.cpp widgets/native/roundimage.hpp widgets/native/roundimage_p.hpp \
 	widgets/native/searchlineedit.cpp widgets/native/searchlineedit.hpp \
 	widgets/native/viewblockingrectangle.cpp widgets/native/viewblockingrectangle.hpp
-if HAVE_WIN32
-libqt_plugin_la_SOURCES += \
-	maininterface/mainctx_win32.cpp \
-	maininterface/mainctx_win32.hpp \
-	maininterface/compositor_win7.cpp \
-	maininterface/compositor_win7.hpp \
-	style/windowsthemeprovider.cpp
-
-if HAVE_DCOMP
-libqt_plugin_la_SOURCES += \
-	maininterface/compositor_dcomp.cpp \
-	maininterface/compositor_dcomp.hpp \
-	maininterface/compositor_dcomp_error.hpp \
-	maininterface/compositor_dcomp_acrylicsurface.hpp \
-	maininterface/compositor_dcomp_acrylicsurface.cpp \
-	maininterface/compositor_dcomp_uisurface.cpp \
-	maininterface/compositor_dcomp_uisurface.hpp
-endif
-
-endif
-
-if HAVE_QT5_X11
-if HAVE_XCB
-if HAVE_XCB_DAMAGE
-if HAVE_XCB_XFIXES
-libqt_plugin_la_SOURCES += \
-	maininterface/compositor_x11.cpp \
-	maininterface/compositor_x11.hpp \
-	maininterface/compositor_x11_renderclient.cpp \
-	maininterface/compositor_x11_renderclient.hpp \
-	maininterface/compositor_x11_renderwindow.cpp \
-	maininterface/compositor_x11_renderwindow.hpp \
-	maininterface/compositor_x11_uisurface.cpp \
-	maininterface/compositor_x11_uisurface.hpp \
-	maininterface/compositor_x11_utils.cpp \
-	maininterface/compositor_x11_utils.hpp
-endif
-endif
-endif
-endif
 
 # Meta-object compilation
 
@@ -503,9 +467,9 @@ nodist_libqt_plugin_la_SOURCES = \
 	util/base_model.moc.cpp \
 	util/color_scheme_model.moc.cpp \
 	util/color_svg_image_provider.moc.cpp \
+	util/vlcaccess_image_provider.moc.cpp \
 	util/imageluminanceextractor.moc.cpp \
 	util/csdbuttonmodel.moc.cpp \
-	util/i18n.moc.cpp \
 	util/keyhelper.moc.cpp \
 	util/listcache.moc.cpp \
 	util/locallistcacheloader.moc.cpp \
@@ -531,34 +495,6 @@ nodist_libqt_plugin_la_SOURCES = \
 	widgets/native/searchlineedit.moc.cpp \
 	widgets/native/viewblockingrectangle.moc.cpp
 
-if HAVE_WIN32
-nodist_libqt_plugin_la_SOURCES += maininterface/mainctx_win32.moc.cpp \
-	maininterface/compositor_win7.moc.cpp
-
-if HAVE_DCOMP
-nodist_libqt_plugin_la_SOURCES += \
-	maininterface/compositor_dcomp_acrylicsurface.moc.cpp \
-	maininterface/compositor_dcomp.moc.cpp \
-	maininterface/compositor_dcomp_uisurface.moc.cpp
-endif
-
-endif
-
-if HAVE_QT5_X11
-if HAVE_XCB
-if HAVE_XCB_DAMAGE
-if HAVE_XCB_XFIXES
-nodist_libqt_plugin_la_SOURCES += \
-	maininterface/compositor_x11.moc.cpp \
-	maininterface/compositor_x11_renderclient.moc.cpp \
-	maininterface/compositor_x11_renderwindow.moc.cpp \
-	maininterface/compositor_x11_uisurface.moc.cpp \
-	maininterface/compositor_x11_utils.moc.cpp
-endif
-endif
-endif
-endif
-
 nodist_libqt_plugin_la_SOURCES += \
 	dialogs/extended/ui_equalizer.h \
 	dialogs/extended/ui_video_effects.h \
@@ -582,6 +518,120 @@ nodist_libqt_plugin_la_SOURCES += \
 	dialogs/sout/ui_profiles.h \
 	dialogs/sout/ui_sout.h \
 	dialogs/vlm/ui_vlm.h
+
+
+# windows compositor
+
+if HAVE_WIN32
+
+libqt_plugin_la_SOURCES += \
+	maininterface/mainctx_win32.cpp \
+	maininterface/mainctx_win32.hpp \
+	maininterface/compositor_win7.cpp \
+	maininterface/compositor_win7.hpp \
+	style/windowsthemeprovider.cpp \
+	maininterface/win32windoweffects_module.cpp \
+	maininterface/win32windoweffects_module.hpp
+
+nodist_libqt_plugin_la_SOURCES += maininterface/mainctx_win32.moc.cpp \
+	maininterface/compositor_win7.moc.cpp
+
+if HAVE_DCOMP
+libqt_plugin_la_SOURCES += \
+	maininterface/compositor_dcomp.cpp \
+	maininterface/compositor_dcomp.hpp \
+	maininterface/compositor_dcomp_error.hpp \
+	maininterface/compositor_dcomp_acrylicsurface.hpp \
+	maininterface/compositor_dcomp_acrylicsurface.cpp
+
+nodist_libqt_plugin_la_SOURCES += \
+	maininterface/compositor_dcomp_acrylicsurface.moc.cpp \
+	maininterface/compositor_dcomp.moc.cpp
+
+endif
+endif
+
+# X11 compositor
+
+if HAVE_X
+if HAVE_XCB
+if HAVE_XCB_DAMAGE
+if HAVE_XCB_XFIXES
+
+libqt_plugin_la_CXXFLAGS += -DQT_HAS_X11_COMPOSITOR \
+	$(QT_X11_CFLAGS) $(XCB_RENDER_CFLAGS) $(XCB_COMPOSITE_CFLAGS) $(XLCB_DAMAGE_CFLAGS) $(XCB_XFIXES_CFLAGS)
+
+libqt_plugin_la_LIBADD += $(QT_X11_LIBS) $(XCB_RENDER_LIBS) $(XCB_COMPOSITE_LIBS) $(XCB_DAMAGE_LIBS) $(XCB_XFIXES_LIBS)
+
+libqt_plugin_la_SOURCES += \
+	maininterface/compositor_x11.cpp \
+	maininterface/compositor_x11.hpp \
+	maininterface/compositor_x11_renderclient.cpp \
+	maininterface/compositor_x11_renderclient.hpp \
+	maininterface/compositor_x11_renderwindow.cpp \
+	maininterface/compositor_x11_renderwindow.hpp \
+	maininterface/compositor_x11_uisurface.cpp \
+	maininterface/compositor_x11_uisurface.hpp \
+	maininterface/compositor_x11_utils.cpp \
+	maininterface/compositor_x11_utils.hpp
+
+nodist_libqt_plugin_la_SOURCES += \
+	maininterface/compositor_x11.moc.cpp \
+	maininterface/compositor_x11_renderclient.moc.cpp \
+	maininterface/compositor_x11_renderwindow.moc.cpp \
+	maininterface/compositor_x11_uisurface.moc.cpp \
+	maininterface/compositor_x11_utils.moc.cpp
+
+endif
+endif
+endif
+endif
+
+# wayland compositor
+
+if HAVE_WAYLAND
+if HAVE_QT_WAYLAND
+if HAVE_QT_GUI_PRIVATE
+
+libqt_plugin_la_CPPFLAGS += -DQT_HAS_WAYLAND_COMPOSITOR
+
+libqt_plugin_la_SOURCES += \
+	maininterface/compositor_wayland.cpp \
+	maininterface/compositor_wayland.hpp
+
+
+nodist_libqt_plugin_la_SOURCES += \
+	maininterface/compositor_wayland.moc.cpp
+
+libqt_wayland_plugin_la_CFLAGS = $(AM_CFLAGS) $(WAYLAND_CLIENT_CFLAGS)
+libqt_wayland_plugin_la_LIBADD =  $(WAYLAND_CLIENT_LIBS)
+libqt_wayland_plugin_la_SOURCES = \
+	maininterface/compositor_wayland_module.c \
+	maininterface/compositor_wayland_module.h
+
+if ENABLE_QT
+gui_LTLIBRARIES += libqt_wayland_plugin.la
+endif
+
+endif
+endif
+endif
+
+if !HAVE_WIN32
+if HAVE_KF6WINDOWSYSTEM
+
+libqt_plugin_la_CPPFLAGS += -DQT_HAS_KWINDOWSYSTEM_PLUGIN
+
+libqt_kwindowsystem_plugin_la_CXXFLAGS = $(AM_CXXFLAGS) $(KF6WINDOWSYSTEM_CFLAGS)
+libqt_kwindowsystem_plugin_la_LIBADD =  $(KF6WINDOWSYSTEM_LIBS)
+libqt_kwindowsystem_plugin_la_SOURCES = \
+	maininterface/kwindowsystem_module.cpp
+
+if ENABLE_QT
+gui_LTLIBRARIES += libqt_kwindowsystem_plugin.la
+endif
+endif
+endif
 
 # User interface compilation
 
@@ -780,7 +830,6 @@ libqt_plugin_la_RES = \
 	pixmaps/menu/volume-muted.svg \
 	pixmaps/misc/cone.svg \
 	pixmaps/misc/new_indicator.svg \
-	pixmaps/misc/play_button.svg \
 	pixmaps/misc/play_shadow.png \
 	pixmaps/misc/theme_dark.svg \
 	pixmaps/misc/theme_daynight.svg \
@@ -840,7 +889,7 @@ libqt_plugin_la_RES = \
 	pixmaps/sd/unknown.svg
 
 if HAVE_WIN32
-libqt_plugin_la_RES += pixmaps/windows-theme.conf \
+libqt_plugin_la_RES += \
 	pixmaps/win7/pause.svg \
 	pixmaps/win7/prev.svg \
 	pixmaps/win7/next.svg \
@@ -904,7 +953,6 @@ libqt_plugin_la_QML = \
 	menus/qml/Menubar.qml \
 	menus/qml/ShortcutExt.qml \
 	network/qml/AddressbarButton.qml \
-	network/qml/BrowseDeviceHeader.qml \
 	network/qml/BrowseDeviceView.qml \
 	network/qml/BrowseDisplay.qml \
 	network/qml/BrowseHomeDisplay.qml \
@@ -928,7 +976,6 @@ libqt_plugin_la_QML = \
 	player/qml/PIPPlayer.qml \
 	player/qml/Player.qml \
 	player/qml/PlayerBlurredBackground.qml \
-	player/qml/PlayerBlurredBackground.frag \
 	player/qml/PlayerControlLayout.qml \
 	player/qml/PlayerPlaylistVisibilityFSM.qml \
 	player/qml/ResumeDialog.qml \
@@ -999,15 +1046,12 @@ libqt_plugin_la_QML = \
 	util/qml/ModelSortSettingHandler.qml \
 	util/qml/FlickableScrollHandler.qml \
 	util/qml/ViewDragAutoScrollHandler.qml \
-	util/qml/BindingRev8.qml \
-	util/qml/BindingRev14.qml \
 	util/qml/FSM.qml \
 	util/qml/FSMState.qml \
 	util/qml/NativeMenu.qml \
 	util/qml/MLContextMenu.qml \
-	util/qml/ListViewRev15.qml \
-	util/qml/ListViewRev11.qml \
 	util/qml/FadeControllerStateGroup.qml \
+	widgets/qml/LabelExt.qml \
 	widgets/qml/ActionButtonOverlay.qml \
 	widgets/qml/ActionButtonPrimary.qml \
 	widgets/qml/BannerTabButton.qml \
@@ -1037,13 +1081,14 @@ libqt_plugin_la_QML = \
 	widgets/qml/HorizontalResizeHandle.qml \
 	widgets/qml/IconLabel.qml \
 	widgets/qml/IconButton.qml \
-	widgets/qml/IconControlButton.qml \
 	widgets/qml/IconToolButton.qml \
 	widgets/qml/IconTrackButton.qml \
 	widgets/qml/ImageToolButton.qml \
 	widgets/qml/KeyNavigableListView.qml \
 	widgets/qml/KeyNavigableTableView.qml \
 	widgets/qml/TableViewDelegate.qml \
+	widgets/qml/TableRowDelegate.qml \
+	widgets/qml/TableHeaderDelegate.qml \
 	widgets/qml/DefaultShadow.qml \
 	widgets/qml/ListLabel.qml \
 	widgets/qml/LocalTabBar.qml \
@@ -1058,7 +1103,7 @@ libqt_plugin_la_QML = \
 	widgets/qml/RoundButton.qml \
 	widgets/qml/ScaledImage.qml \
 	widgets/qml/ScanProgressBar.qml \
-	widgets/qml/ScrollingText.qml \
+        widgets/qml/TextAutoScroller.qml \
 	widgets/qml/SearchBox.qml \
 	widgets/qml/SliderExt.qml \
 	widgets/qml/SortControl.qml \
@@ -1082,59 +1127,105 @@ libqt_plugin_la_QML = \
 	widgets/qml/FadingEdge.qml \
 	widgets/qml/FadingEdgeForListView.qml \
 	widgets/qml/PopupIconToolButton.qml \
-	widgets/qml/PartialEffect.qml
+        widgets/qml/PartialEffect.qml \
+        widgets/qml/ViewHeader.qml
 
-lib_qt_plugin_la_QRC = vlc.qrc
+
+# Shaders:
+libqt_plugin_la_SHADER := shaders/FadingEdge.frag \
+                          shaders/FadingEdgeX.vert \
+                          shaders/FadingEdgeY.vert \
+                          shaders/FrostedGlass.frag \
+                          shaders/RectFilter.frag \
+                          shaders/SubTexture.vert \
+                          shaders/PlayerBlurredBackground.frag
+if ENABLE_QT
+BUILT_SOURCES += \
+    $(libqt_plugin_la_SHADER:.frag=.frag.qsb) \
+    $(libqt_plugin_la_SHADER:.vert=.vert.qsb)
+
+QSB_PARAMS = --glsl="100 es,120,150" --batchable -O
+if HAVE_WIN32
+QSB_PARAMS += --hlsl=50 -c
+endif
+if HAVE_DARWIN
+QSB_PARAMS += --msl=12
+endif
+
+QSB_EXTRA_PATH =
+if HAVE_FXC
+QSB_EXTRA_PATH += $(FXC_PATH):
+endif
+
+%.frag.qsb: %.frag
+	$(AM_V_GEN) PATH="$(QSB_EXTRA_PATH)$$PATH" $(QSB) $(QSB_PARAMS) -o $@ $<
+
+%.vert.qsb: %.vert
+	$(AM_V_GEN) PATH="$(QSB_EXTRA_PATH)$$PATH" $(QSB) $(QSB_PARAMS) -o $@ $<
+
+shaders/shaders.cpp: $(srcdir)/shaders/shaders.qrc $(libqt_plugin_la_SHADER:.frag=.frag.qsb) $(libqt_plugin_la_SHADER:.vert=.vert.qsb)
+	$(AM_V_GEN) cp -f $(filter %.qrc, $^) $(builddir)/shaders/shaders.qrc || true
+	$(AM_V_GEN) $(RCC) --name shaders -o $@ $(builddir)/shaders/$(notdir $(filter %.qrc, $^))
+
+libqt_plugin_la_SOURCES += shaders/shaders.qrc $(libqt_plugin_la_SHADER)
+BUILT_SOURCES += shaders/shaders.qrc
+
+lib_qt_plugin_la_QRC = assets.qrc qml.qrc
 
 if HAVE_WIN32
 lib_qt_plugin_la_QRC += windows.qrc
+
+windows.cpp: $(libqt_plugin_la_RES)
+windows.cpp: windows.qrc
+	$(AM_V_GEN)$(RCC) --name windows -o $@ $<
+
+nodist_libqt_plugin_la_SOURCES += windows.cpp
 endif
 
-EXTRA_DIST += $(lib_qt_plugin_la_QRC) $(libqt_plugin_la_RES)
+EXTRA_DIST += $(lib_qt_plugin_la_QRC) $(libqt_plugin_la_RES) $(libqt_plugin_la_SHADER)
 
-nodist_libqt_plugin_la_SOURCES += resources.cpp
+nodist_libqt_plugin_la_SOURCES += assets.cpp qml.cpp shaders/shaders.cpp
+endif
 
 if ENABLE_VLM
 nodist_libqt_plugin_la_SOURCES += dialogs/vlm/vlm.moc.cpp
 endif
 
-if HAVE_QMLCACHE
+if HAVE_QMLCACHEGEN
 
 nodist_libqt_plugin_la_SOURCES += qmlcache_loader.cpp
 libqt_plugin_la_SOURCES += $(libqt_plugin_la_QML)
 
 .qml.cpp:
-	$(AM_V_GEN)$(QMLCACHE) --resource=$(srcdir)/vlc.qrc -o $@ $<
+	$(AM_V_GEN)$(QMLCACHEGEN) --resource=$(srcdir)/qml.qrc -o $@ $<
 
 .js.cpp:
-	$(AM_V_GEN)$(QMLCACHE) --resource=$(srcdir)/vlc.qrc -o $@ $<
+	$(AM_V_GEN)$(QMLCACHEGEN) --resource=$(srcdir)/qml.qrc -o $@ $<
 
 .mjs.cpp:
-	$(AM_V_GEN)$(QMLCACHE) --resource=$(srcdir)/vlc.qrc -o $@ $<
-
-qml_cache.qrc: vlc.qrc
-	$(AM_V_GEN)$(QMLCACHE) --filter-resource-file -o $@ $<
-
-QRCS_EXCEPT_VLC_QRC = $(filter-out vlc.qrc, $(lib_qt_plugin_la_QRC))
-QRCS_EXCEPT_VLC_QRC += qml_cache.qrc
-
-resources.cpp: $(QRCS_EXCEPT_VLC_QRC) $(libqt_plugin_la_RES)
-	$(AM_V_GEN)$(RCC) --name qml_cache -o $@ $(filter %.qrc, $^)
+	$(AM_V_GEN)$(QMLCACHEGEN) --resource=$(srcdir)/qml.qrc -o $@ $<
 
 #output name matters here
-qmlcache_loader.cpp: vlc.qrc qml_cache.qrc $(libqt_plugin_la_QML)
-	$(AM_V_GEN)$(QMLCACHE) --resource-file-mapping=$<=qml_cache.qrc $< -o $@
+qmlcache_loader.cpp: $(libqt_plugin_la_QML)
+qmlcache_loader.cpp: qml.qrc
+	$(AM_V_GEN)$(QMLCACHEGEN) $< -o $@
 
 else
 
 EXTRA_DIST += $(libqt_plugin_la_QML)
 
-resources.cpp: $(lib_qt_plugin_la_QRC) $(libqt_plugin_la_RES) $(libqt_plugin_la_QML)
-	$(AM_V_GEN)$(RCC) --name vlc -o $@ $(filter %.qrc, $^)
-
 endif
 
-if HAVE_QT5_GTK
+assets.cpp: $(libqt_plugin_la_RES)
+assets.cpp: assets.qrc
+	$(AM_V_GEN)$(RCC) --name assets -o $@ $<
+
+qml.cpp: $(libqt_plugin_la_QML)
+qml.cpp: qml.qrc
+	$(AM_V_GEN)$(RCC) --name qml -o $@ $<
+
+
+if HAVE_QT_GTK
 libqt_gtktheme_plugin_la_CXXFLAGS = $(AM_CXXFLAGS) $(GTK3_CFLAGS)
 libqt_gtktheme_CPPFLAGS = $(AM_CPPFLAGS)
 libqt_gtktheme_plugin_la_LDFLAGS = $(AM_LDFLAGS)
@@ -1166,18 +1257,31 @@ $(builddir)/../../vlc-qt-check: vlc-qt-check
 endif
 endif
 
+base_model_test_SOURCES = tests/test_base_model.cpp \
+        util/base_model.cpp util/base_model.hpp util/base_model_p.hpp
+
+nodist_base_model_test_SOURCES = util/base_model.moc.cpp \
+        util/listcache.moc.cpp \
+        util/locallistcacheloader.moc.cpp
+
+base_model_test_CXXFLAGS = $(AM_CXXFLAGS) $(QT_CFLAGS) -fPIC $(CXXFLAGS_qt)
+base_model_test_LDADD = $(QT5_PLUGINS_LIBS) $(QT_LIBS) $(LIBS_qt)
+check_PROGRAMS = base_model_test
+TESTS = base_model_test
+
+
 QML_LOG_COMPILER = $(builddir)/qml_test -input
 
-if HAVE_QT5_QUICK_TEST
+if HAVE_QT_QUICK_TEST
 qml_test_SOURCES = tests/qml_test.cpp
-nodist_qml_test_SOURCES = resources.cpp
-if HAVE_QMLCACHE
+nodist_qml_test_SOURCES = qml.cpp assets.cpp
+if HAVE_QMLCACHEGEN
 nodist_qml_test_SOURCES += qmlcache_loader.cpp $(libqt_plugin_la_QML)
 endif
-qml_test_CXXFLAGS = $(AM_CXXFLAGS) $(QT_CFLAGS) -fPIC $(CXXFLAGS_qt) ${QT5_QUICK_TEST_CFLAGS} -DQUICK_TEST_SOURCE_DIR="\"${srcdir}/tests\""
-qml_test_LDADD = $(QT5_PLUGINS_LIBS) ${QT5_QUICK_TEST_LIBS} $(QT_LIBS) $(LIBS_qt)
-check_PROGRAMS = qml_test
+qml_test_CXXFLAGS = $(AM_CXXFLAGS) $(QT_CFLAGS) -fPIC $(CXXFLAGS_qt) ${QT_QUICK_TEST_CFLAGS} -DQUICK_TEST_SOURCE_DIR="\"${srcdir}/tests\""
+qml_test_LDADD = $(QT_INDIRECT_LIBS) ${QT_QUICK_TEST_LIBS} $(QT_LIBS) $(LIBS_qt)
+check_PROGRAMS += qml_test
 EXTRA_DIST += tests/tst_FSM.qml
-TESTS = tests/tst_FSM.qml
+TESTS += tests/tst_FSM.qml
 endif
 endif

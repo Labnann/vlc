@@ -22,8 +22,11 @@
 
 #import <Cocoa/Cocoa.h>
 
+#import "library/VLCLibrarySegment.h"
+
 @class VLCLibraryAudioDataSource;
 @class VLCLibraryAudioGroupDataSource;
+@class VLCLoadingOverlayView;
 @class VLCLibraryWindow;
 
 @protocol VLCMediaLibraryItemProtocol;
@@ -49,12 +52,11 @@ NS_ASSUME_NONNULL_BEGIN
 @property (readonly) NSTableView *audioLibraryGridModeSplitViewListTableView;
 @property (readonly) NSScrollView *audioLibraryGridModeSplitViewListSelectionCollectionViewScrollView;
 @property (readonly) NSCollectionView *audioLibraryGridModeSplitViewListSelectionCollectionView;
-@property (readonly) NSSegmentedControl *audioSegmentedControl;
-@property (readonly) NSSegmentedControl *segmentedTitleControl;
 @property (readonly) NSImageView *placeholderImageView;
 @property (readonly) NSTextField *placeholderLabel;
 @property (readonly) NSView *emptyLibraryView;
-@property (readonly) NSVisualEffectView *optionBarView;
+@property (readwrite, nonatomic) VLCLibrarySegmentType currentSegmentType;
+@property (readonly) VLCLoadingOverlayView *loadingOverlayView;
 
 @property (readonly) VLCLibraryAudioDataSource *audioDataSource;
 @property (readonly) VLCLibraryAudioGroupDataSource *audioGroupDataSource;
@@ -62,7 +64,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property (readonly) NSArray<NSLayoutConstraint *> *audioPlaceholderImageViewSizeConstraints;
 
 - (instancetype)initWithLibraryWindow:(VLCLibraryWindow *)libraryWindow;
-- (IBAction)segmentedControlAction:(id)sender;
+
 - (void)presentAudioView;
 - (void)reloadData;
 - (void)presentLibraryItem:(id<VLCMediaLibraryItemProtocol>)libraryItem;

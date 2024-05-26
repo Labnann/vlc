@@ -22,8 +22,9 @@
 
 #import <Cocoa/Cocoa.h>
 
+@class VLCLoadingOverlayView;
 @class VLCLibraryWindow;
-@class VLCLibraryVideoCollectionViewsStackViewController;
+@class VLCLibraryHomeViewStackViewController;
 
 @protocol VLCMediaLibraryItemProtocol;
 
@@ -42,8 +43,9 @@ NS_ASSUME_NONNULL_BEGIN
 @property (readonly) NSImageView *placeholderImageView;
 @property (readonly) NSTextField *placeholderLabel;
 @property (readonly) NSView *emptyLibraryView;
+@property (readonly) VLCLoadingOverlayView *loadingOverlayView;
 
-@property (readonly) VLCLibraryVideoCollectionViewsStackViewController *stackViewController;
+@property (readonly) VLCLibraryHomeViewStackViewController *stackViewController;
 
 @property (readonly) NSArray<NSLayoutConstraint *> *homePlaceholderImageViewSizeConstraints;
 

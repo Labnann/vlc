@@ -15,9 +15,9 @@
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
-import QtQuick 2.12
-import QtQuick.Controls 2.12
-import QtQuick.Layouts 1.12
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
 
 import org.videolan.vlc 0.1
 
@@ -112,10 +112,10 @@ FocusScope {
             anchors.top: parent.top
             anchors.bottom: parent.bottom
 
-            size: VLCStyle.icon_banner
+            font.pixelSize: VLCStyle.icon_banner
 
-            iconText: VLCIcons.search
-            text: I18n.qtr("Filter")
+            text: VLCIcons.search
+            description: qsTr("Filter")
 
             focus: true
 
@@ -149,7 +149,7 @@ FocusScope {
 
             selectByMouse: true
 
-            placeholderText: I18n.qtr("filter")
+            placeholderText: qsTr("filter")
 
             Navigation.parentItem: root
             Navigation.rightItem: clearButton.visible ? clearButton : iconButton
@@ -171,7 +171,7 @@ FocusScope {
 
             Keys.priority: Keys.AfterItem
 
-            Keys.onPressed: {
+            Keys.onPressed: (event) => {
                 _keyPressed = true
 
                 //we don't want Navigation.cancelAction to match Backspace
@@ -181,7 +181,7 @@ FocusScope {
                 Navigation.defaultKeyAction(event)
             }
 
-            Keys.onReleased: {
+            Keys.onReleased: (event) => {
                 if (_keyPressed === false)
                     return
 
@@ -201,10 +201,10 @@ FocusScope {
                 anchors.right: parent.right
                 anchors.rightMargin: VLCStyle.margin_xxsmall
 
-                size: VLCStyle.icon_banner
-                iconText: VLCIcons.close
+                font.pixelSize: VLCStyle.icon_banner
+                text: VLCIcons.close
 
-                text: I18n.qtr("Clear")
+                description: qsTr("Clear")
 
                 visible: (textField.text.length > 0)
 

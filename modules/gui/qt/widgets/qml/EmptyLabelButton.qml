@@ -18,7 +18,7 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
 
-import QtQuick 2.12
+import QtQuick
 import org.videolan.vlc 0.1
 
 import "qrc:///style/"
@@ -45,13 +45,13 @@ EmptyLabel {
 
     Keys.priority: Keys.AfterItem
 
-    Keys.onPressed: {
+    Keys.onPressed: (event) => {
         _keyPressed = true
 
         Navigation.defaultKeyAction(event)
     }
 
-    Keys.onReleased: {
+    Keys.onReleased: (event) => {
         if (_keyPressed === false)
             return
 
@@ -74,7 +74,7 @@ EmptyLabel {
 
         focus: true
 
-        text: I18n.qtr("Browse")
+        text: qsTr("Browse")
         iconTxt: VLCIcons.topbar_network
 
         Navigation.parentItem: root

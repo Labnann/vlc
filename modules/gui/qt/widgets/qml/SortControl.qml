@@ -16,7 +16,7 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
 
-import QtQuick 2.12
+import QtQuick
 
 import org.videolan.vlc 0.1
 
@@ -56,18 +56,18 @@ Widgets.IconToolButton {
     signal sortOrderSelected(int type)
 
 
-    size: VLCStyle.icon_normal
+    font.pixelSize: VLCStyle.icon_normal
 
     focus: true
 
-    text: I18n.qtr("Sort")
+    description: qsTr("Sort")
 
-    iconText: VLCIcons.topbar_sort
+    text: VLCIcons.topbar_sort
 
     checked: _menu && _menu.shown
 
     Keys.priority: Keys.AfterItem
-    Keys.onPressed: Navigation.defaultKeyAction(event)
+    Keys.onPressed: (event) => Navigation.defaultKeyAction(event)
 
 
     // Events
@@ -81,7 +81,7 @@ Widgets.IconToolButton {
     Connections {
         target: (_menu) ? _menu : null
 
-        onSelected: {
+        function onSelected(index: int) {
             const selectedSortKey = root.model[index].criteria
 
             if (root.sortKey !== selectedSortKey) {

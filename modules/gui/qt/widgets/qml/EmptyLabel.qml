@@ -16,8 +16,8 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
 
-import QtQuick 2.12
-import QtQuick.Templates 2.12 as T
+import QtQuick
+import QtQuick.Templates as T
 import org.videolan.vlc 0.1
 
 import "qrc:///style/"
@@ -44,7 +44,7 @@ T.Control {
     enabled: visible
 
     Accessible.role: Accessible.Pane
-    Accessible.name: I18n.qtr("Empty view")
+    Accessible.name: qsTr("Empty view")
 
     // Children
 
@@ -85,7 +85,8 @@ T.Control {
                 }
 
                 Widgets.DefaultShadow {
-                    anchors.fill: cover
+                    anchors.centerIn: cover
+                    sourceItem: parent
                 }
             }
 

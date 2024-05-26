@@ -539,29 +539,18 @@ static int configure_display(vout_display_t *vd, const video_format_t *fmt)
     MMAL_DISPLAYREGION_T display_region;
     MMAL_STATUS_T status;
 
-    if (!fmt)
-    {
-        msg_Err(vd, "Missing cfg & fmt");
-        return -EINVAL;
-    }
-
     isp_check(vd, sys);
 
-    if (fmt) {
-        sys->input->format->es->video.par.num = fmt->i_sar_num;
-        sys->input->format->es->video.par.den = fmt->i_sar_den;
+    sys->input->format->es->video.par.num = fmt->i_sar_num;
+    sys->input->format->es->video.par.den = fmt->i_sar_den;
 
-        status = mmal_port_format_commit(sys->input);
-        if (status != MMAL_SUCCESS) {
-            msg_Err(vd, "Failed to commit format for input port %s (status=%"PRIx32" %s)",
-                            sys->input->name, status, mmal_status_to_string(status));
-            return -EINVAL;
-        }
-        place_dest(vd, fmt);
-    } else {
-        fmt = vd->source;
-        place_dest(vd, vd->source);
+    status = mmal_port_format_commit(sys->input);
+    if (status != MMAL_SUCCESS) {
+        msg_Err(vd, "Failed to commit format for input port %s (status=%"PRIx32" %s)",
+                        sys->input->name, status, mmal_status_to_string(status));
+        return -EINVAL;
     }
+    place_dest(vd, fmt);
 
     display_region.hdr.id = MMAL_PARAMETER_DISPLAYREGION;
     display_region.hdr.size = sizeof(MMAL_DISPLAYREGION_T);
@@ -700,16 +689,12 @@ static int vd_control(vout_display_t *vd, int query)
         case VOUT_DISPLAY_CHANGE_DISPLAY_SIZE:
         case VOUT_DISPLAY_CHANGE_SOURCE_ASPECT:
         case VOUT_DISPLAY_CHANGE_SOURCE_CROP:
+        case VOUT_DISPLAY_CHANGE_SOURCE_PLACE:
         {
             if (configure_display(vd, vd->source) >= 0)
                 ret = VLC_SUCCESS;
             break;
         }
-
-        case VOUT_DISPLAY_CHANGE_ZOOM:
-            msg_Warn(vd, "Unsupported control query %d", query);
-            ret = VLC_SUCCESS;
-            break;
 
         default:
             msg_Warn(vd, "Unknown control query %d", query);
@@ -755,17 +740,20 @@ static int attach_subpics(vout_display_t * const vd, vout_display_sys_t * const 
     }
 
     // Attempt to import the subpics
-    const subpicture_region_t *sreg;
-    vlc_spu_regions_foreach_const(sreg, &spic->regions) {
-        picture_t *const src = sreg->p_picture;
+    const struct subpicture_region_rendered *r;
+    vlc_vector_foreach(r, &spic->regions) {
+        picture_t *const src = r->p_picture;
 
         // At this point I think the subtitles are being placed in the
         // coord space of the cfg rectangle
         if ((sys->subpic_bufs[n] = hw_mmal_vzc_buf_from_pic(sys->vzc,
             src,
             (MMAL_RECT_T){.width = vd->cfg->display.width, .height=vd->cfg->display.height},
-            sreg->i_x, sreg->i_y,
-            sreg->i_alpha,
+            r->place.x,
+            r->place.y,
+            r->place.width,
+            r->place.height,
+            r->i_alpha,
             n == 0)) == NULL)
         {
             msg_Err(vd, "Failed to allocate vzc buffer for subpic");
@@ -1265,7 +1253,7 @@ static int OpenMmalVout(vout_display_t *vd,
     fmtp->i_chroma = req_chroma(fmtp);
 
     vd->info = (vout_display_info_t){
-        .subpicture_chromas = hw_mmal_vzc_subpicture_chromas
+        .subpicture_chromas = hw_mmal_vzc_subpicture_chromas,
     };
 
     vd->ops = &ops;

@@ -217,6 +217,7 @@ struct media_params
     bool can_pause;
     bool error;
     bool null_names;
+    vlc_tick_t pts_delay;
 
     const char *config;
 };
@@ -240,6 +241,7 @@ struct media_params
     .can_pause = true, \
     .error = false, \
     .null_names = false, \
+    .pts_delay = DEFAULT_PTS_DELAY, \
     .config = NULL, \
 }
 
@@ -272,27 +274,6 @@ get_ctx(vlc_player_t *player, void *data)
     return ctx;
 }
 
-static input_item_t *
-player_get_next(vlc_player_t *player, void *data)
-{
-    struct ctx *ctx = get_ctx(player, data);
-    input_item_t *next_media;
-    if (ctx->next_medias.size > 0)
-    {
-        next_media = ctx->next_medias.data[0];
-        vlc_vector_remove(&ctx->next_medias, 0);
-
-        input_item_Hold(next_media);
-        bool success = vlc_vector_push(&ctx->added_medias, next_media);
-        assert(success);
-        success = vlc_vector_push(&ctx->played_medias, next_media);
-        assert(success);
-    }
-    else
-        next_media = NULL;
-    return next_media;
-}
-
 #define VEC_PUSH(vec, item) do { \
     bool success = vlc_vector_push(&ctx->report.vec, item); \
     assert(success); \
@@ -307,6 +288,18 @@ player_on_current_media_changed(vlc_player_t *player,
     if (new_media)
         input_item_Hold(new_media);
     VEC_PUSH(on_current_media_changed, new_media);
+
+    if (ctx->next_medias.size == 0)
+        return;
+
+    input_item_t *next_media = ctx->next_medias.data[0];
+    vlc_vector_remove(&ctx->next_medias, 0);
+
+    bool success = vlc_vector_push(&ctx->added_medias, next_media);
+    assert(success);
+    success = vlc_vector_push(&ctx->played_medias, next_media);
+    assert(success);
+    vlc_player_SetNextMedia(player, next_media);
 }
 
 static void
@@ -792,7 +785,7 @@ create_mock_media(const char *name, const struct media_params *params)
         "sub_packetized=%d;length=%"PRId64";audio_sample_length=%"PRId64";"
         "video_frame_rate=%u;video_frame_rate_base=%u;"
         "title_count=%zu;chapter_count=%zu;"
-        "can_seek=%d;can_pause=%d;error=%d;null_names=%d;"
+        "can_seek=%d;can_pause=%d;error=%d;null_names=%d;pts_delay=%"PRId64";"
         "config=%s;attachment_count=%zu",
         params->track_count[VIDEO_ES], params->track_count[AUDIO_ES],
         params->track_count[SPU_ES], params->program_count,
@@ -801,6 +794,7 @@ create_mock_media(const char *name, const struct media_params *params)
         params->video_frame_rate, params->video_frame_rate_base,
         params->title_count, params->chapter_count,
         params->can_seek, params->can_pause, params->error, params->null_names,
+        params->pts_delay,
         params->config ? params->config : "", params->attachment_count);
     assert(ret != -1);
     input_item_t *item = input_item_New(url, name);
@@ -809,24 +803,30 @@ create_mock_media(const char *name, const struct media_params *params)
     return item;
 }
 
+static input_item_t *
+player_create_mock_media(struct ctx *ctx, const char *name,
+                         const struct media_params *params)
+{
+    assert(params);
+
+    input_item_t *media = create_mock_media(name, params);
+    assert(media != NULL);
+
+    ctx->params = *params;
+    if (ctx->params.chapter_count > 0 && ctx->params.title_count == 0)
+        ctx->params.title_count = 1;
+    if (ctx->params.program_count == 0)
+        ctx->params.program_count = 1;
+    return media;
+}
+
 static void
 player_set_current_mock_media(struct ctx *ctx, const char *name,
                               const struct media_params *params, bool ignored)
 {
     input_item_t *media;
     if (name)
-    {
-        assert(params);
-
-        media = create_mock_media(name, params);
-        assert(media);
-
-        ctx->params = *params;
-        if (ctx->params.chapter_count > 0 && ctx->params.title_count == 0)
-            ctx->params.title_count = 1;
-        if (ctx->params.program_count == 0)
-            ctx->params.program_count = 1;
-    }
+        media = player_create_mock_media(ctx, name, params);
     else
         media = NULL;
     int ret = vlc_player_SetCurrentMedia(ctx->player, media);
@@ -846,10 +846,15 @@ static void
 player_set_next_mock_media(struct ctx *ctx, const char *name,
                            const struct media_params *params)
 {
-    if (vlc_player_GetCurrentMedia(ctx->player) == NULL)
+    assert(name != NULL);
+    if (ctx->added_medias.size == 0)
     {
-        assert(ctx->added_medias.size == 0);
-        player_set_current_mock_media(ctx, name, params, false);
+        input_item_t *media = player_create_mock_media(ctx, name, params);
+        vlc_player_SetNextMedia(ctx->player, media);
+        bool success = vlc_vector_push(&ctx->added_medias, media);
+        assert(success);
+        success = vlc_vector_push(&ctx->played_medias, media);
+        assert(success);
     }
     else
     {
@@ -1473,7 +1478,7 @@ test_tracks_ids(struct ctx *ctx)
     const size_t track_count = params.track_count[VIDEO_ES] +
                                params.track_count[AUDIO_ES] +
                                params.track_count[SPU_ES];
-    player_set_next_mock_media(ctx, "media1", &params);
+    player_set_current_mock_media(ctx, "media1", &params, false);
 
     /*
      * Test that tracks can be set before the player is started
@@ -1908,7 +1913,7 @@ test_seeks(struct ctx *ctx)
     vlc_player_t *player = ctx->player;
 
     struct media_params params = DEFAULT_MEDIA_PARAMS(VLC_TICK_FROM_SEC(10));
-    player_set_next_mock_media(ctx, "media1", &params);
+    player_set_current_mock_media(ctx, "media1", &params, false);
 
     /* only the last one will be taken into account before start */
     vlc_player_SetTimeFast(player, 0);
@@ -1965,6 +1970,17 @@ test_next_media(struct ctx *ctx)
 
     struct media_params params = DEFAULT_MEDIA_PARAMS(VLC_TICK_FROM_MS(100));
 
+    /* This media should be overiden by the first call of
+     * player_set_next_mock_media() and no events should be sent regarding this
+     * media. */
+    input_item_t *media = create_mock_media("ignored", &params);
+    assert(media);
+    vlc_player_SetNextMedia(ctx->player, media);
+
+    /* Check vlc_player_GetNextMedia() */
+    assert(vlc_player_GetNextMedia(ctx->player) == media);
+    input_item_Release(media);
+
     for (size_t i = 0; i < media_count; ++i)
         player_set_next_mock_media(ctx, media_names[i], &params);
     player_set_rate(ctx, 4.f);
@@ -2004,6 +2020,34 @@ test_same_media(struct ctx *ctx)
     bool success = vlc_vector_push(&ctx->added_medias, media);
     assert(success);
 
+    player_start(ctx);
+
+    wait_state(ctx, VLC_PLAYER_STATE_STARTED);
+    wait_state(ctx, VLC_PLAYER_STATE_STOPPED);
+
+    test_end(ctx);
+}
+
+static void
+test_media_stopped(struct ctx *ctx)
+{
+    test_log("media_stopped\n");
+
+    vlc_player_t *player = ctx->player;
+    struct media_params params = DEFAULT_MEDIA_PARAMS(VLC_TICK_FROM_MS(10));
+
+    /* This test checks for player_start() success, and doesn't care about the
+     * stopped state. */
+    //params.error = true;
+
+    player_set_current_mock_media(ctx, "media1", &params, true);
+    player_set_current_mock_media(ctx, "media2", &params, false);
+
+    {
+        vec_on_current_media_changed *vec = &ctx->report.on_current_media_changed;
+        while (vec->size != 2)
+            vlc_player_CondWait(player, &ctx->wait);
+    }
     player_start(ctx);
 
     wait_state(ctx, VLC_PLAYER_STATE_STARTED);
@@ -2095,8 +2139,7 @@ static void
 test_delete_while_playback(vlc_object_t *obj, bool start)
 {
     test_log("delete_while_playback (start: %d)\n", start);
-    vlc_player_t *player = vlc_player_New(obj, VLC_PLAYER_LOCK_NORMAL,
-                                          NULL, NULL);
+    vlc_player_t *player = vlc_player_New(obj, VLC_PLAYER_LOCK_NORMAL);
 
     struct media_params params = DEFAULT_MEDIA_PARAMS(VLC_TICK_FROM_SEC(10));
     input_item_t *media = create_mock_media("media1", &params);
@@ -2232,10 +2275,6 @@ ctx_init(struct ctx *ctx, enum ctx_flags flags)
     libvlc_instance_t *vlc = libvlc_new(ARRAY_SIZE(argv), argv);
     assert(vlc);
 
-    static const struct vlc_player_media_provider provider = {
-        .get_next = player_get_next,
-    };
-
 #define X(type, name) .name = player_##name,
     static const struct vlc_player_cbs cbs = {
 REPORT_LIST
@@ -2259,7 +2298,7 @@ REPORT_LIST
     assert(ret == VLC_SUCCESS);
 
     ctx->player = vlc_player_New(VLC_OBJECT(vlc->p_libvlc_int),
-                                 VLC_PLAYER_LOCK_NORMAL, &provider, ctx);
+                                 VLC_PLAYER_LOCK_NORMAL);
     assert(ctx->player);
 
     vlc_player_Lock(ctx->player);
@@ -2597,6 +2636,7 @@ test_timers(struct ctx *ctx)
         for (size_t j = 0; j < ARRAY_SIZE(df_min_test_list); ++j)
         {
             unsigned minute = df_min_test_list[j];
+            vlc_tick_t check_duration = VLC_TICK_FROM_SEC(2);
 
             struct media_params params =
                 DEFAULT_MEDIA_PARAMS(minute * VLC_TICK_FROM_SEC(60)
@@ -2607,10 +2647,14 @@ test_timers(struct ctx *ctx)
             params.video_frame_rate = fps * 1000;
             params.video_frame_rate_base = 1001;
 
+            /* This will prevent a RESET_PCR and ensure we receive all outputs
+             * points. */
+            params.pts_delay = check_duration;
+
             player_set_current_mock_media(ctx, "media1", &params, false);
             player_set_rate(ctx, 24);
 
-            vlc_player_SetTime(player, params.length - VLC_TICK_FROM_SEC(2));
+            vlc_player_SetTime(player, params.length - check_duration);
 
             player_start(ctx);
 
@@ -3055,6 +3099,7 @@ main(void)
     test_outputs(&ctx); /* Must be the first test */
 
     test_same_media(&ctx);
+    test_media_stopped(&ctx);
     test_set_current_media(&ctx);
     test_next_media(&ctx);
     test_seeks(&ctx);
@@ -3096,6 +3141,7 @@ const char vlc_module_name[] = MODULE_STRING;
 
 struct aout_sys
 {
+    vlc_tick_t first_pts;
     vlc_tick_t first_play_date;
     vlc_tick_t pos;
 };
@@ -3105,9 +3151,14 @@ static void aout_Play(audio_output_t *aout, block_t *block, vlc_tick_t date)
     struct aout_sys *sys = aout->sys;
 
     if (sys->first_play_date == VLC_TICK_INVALID)
+    {
+        assert(sys->first_pts == VLC_TICK_INVALID);
         sys->first_play_date = date;
+        sys->first_pts = block->i_pts;
+    }
 
-    aout_TimingReport(aout, sys->first_play_date + sys->pos - VLC_TICK_0, sys->pos);
+    aout_TimingReport(aout, sys->first_play_date + sys->pos - VLC_TICK_0,
+                      sys->first_pts + sys->pos);
     sys->pos += block->i_length;
     block_Release(block);
 }
@@ -3116,7 +3167,7 @@ static void aout_Flush(audio_output_t *aout)
 {
     struct aout_sys *sys = aout->sys;
     sys->pos = 0;
-    sys->first_play_date = VLC_TICK_INVALID;
+    sys->first_pts = sys->first_play_date = VLC_TICK_INVALID;
 }
 
 static int aout_Start(audio_output_t *aout, audio_sample_format_t *restrict fmt)

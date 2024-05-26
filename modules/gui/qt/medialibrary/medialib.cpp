@@ -84,8 +84,7 @@ static void convertMLItemToPlaylistMedias(vlc_medialibrary_t* ml, const MLItemId
     }
     else
     {
-        vlc_ml_query_params_t query;
-        memset(&query, 0, sizeof(vlc_ml_query_params_t));
+        vlc_ml_query_params_t query = vlc_ml_query_params_create();
         ml_unique_ptr<vlc_ml_media_list_t> media_list(vlc_ml_list_media_of( ml, &query, itemId.type, itemId.id));
         if (media_list == nullptr || media_list->i_nb_items == 0)
             return;
@@ -270,24 +269,6 @@ void MediaLib::reload()
     });
 }
 
-void MediaLib::mlInputItem(const QVariantList &variantList, QJSValue callback)
-{
-    if (!callback.isCallable()) // invalid argument
-    {
-        msg_Warn(m_intf, "callback is not callbable");
-        return;
-    }
-
-    QVector<MLItemId> mlIdList;
-    for (const auto& variant : variantList)
-    {
-        assert(variant.canConvert<MLItemId>());
-        mlIdList.push_back(variant.value<MLItemId>());
-    }
-
-    mlInputItem(mlIdList, callback);
-}
-
 void MediaLib::mlInputItem(const QVector<MLItemId>& itemIdVector, QJSValue callback)
 {
     if (!callback.isCallable()) // invalid argument
@@ -345,8 +326,7 @@ void MediaLib::mlInputItem(const QVector<MLItemId>& itemIdVector, QJSValue callb
             {
                 ml_unique_ptr<vlc_ml_media_list_t> list;
 
-                vlc_ml_query_params_t query;
-                memset(&query, 0, sizeof(vlc_ml_query_params_t));
+                vlc_ml_query_params_t query = vlc_ml_query_params_create();
 
                 list.reset(vlc_ml_list_media_of(ml, &query, mlId.type, mlId.id));
 
@@ -374,7 +354,7 @@ void MediaLib::mlInputItem(const QVector<MLItemId>& itemIdVector, QJSValue callb
             i++;
         }
 
-        for (auto cb : qAsConst(it.value())) // TODO: Qt 6 use const reference
+        for (const auto& cb : qAsConst(it.value()))
         {
             cb.call({jsArray});
         }

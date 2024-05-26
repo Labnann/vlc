@@ -16,14 +16,13 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
 
-import QtQuick 2.12
-import QtQuick.Controls 2.12
-import QtQuick.Templates 2.12 as T
-import QtQuick.Layouts 1.12
-import QtQml.Models 2.12
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Templates as T
+import QtQuick.Layouts
+import QtQml.Models
 
 import org.videolan.vlc 0.1
-import org.videolan.compat 0.1
 
 import "qrc:///widgets/" as Widgets
 import "qrc:///style/"
@@ -130,7 +129,7 @@ T.ItemDelegate {
 
                 // based on design, ColorContext can't handle this case
                 if (!delegate.hovered)
-                    return VLCStyle.setColorAlpha(theme.indicator, 0)
+                    return theme.indicator.alpha(0)
 
                 return theme.indicator
             }
@@ -148,15 +147,15 @@ T.ItemDelegate {
             Layout.alignment: Qt.AlignVCenter
 
             Accessible.role: Accessible.Graphic
-            Accessible.name: I18n.qtr("Cover")
+            Accessible.name: qsTr("Cover")
             Accessible.description: {
                 if (model.isCurrent) {
                     if (Player.playingState === Player.PLAYING_STATE_PLAYING)
-                        return I18n.qtr("Playing")
+                        return qsTr("Playing")
                     else if (Player.playingState === Player.PLAYING_STATE_PAUSED)
-                        return I18n.qtr("Paused")
+                        return qsTr("Paused")
                 }
-                return I18n.qtr("Media cover")
+                return qsTr("Media cover")
             }
 
             Widgets.ScaledImage {
@@ -164,14 +163,15 @@ T.ItemDelegate {
 
                 anchors.fill: parent
                 fillMode: Image.PreserveAspectFit
-                source: (model.artwork && model.artwork.toString()) ? model.artwork : VLCStyle.noArtAlbumCover
+                source: (model?.artwork.toString()) ? VLCAccessImage.uri(model.artwork) : VLCStyle.noArtAlbumCover
                 visible: !statusIcon.visible
                 asynchronous: true
 
                 Widgets.DefaultShadow {
                     anchors.centerIn: parent
-                    width: parent.paintedWidth
-                    height: parent.paintedHeight
+
+                    sourceItem: parent
+
                     visible: (artwork.status === Image.Ready)
                 }
             }
@@ -219,7 +219,7 @@ T.ItemDelegate {
                 Layout.fillHeight: true
                 Layout.fillWidth: true
 
-                text: (model.artist ? model.artist : I18n.qtr("Unknown Artist"))
+                text: model?.artist ?? qsTr("Unknown Artist")
                 color: theme.fg.primary
                 verticalAlignment: Text.AlignBottom
             }
@@ -245,7 +245,7 @@ T.ItemDelegate {
 
         acceptedButtons: Qt.LeftButton | Qt.RightButton
 
-        onClicked: {
+        onClicked: (mouse) => {
             /* to receive keys events */
             if (!(delegate.selected && mouse.button === Qt.RightButton)) {
                 view.selectionModel.updateSelection(mouse.modifiers, view.currentIndex, index)
@@ -253,15 +253,15 @@ T.ItemDelegate {
             }
 
             if (contextMenu && mouse.button === Qt.RightButton)
-                contextMenu.popup(index, this.mapToGlobal(mouse.x, mouse.y))
+                contextMenu.popup(index, mapToGlobal(mouse.x, mouse.y))
         }
 
-        onDoubleClicked: {
+        onDoubleClicked: (mouse) => {
             if (mouse.button !== Qt.RightButton)
                 MainPlaylistController.goTo(index, true)
         }
 
-        onPressed: {
+        onPressed: (mouse) => {
             delegate.forceActiveFocus(Qt.MouseFocusReason)
         }
 
@@ -293,7 +293,7 @@ T.ItemDelegate {
                 MainPlaylistController.goTo(index, true)
             }
 
-            onLongPressed: {
+            onLongPressed: (eventPoint, button) => {
                 if (contextMenu)
                     contextMenu.popup(index, point.scenePosition)
             }
@@ -310,7 +310,7 @@ T.ItemDelegate {
             Layout.fillWidth: true
             Layout.fillHeight: true
 
-            onEntered: {
+            onEntered: (drag) => {
                 if (!acceptDrop) {
                     drag.accept = false
                     return
@@ -322,7 +322,7 @@ T.ItemDelegate {
                 }
             }
 
-            onDropped: {
+            onDropped: (drop) => {
                 console.assert(acceptDrop)
                 acceptDrop(index, drop)
             }
@@ -334,7 +334,7 @@ T.ItemDelegate {
             Layout.fillWidth: true
             Layout.fillHeight: true
 
-            onEntered: {
+            onEntered: (drag) =>  {
                 if (!acceptDrop) {
                     drag.accept = false
                     return
@@ -346,7 +346,7 @@ T.ItemDelegate {
                 }
             }
 
-            onDropped: {
+            onDropped: (drop) => {
                 console.assert(acceptDrop)
                 acceptDrop(index + 1, drop)
             }

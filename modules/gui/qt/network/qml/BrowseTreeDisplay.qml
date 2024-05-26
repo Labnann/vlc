@@ -15,8 +15,8 @@
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
-import QtQuick 2.12
-import QtQuick.Layouts 1.12
+import QtQuick
+import QtQuick.Layouts
 
 import org.videolan.vlc 0.1
 
@@ -35,8 +35,8 @@ MainInterface.MainViewLoader {
 
     readonly property var currentIndex: _currentView.currentIndex
 
-     // 'loading' property is not available with NetworkDevicesModel
-    readonly property bool loading: Helpers.get(model, "loading", false)
+    readonly property int contentLeftMargin: currentItem?.contentLeftMargin ?? 0
+    readonly property int contentRightMargin: currentItem?.contentRightMargin ?? 0
 
     // fixme remove this
     property Item _currentView: currentItem
@@ -48,16 +48,16 @@ MainInterface.MainViewLoader {
     isSearchable: true
 
     sortModel: [
-        { text: I18n.qtr("Alphabetic"), criteria: "name"},
-        { text: I18n.qtr("Url"), criteria: "mrl" },
-        { text: I18n.qtr("File size"), criteria: "fileSizeRaw64" },
-        { text: I18n.qtr("File modified"), criteria: "fileModified" }
+        { text: qsTr("Alphabetic"), criteria: "name"},
+        { text: qsTr("Url"), criteria: "mrl" },
+        { text: qsTr("File size"), criteria: "fileSizeRaw64" },
+        { text: qsTr("File modified"), criteria: "fileModified" }
     ]
 
     grid: gridComponent
     list: tableComponent
 
-    loadingComponent: emptyLabelComponent
+    loadingComponent: busyIndicatorComponent
 
     emptyLabel: emptyLabelComponent
 
@@ -92,7 +92,7 @@ MainInterface.MainViewLoader {
 
         indexes: selectionModel.selectedIndexes
 
-        defaultText:  I18n.qtr("Unknown Share")
+        defaultText:  qsTr("Unknown Share")
 
         coverProvider: function(index, data) {
             // this is used to provide context to NetworkCustomCover
@@ -101,13 +101,13 @@ MainInterface.MainViewLoader {
             return {"indexData": data, "cover": custom_cover}
         }
 
-        onRequestData: {
+        onRequestData: (indexes, resolve, reject) => {
             resolve(
                 indexes.map(x => model.getDataAt(x.row))
             )
         }
 
-        onRequestInputItems: {
+        onRequestInputItems: (indexes, data, resolve, reject) => {
             resolve(
                 model.getItemsForIndexes(indexes)
             )
@@ -145,8 +145,8 @@ MainInterface.MainViewLoader {
             headerDelegate: BrowseTreeHeader {
                 providerModel: root.model
 
-                // align header content with grid content
-                leftPadding: gridView.rowX
+                leftPadding: root.contentLeftMargin
+                rightPadding: root.contentRightMargin
 
                 width: gridView.width
 
@@ -168,22 +168,24 @@ MainInterface.MainViewLoader {
                 dragItem: networkDragItem
 
                 onPlayClicked: playAt(index)
-                onItemClicked : gridView.leftClickOnItem(modifier, index)
+                onItemClicked : (_, _, modifier) => {
+                    gridView.leftClickOnItem(modifier, index)
+                }
 
-                onItemDoubleClicked: {
+                onItemDoubleClicked: (_, _, modifier) => {
                     if (model.type === NetworkMediaModel.TYPE_NODE || model.type === NetworkMediaModel.TYPE_DIRECTORY)
                         browse(model.tree, Qt.MouseFocusReason)
                     else
                         playAt(index)
                 }
 
-                onContextMenuButtonClicked: {
+                onContextMenuButtonClicked: (_, globalMousePos) => {
                     gridView.rightClickOnItem(index)
                     contextMenu.popup(selectionModel.selectedIndexes, globalMousePos)
                 }
             }
 
-            onActionAtIndex: _actionAtIndex(index)
+            onActionAtIndex: (index) => { _actionAtIndex(index) }
 
             Navigation.parentItem: root
             Navigation.upItem: gridView.headerItem
@@ -198,18 +200,23 @@ MainInterface.MainViewLoader {
 
             readonly property int _nbCols: VLCStyle.gridColumnsForWidth(tableView.availableRowWidth)
             readonly property int _nameColSpan: Math.max((_nbCols - 1) / 2, 1)
-            property Component thumbnailHeader: Widgets.IconLabel {
-                height: VLCStyle.listAlbumCover_height
-                width: VLCStyle.listAlbumCover_width
-                horizontalAlignment: Text.AlignHCenter
-                verticalAlignment: Text.AlignVCenter
-                font.pixelSize: VLCStyle.icon_tableHeader
-                text: VLCIcons.album_cover
-                color: tableView.colorContext.fg.secondary
+            property Component thumbnailHeader: Widgets.TableHeaderDelegate {
+                Widgets.IconLabel {
+                    height: VLCStyle.listAlbumCover_height
+                    width: VLCStyle.listAlbumCover_width
+
+                    anchors.centerIn: parent
+
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                    font.pixelSize: VLCStyle.icon_tableHeader
+                    text: VLCIcons.album_cover
+                    color: parent.colorContext.fg.secondary
+                }
             }
 
             property Component thumbnailColumn: NetworkThumbnailItem {
-                onPlayClicked: playAt(index)
+                onPlayClicked: index => playAt(index)
             }
 
             property var _modelSmall: [{
@@ -222,7 +229,7 @@ MainInterface.MainViewLoader {
 
                     subCriterias: [ "mrl" ],
 
-                    text: I18n.qtr("Name"),
+                    text: qsTr("Name"),
 
                     headerDelegate: thumbnailHeader,
                     colDelegate: thumbnailColumn
@@ -235,7 +242,9 @@ MainInterface.MainViewLoader {
                 model: {
                     criteria: "thumbnail",
 
-                    text: I18n.qtr("Cover"),
+                    text: qsTr("Cover"),
+
+                    isSortable: false,
 
                     headerDelegate: thumbnailHeader,
                     colDelegate: thumbnailColumn
@@ -246,7 +255,7 @@ MainInterface.MainViewLoader {
                 model: {
                     criteria: "name",
 
-                    text: I18n.qtr("Name")
+                    text: qsTr("Name")
                 }
             }, {
                 size: Math.max(_nbCols - _nameColSpan - 1, 1),
@@ -254,7 +263,7 @@ MainInterface.MainViewLoader {
                 model: {
                     criteria: "mrl",
 
-                    text: I18n.qtr("Url"),
+                    text: qsTr("Url"),
 
                     showContextButton: true
                 }
@@ -278,6 +287,9 @@ MainInterface.MainViewLoader {
             header: BrowseTreeHeader {
                 providerModel: root.model
 
+                leftPadding: root.contentLeftMargin
+                rightPadding: root.contentRightMargin
+
                 width: tableView.width
 
                 Navigation.parentItem: root
@@ -287,108 +299,127 @@ MainInterface.MainViewLoader {
                 }
             }
 
-            onActionForSelection: _actionAtIndex(selection[0].row)
-            onItemDoubleClicked: _actionAtIndex(index)
-            onContextMenuButtonClicked: contextMenu.popup(selectionModel.selectedIndexes, globalMousePos)
-            onRightClick: contextMenu.popup(selectionModel.selectedIndexes, globalMousePos)
+            onActionForSelection: (selection) => _actionAtIndex(selection[0].row)
+            onItemDoubleClicked: (index, model) => _actionAtIndex(index)
+            onContextMenuButtonClicked: (_,_,globalMousePos) => {
+                contextMenu.popup(selectionModel.selectedIndexes, globalMousePos)
+            }
+            onRightClick: (_,_,globalMousePos) => {
+                contextMenu.popup(selectionModel.selectedIndexes, globalMousePos)
+            }
         }
     }
 
     Component {
         id: emptyLabelComponent
 
-        FocusScope {
-            id: focusScope
+        StandardView {
+            view: Widgets.EmptyLabelButton {
+                id: emptyLabel
 
-            // NOTE: This is required to pass the focusReason when the current view changes in
-            //       MainViewLoader.
-            property int focusReason: (header.activeFocus) ? header.focusReason
-                                                           : emptyLabel.focusReason
+                visible: !root.isLoading
 
-            Navigation.navigable: layout.Navigation.navigable || (emptyLabel.visible && emptyLabel.button.enabled)
+                // FIXME: find better cover
+                cover: VLCStyle.noArtVideoCover
+                coverWidth : VLCStyle.dp(182, VLCStyle.scale)
+                coverHeight: VLCStyle.dp(114, VLCStyle.scale)
 
-            // used by MainDisplay to transfer focus
-            function setCurrentItemFocus(reason) {
-                if (!Navigation.navigable)
-                    return
+                text: qsTr("Nothing to see here, go back.")
 
-                if (header.Navigation.navigable)
-                    Helpers.enforceFocus(header, reason)
-                else
-                    Helpers.enforceFocus(emptyLabel, reason)
+                button.iconTxt: VLCIcons.back
+                button.text: qsTr("Back")
+                button.enabled: !History.previousEmpty
+                button.width: button.implicitWidth
+
+                function onNavigate(reason) {
+                    History.previous(reason)
+                }
+
+                Layout.fillHeight: true
+                Layout.fillWidth: true
+
+                Navigation.parentItem: root
             }
+        }
+    }
 
-            ColumnLayout {
-                id: layout
+    Component {
+        id: busyIndicatorComponent
 
-                anchors.fill: parent
+        StandardView {
+            view: Item {
+                Navigation.navigable: false
 
-                BrowseTreeHeader {
-                    id: header
+                visible: root.isLoading
 
-                    focus: true
+                Layout.fillHeight: true
+                Layout.fillWidth: true
 
-                    providerModel: root.model
+                Widgets.BusyIndicatorExt {
+                    id: busyIndicator
 
-                    Layout.fillWidth: true
-
-                    Navigation.parentItem: root
-                    Navigation.downItem: emptyLabel
-                }
-
-                Widgets.EmptyLabelButton {
-                    id: emptyLabel
-
-                    visible: !root.loading
-
-                    // FIXME: find better cover
-                    cover: VLCStyle.noArtVideoCover
-                    coverWidth : VLCStyle.dp(182, VLCStyle.scale)
-                    coverHeight: VLCStyle.dp(114, VLCStyle.scale)
-
-                    text: I18n.qtr("Nothing to see here, go back.")
-
-                    button.iconTxt: VLCIcons.back
-                    button.text: I18n.qtr("Back")
-                    button.enabled: !History.previousEmpty
-                    button.width: button.implicitWidth
-
-                    function onNavigate(reason) {
-                        History.previous(reason)
-                    }
-
-                    Layout.fillHeight: true
-                    Layout.fillWidth: true
-
-                    Navigation.parentItem: root
-                    Navigation.upAction: function () {
-                        // FIXME: for some reason default navigation flow doesn't work
-                        // i.e setting Navigtaion.upItem doesn't fallthrough to parent's
-                        // action if Navigtaion.upItem.Navigtaion.navigble is false
-
-                        if (header.Navigation.navigable)
-                            header.forceActiveFocus(Qt.TabFocusReason)
-                        else
-                            return false // fallthrough default action
-                    }
-                }
-
-                Item {
-                    visible: root.loading
-
-                    Layout.fillHeight: true
-                    Layout.fillWidth: true
-
-                    Widgets.BusyIndicatorExt {
-                        id: busyIndicator
-
-                        runningDelayed: root.loading
-                        anchors.centerIn: parent
-                        z: 1
-                    }
+                    runningDelayed: root.isLoading
+                    anchors.centerIn: parent
+                    z: 1
                 }
             }
         }
+    }
 
+    // Helper view i.e a ColumnLayout with BrowseHeader
+    component StandardView : FocusScope {
+        required property Item view
+
+        // NOTE: This is required to pass the focusReason when the current view changes in
+        //       MainViewLoader.
+        property int focusReason: (header.activeFocus) ? header.focusReason
+                                                       : view?.focusReason ?? Qt.NoFocusReason
+
+        // used by MainDisplay to transfer focus
+        function setCurrentItemFocus(reason) {
+            if (!Navigation.navigable)
+                return
+
+            if (header.Navigation.navigable)
+                Helpers.enforceFocus(header, reason)
+            else
+                Helpers.enforceFocus(view, reason)
+        }
+
+        onViewChanged: {
+            if (layout.children.length === 2)
+                layout.children.pop()
+
+            layout.children.push(view)
+            view.Navigation.upAction = function () {
+                // FIXME: for some reason default navigation flow doesn't work
+                // i.e setting Navigtaion.upItem doesn't fallthrough to parent's
+                // action if it's navigable is false
+
+                if (header.Navigation.navigable)
+                    header.forceActiveFocus(Qt.BacktabFocusReason)
+                else
+                    return false // fallthrough default action
+            }
+        }
+
+        ColumnLayout {
+            id: layout
+
+            anchors.fill: parent
+
+            BrowseTreeHeader {
+                id: header
+
+                focus: true
+
+                providerModel: root.model
+
+                Layout.fillWidth: true
+
+                Navigation.parentItem: root
+                Navigation.downItem: (view.Navigation.navigable) ? view : null
+            }
+        }
     }
 }

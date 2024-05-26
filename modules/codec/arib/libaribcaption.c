@@ -48,14 +48,7 @@ typedef struct
     /* The following fields of decoder_sys_t are shared between decoder and spu units */
     vlc_atomic_rc_t    rc;
 
-    int                i_cfg_rendering_backend;
-    char*              psz_cfg_font_name;
-    bool               b_cfg_replace_drcs;
-    bool               b_cfg_force_stroke_text;
-    bool               b_cfg_ignore_background;
-    bool               b_cfg_ignore_ruby;
     bool               b_cfg_fadeout;
-    float              f_cfg_stroke_width;
 
     aribcc_context_t  *p_context;
     aribcc_decoder_t  *p_decoder;
@@ -89,7 +82,6 @@ static void DecSysRelease(decoder_sys_t *p_sys)
         aribcc_decoder_free(p_sys->p_decoder);
     if (p_sys->p_context)
         aribcc_context_free(p_sys->p_context);
-    free(p_sys->psz_cfg_font_name);
 
     free(p_sys);
 }
@@ -186,6 +178,7 @@ static void SubpictureUpdate(subpicture_t *p_subpic,
         if (!region)
             break;
 
+        region->b_absolute = true;
         region->i_x = image->dst_x;
         region->i_y = image->dst_y;
         region->i_align = SUBPICTURE_ALIGN_TOP | SUBPICTURE_ALIGN_LEFT;
@@ -268,7 +261,6 @@ static int Decode(decoder_t *p_dec, block_t *p_block)
     }
     p_spu->i_start = p_block->i_pts;
     p_spu->i_stop = p_block->i_pts;
-    p_spu->b_absolute = true;
     p_spu->b_fade = p_sys->b_cfg_fadeout;
 
     if (caption.wait_duration == ARIBCC_DURATION_INDEFINITE) {
@@ -344,14 +336,7 @@ static int Open(vlc_object_t *p_this)
 
     vlc_atomic_rc_init(&p_sys->rc);
 
-    p_sys->i_cfg_rendering_backend = var_InheritInteger(p_this, ARIBCAPTION_CFG_PREFIX "rendering-backend");
-    p_sys->psz_cfg_font_name = var_InheritString(p_this, ARIBCAPTION_CFG_PREFIX "font");
-    p_sys->b_cfg_replace_drcs = var_InheritBool(p_this, ARIBCAPTION_CFG_PREFIX "replace-drcs");
-    p_sys->b_cfg_force_stroke_text = var_InheritBool(p_this, ARIBCAPTION_CFG_PREFIX "force-stroke-text");
-    p_sys->b_cfg_ignore_background = var_InheritBool(p_this, ARIBCAPTION_CFG_PREFIX "ignore-background");
-    p_sys->b_cfg_ignore_ruby = var_InheritBool(p_this, ARIBCAPTION_CFG_PREFIX "ignore-ruby");
     p_sys->b_cfg_fadeout = var_InheritBool(p_this, ARIBCAPTION_CFG_PREFIX "fadeout");
-    p_sys->f_cfg_stroke_width = var_InheritFloat(p_this, ARIBCAPTION_CFG_PREFIX "stroke-width");
 
     vlc_mutex_init(&p_sys->dec_lock);
     p_sys->p_dec = p_dec;
@@ -400,25 +385,39 @@ static int Open(vlc_object_t *p_this)
         return VLC_EGENERIC;
     }
 
+    int i_cfg_rendering_backend =
+        var_InheritInteger(p_this, ARIBCAPTION_CFG_PREFIX "rendering-backend");
     b_succ = aribcc_renderer_initialize(p_renderer,
                                         ARIBCC_CAPTIONTYPE_CAPTION,
                                         ARIBCC_FONTPROVIDER_TYPE_AUTO,
-                                        (aribcc_textrenderer_type_t)p_sys->i_cfg_rendering_backend);
+                                        (aribcc_textrenderer_type_t)i_cfg_rendering_backend);
     if (!b_succ) {
         msg_Err(p_dec, "libaribcaption renderer initialization failed");
         DecSysRelease(p_sys);
         return VLC_EGENERIC;
     }
-    aribcc_renderer_set_storage_policy(p_renderer, ARIBCC_CAPTION_STORAGE_POLICY_MINIMUM, 0);
-    aribcc_renderer_set_replace_drcs(p_renderer, p_sys->b_cfg_replace_drcs);
-    aribcc_renderer_set_force_stroke_text(p_renderer, p_sys->b_cfg_force_stroke_text);
-    aribcc_renderer_set_force_no_background(p_renderer, p_sys->b_cfg_ignore_background);
-    aribcc_renderer_set_force_no_ruby(p_renderer, p_sys->b_cfg_ignore_ruby);
-    aribcc_renderer_set_stroke_width(p_renderer, p_sys->f_cfg_stroke_width);
 
-    if (p_sys->psz_cfg_font_name && strlen(p_sys->psz_cfg_font_name) > 0) {
-        const char* font_families[] = { p_sys->psz_cfg_font_name };
-        aribcc_renderer_set_default_font_family(p_renderer, font_families, 1, true);
+    aribcc_renderer_set_storage_policy(p_renderer, ARIBCC_CAPTION_STORAGE_POLICY_MINIMUM, 0);
+
+    bool b_cfg_replace_drcs = var_InheritBool(p_this, ARIBCAPTION_CFG_PREFIX "replace-drcs");
+    bool b_cfg_force_stroke_text = var_InheritBool(p_this, ARIBCAPTION_CFG_PREFIX "force-stroke-text");
+    bool b_cfg_ignore_background = var_InheritBool(p_this, ARIBCAPTION_CFG_PREFIX "ignore-background");
+    bool b_cfg_ignore_ruby = var_InheritBool(p_this, ARIBCAPTION_CFG_PREFIX "ignore-ruby");
+    float f_cfg_stroke_width = var_InheritFloat(p_this, ARIBCAPTION_CFG_PREFIX "stroke-width");
+    aribcc_renderer_set_replace_drcs(p_renderer, b_cfg_replace_drcs);
+    aribcc_renderer_set_force_stroke_text(p_renderer, b_cfg_force_stroke_text);
+    aribcc_renderer_set_force_no_background(p_renderer, b_cfg_ignore_background);
+    aribcc_renderer_set_force_no_ruby(p_renderer, b_cfg_ignore_ruby);
+    aribcc_renderer_set_stroke_width(p_renderer, f_cfg_stroke_width);
+
+    char *psz_cfg_font_name = var_InheritString(p_this, ARIBCAPTION_CFG_PREFIX "font");
+    if (psz_cfg_font_name) {
+        const char* font_families[] = { psz_cfg_font_name };
+        aribcc_renderer_set_default_font_family(p_renderer,
+                                                font_families,
+                                                ARRAY_SIZE(font_families),
+                                                true);
+        free(psz_cfg_font_name);
     }
 
     p_dec->p_sys = p_sys;

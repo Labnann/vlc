@@ -15,8 +15,8 @@
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
-import QtQuick 2.12
-import QtQuick.Controls 2.12
+import QtQuick
+import QtQuick.Controls
 
 import org.videolan.vlc 0.1
 import "qrc:///style/"
@@ -40,11 +40,11 @@ Item {
 
     Accessible.role: Accessible.Graphic
     Accessible.focusable: false
-    Accessible.name: I18n.qtr("video content")
+    Accessible.name: qsTr("video content")
 
     Connections {
         target: mouseArea.drag
-        onActiveChanged: {
+        function onActiveChanged() {
             root.anchors.left = undefined;
             root.anchors.right = undefined
             root.anchors.top = undefined
@@ -97,8 +97,8 @@ Item {
 
                 font.pixelSize: VLCStyle.icon_large
 
-                text: I18n.qtr("play/pause")
-                iconText: (Player.playingState !== Player.PLAYING_STATE_PAUSED
+                description: qsTr("play/pause")
+                text: (Player.playingState !== Player.PLAYING_STATE_PAUSED
                        && Player.playingState !== Player.PLAYING_STATE_STOPPED)
                       ? VLCIcons.pause_filled
                       : VLCIcons.play_filled
@@ -115,8 +115,8 @@ Item {
                 }
 
                 font.pixelSize: VLCStyle.icon_PIP
-                text: I18n.qtr("close video")
-                iconText: VLCIcons.close
+                description: qsTr("close video")
+                text: VLCIcons.close
 
                 onClicked: MainPlaylistController.stop()
             }
@@ -132,8 +132,8 @@ Item {
 
                 font.pixelSize: VLCStyle.icon_PIP
 
-                text: I18n.qtr("maximize player")
-                iconText: VLCIcons.fullscreen
+                description: qsTr("maximize player")
+                text: VLCIcons.fullscreen
 
                 onClicked: History.push(["player"])
             }

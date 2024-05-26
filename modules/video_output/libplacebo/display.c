@@ -167,7 +167,6 @@ static int Open(vout_display_t *vd,
     };
 
     vd->info.subpicture_chromas = subfmts;
-
     vd->ops = &ops;
 
     UpdateParams(vd);
@@ -265,7 +264,7 @@ static void PictureRender(vout_display_t *vd, picture_t *pic,
 
     // Upload the image data for each plane
     struct pl_plane_data data[4];
-    if (!vlc_placebo_PlaneData(pic, data, NULL)) {
+    if (!vlc_placebo_PlaneData(pic, data)) {
         // This should never happen, in theory
         assert(!"Failed processing the picture_t into pl_plane_data!?");
     }
@@ -298,24 +297,10 @@ static void PictureRender(vout_display_t *vd, picture_t *pic,
 
     // Set the target crop dynamically based on the swapchain flip state
     vout_display_place_t place;
-    struct vout_display_placement dp = vd->cfg->display;
-    dp.width = frame.fbo->params.w;
-    dp.height = frame.fbo->params.h;
-    if (need_vflip) {
-        switch (dp.align.vertical) {
-        case VLC_VIDEO_ALIGN_TOP:
-            dp.align.vertical = VLC_VIDEO_ALIGN_BOTTOM;
-            break;
-        case VLC_VIDEO_ALIGN_BOTTOM:
-            dp.align.vertical = VLC_VIDEO_ALIGN_TOP;
-            break;
-        default:
-            break;
-        }
-    }
-    vout_display_PlacePicture(&place, vd->fmt, &dp);
-    if (need_vflip) {
-        place.y = frame.fbo->params.h - place.y;
+    vout_display_PlacePicture(&place, vd->fmt, &vd->cfg->display);
+    if (need_vflip)
+    {
+        place.y = place.height + place.y;
         place.height = -place.height;
     }
 
@@ -365,10 +350,8 @@ static void PictureRender(vout_display_t *vd, picture_t *pic,
     }
 
     if (subpicture) {
-        int num_regions = 0;
-        const subpicture_region_t *r;
-        vlc_spu_regions_foreach_const(r, &subpicture->regions)
-            num_regions++;
+        int num_regions = subpicture->regions.size;
+        const struct subpicture_region_rendered *r;
 
         // Grow the overlays array if needed
         if (num_regions > sys->num_overlays) {
@@ -389,10 +372,10 @@ static void PictureRender(vout_display_t *vd, picture_t *pic,
 
         // Upload all of the regions
         int i = 0;
-        vlc_spu_regions_foreach_const(r, &subpicture->regions) {
+        vlc_vector_foreach(r, &subpicture->regions) {
             assert(r->p_picture->i_planes == 1);
             struct pl_plane_data subdata[4];
-            if (!vlc_placebo_PlaneData(r->p_picture, subdata, NULL))
+            if (!vlc_placebo_PlaneData(r->p_picture, subdata))
                 assert(!"Failed processing the subpicture_t into pl_plane_data!?");
 
             if (!pl_upload_plane(gpu, NULL, &sys->overlay_tex[i], subdata)) {
@@ -405,22 +388,22 @@ static void PictureRender(vout_display_t *vd, picture_t *pic,
             sys->overlays[i] = (struct pl_overlay) {
                 .tex   = sys->overlay_tex[i],
                 .mode  = PL_OVERLAY_NORMAL,
-                .color = vlc_placebo_ColorSpace(&r->fmt),
-                .repr  = vlc_placebo_ColorRepr(&r->fmt),
+                .color = vlc_placebo_ColorSpace(&r->p_picture->format),
+                .repr  = vlc_placebo_ColorRepr(&r->p_picture->format),
                 .parts = &sys->overlay_parts[i],
                 .num_parts = 1,
             };
 
             sys->overlay_parts[i] = (struct pl_overlay_part) {
                 .src = {
-                    .x1 = r->fmt.i_visible_width,
-                    .y1 = r->fmt.i_visible_height,
+                    .x1 = r->p_picture->format.i_visible_width,
+                    .y1 = r->p_picture->format.i_visible_height,
                 },
                 .dst = {
-                    .x0 = place.x + r->i_x,
-                    .y0 = place.y + r->i_y * ysign,
-                    .x1 = place.x + r->i_x + r->fmt.i_visible_width,
-                    .y1 = place.y + (r->i_y + r->fmt.i_visible_height) * ysign,
+                    .x0 = r->place.x,
+                    .y0 = r->place.y * ysign,
+                    .x1 = (r->place.x + r->place.width ),
+                    .y1 = (r->place.y + r->place.height) * ysign,
                 },
             };
             i++;
@@ -432,13 +415,13 @@ static void PictureRender(vout_display_t *vd, picture_t *pic,
     }
 
     // If we don't cover the entire output, clear it first
-    struct pl_rect2d full = {0, 0, frame.fbo->params.w, frame.fbo->params.h };
-    struct pl_rect2d norm = {place.x, place.y, place.x + place.width, place.y + place.height };
-    pl_rect2d_normalize(&norm);
-    if (!pl_rect2d_eq(norm, full)) {
+    // struct pl_rect2d full = {0, 0, frame.fbo->params.w, frame.fbo->params.h };
+    // struct pl_rect2d norm = {place.x, place.y, place.x + place.width, place.y + place.height };
+    // pl_rect2d_normalize(&norm);
+    // if (!pl_rect2d_eq(norm, full)) {
         // TODO: make background color configurable?
         pl_tex_clear(gpu, frame.fbo, (float[4]){ 0.0, 0.0, 0.0, 0.0 });
-    }
+    // }
 
     switch (sys->lut_mode) {
     case LUT_DECODING:
@@ -538,10 +521,6 @@ static int Control(vout_display_t *vd, int query)
     switch (query)
     {
     case VOUT_DISPLAY_CHANGE_DISPLAY_SIZE:
-    case VOUT_DISPLAY_CHANGE_DISPLAY_FILLED:
-    case VOUT_DISPLAY_CHANGE_SOURCE_ASPECT:
-    case VOUT_DISPLAY_CHANGE_SOURCE_CROP:
-    case VOUT_DISPLAY_CHANGE_ZOOM: {
         /* The following resize should be automatic on most platforms but can
          * trigger bugs on some platform with some drivers, that have been seen
          * on Windows in particular. Doing it right now enforces the correct
@@ -549,7 +528,6 @@ static int Control(vout_display_t *vd, int query)
          * In addition, platforms like Wayland need the call as the size of the
          * window is defined by the size of the content, and not the opposite.
          * The swapchain creation won't be done twice with this call. */
-        if (query == VOUT_DISPLAY_CHANGE_DISPLAY_SIZE)
         {
             int width = (int) vd->cfg->display.width;
             int height = (int) vd->cfg->display.height;
@@ -568,7 +546,10 @@ static int Control(vout_display_t *vd, int query)
             */
         }
         return VLC_SUCCESS;
-    }
+    case VOUT_DISPLAY_CHANGE_SOURCE_ASPECT:
+    case VOUT_DISPLAY_CHANGE_SOURCE_CROP:
+    case VOUT_DISPLAY_CHANGE_SOURCE_PLACE:
+        return VLC_SUCCESS;
 
     default:
         msg_Err (vd, "Unknown request %d", query);

@@ -18,7 +18,7 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
 
-import QtQuick 2.12
+import QtQuick
 
 import org.videolan.vlc 0.1
 
@@ -32,32 +32,33 @@ FocusScope {
 
     // Properties
 
-    /* required */ property var model
+    required property BaseModel model
 
-    readonly property int rowHeight: (_currentView) ? _currentView.rowHeight : 0
+    readonly property int rowHeight: _currentView?.rowHeight ?? 0
 
-    readonly property int contentHeight: (_currentView) ? _currentView.contentHeight : 0
+    readonly property int contentHeight: _currentView?.contentHeight ?? 0
 
-    readonly property int contentMargin: (_currentView) ? _currentView.contentLeftMargin : 0
+    readonly property int contentLeftMargin: _currentView?.contentLeftMargin ?? 0
+    readonly property int contentRightMargin: _currentView?.contentRightMargin ?? 0
 
     property int displayMarginEnd: 0
 
-    readonly property int currentIndex: (_currentView) ? _currentView.currentIndex : -1
+    readonly property int currentIndex: _currentView?.currentIndex ?? -1
 
     property int maximumRows: -1
 
-    readonly property int maximumCount: (_currentView) ? _currentView.maximumCount : -1
+    readonly property int maximumCount: _currentView?.maximumCount ?? -1
 
-    readonly property int nbItemPerRow: (_currentView) ? _currentView.nbItemPerRow : 1
+    readonly property int nbItemPerRow: _currentView?.nbItemPerRow ?? 1
 
     property bool isSearchable: true
 
-    property Component header: BrowseDeviceHeader {
+    property Component header: Widgets.ViewHeader {
         view: root
 
         text: root.title
 
-        button.visible: root.model.count < root.model.maximumCount
+        seeAllButton.visible: root.model.count < root.model.maximumCount
 
         Navigation.parentItem: root
 
@@ -65,7 +66,7 @@ FocusScope {
             view.setCurrentItemFocus(Qt.TabFocusReason)
         }
 
-        onClicked: root.seeAll(reason)
+        onSeeAllButtonClicked: reason => root.seeAll(reason)
     }
 
     property string title
@@ -99,7 +100,7 @@ FocusScope {
     Connections {
         target: MainCtx
 
-        onGridViewChanged: {
+        function onGridViewChanged() {
             if (MainCtx.gridView) view.replace(grid)
             else                  view.replace(list)
         }
@@ -203,12 +204,12 @@ FocusScope {
 
             Navigation.upItem: headerItem
 
-            onActionAtIndex: root.onAction(index)
+            onActionAtIndex: (index) => { root.onAction(index) }
 
             delegate: NetworkGridItem {
-                onItemClicked: root.onClicked(model, index, modifier)
+                onItemClicked: (_, _, modifier) => { root.onClicked(model, index, modifier) }
 
-                onItemDoubleClicked: root.onDoubleClicked(model, index)
+                onItemDoubleClicked: (_, _, modifier) => { root.onDoubleClicked(model, index) }
 
                 onPlayClicked: root.playAt(index)
             }
@@ -241,7 +242,7 @@ FocusScope {
 
                     subCriterias: [ "mrl" ],
 
-                    text: I18n.qtr("Name"),
+                    text: qsTr("Name"),
 
                     headerDelegate: artworkHeader,
                     colDelegate: artworkColumn
@@ -254,7 +255,9 @@ FocusScope {
                 model: {
                     criteria: "artwork",
 
-                    text: I18n.qtr("Cover"),
+                    text: qsTr("Cover"),
+
+                    isSortable: false,
 
                     headerDelegate: artworkHeader,
                     colDelegate: artworkColumn
@@ -265,7 +268,7 @@ FocusScope {
                 model: {
                     criteria: "name",
 
-                    text: I18n.qtr("Name")
+                    text: qsTr("Name")
                 }
             }, {
                 size: Math.max(_nbCols - _size - 1, 1),
@@ -273,7 +276,7 @@ FocusScope {
                 model: {
                     criteria: "mrl",
 
-                    text: I18n.qtr("Url"),
+                    text: qsTr("Url"),
 
                     colDelegate: mrlColumn
                 }
@@ -298,72 +301,74 @@ FocusScope {
 
             Navigation.upItem: headerItem
 
-            onActionForSelection: root.onAction(selection[0].row)
+            onActionForSelection: selection => root.onAction(selection[0].row)
 
-            onItemDoubleClicked: root.onDoubleClicked(model, index)
+            onItemDoubleClicked: (index, model) => root.onDoubleClicked(model, index)
 
             Component {
                 id: artworkHeader
 
-                Widgets.IconLabel {
-                    text: VLCIcons.album_cover
+                Widgets.TableHeaderDelegate {
+                    Widgets.IconLabel {
 
-                    height: VLCStyle.listAlbumCover_height
-                    width: VLCStyle.listAlbumCover_width
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                    font.pixelSize: VLCStyle.icon_tableHeader
+                        height: VLCStyle.listAlbumCover_height
+                        width: VLCStyle.listAlbumCover_width
+                        anchors.centerIn: parent
 
-                    color: parent.colorContext.fg.secondary
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                        font.pixelSize: VLCStyle.icon_tableHeader
+
+                        text: VLCIcons.album_cover
+
+                        color: parent.colorContext.fg.secondary
+                    }
                 }
             }
 
             Component {
                 id: artworkColumn
 
-                NetworkThumbnailItem { onPlayClicked: root.playAt(index) }
+                NetworkThumbnailItem { onPlayClicked: index => root.playAt(index) }
             }
 
             Component {
                 id: mrlColumn
 
-                Widgets.ScrollingText {
+                Widgets.TableRowDelegate {
                     id: itemText
 
-                    property var rowModel: parent.rowModel
-                    property var colModel: parent.colModel
+                    Widgets.TextAutoScroller {
 
-                    readonly property ColorContext colorContext: parent.colorContext
-                    readonly property bool selected: parent.selected
+                        anchors.fill: parent
 
-                    width: parent.width
+                        clip: scrolling
 
-                    clip: scrolling
+                        label: itemLabel
 
-                    label: itemLabel
+                        forceScroll: itemText.currentlyFocused
 
-                    forceScroll: parent.currentlyFocused
+                        Widgets.ListLabel {
+                            id: itemLabel
 
-                    Widgets.ListLabel {
-                        id: itemLabel
+                            anchors.verticalCenter: parent.verticalCenter
 
-                        anchors.verticalCenter: parent.verticalCenter
+                            text: {
+                                if (itemText.rowModel === null)
+                                    return ""
 
-                        text: {
-                            if (itemText.rowModel === null)
-                                return ""
+                                const text = itemText.rowModel[itemText.colModel.criteria]
 
-                            const text = itemText.rowModel[itemText.colModel.criteria]
+                                if (text.toString() === "vlc://nop")
+                                    return ""
+                                else
+                                    return text
+                            }
 
-                            if (text.toString() === "vlc://nop")
-                                return ""
-                            else
-                                return text
+                            color: itemText.selected
+                                ? itemText.colorContext.fg.highlight
+                                : itemText.colorContext.fg.primary
                         }
-
-                        color: itemText.selected
-                            ? itemText.colorContext.fg.highlight
-                            : itemText.colorContext.fg.primary
                     }
                 }
             }

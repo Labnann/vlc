@@ -15,9 +15,9 @@
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
-import QtQuick 2.12
-import QtQuick.Controls 2.12
-import QtQml.Models 2.12
+import QtQuick
+import QtQuick.Controls
+import QtQml.Models
 import org.videolan.vlc 0.1
 import org.videolan.medialib 0.1
 
@@ -41,6 +41,14 @@ Widgets.PageLoader {
         id: genresComponent
         /* List View */
         MusicGenres {
+            id: genresView
+
+            header: Widgets.ViewHeader {
+                view: genresView
+
+                text: qsTr("Genres")
+            }
+
             onCurrentIndexChanged: History.viewProp.initialIndex = currentIndex
 
             searchPattern: MainCtx.search.pattern
@@ -61,16 +69,10 @@ Widgets.PageLoader {
 
             property string genreName: ""
 
-            gridViewMarginTop: 0
+            header: Widgets.ViewHeader {
+                view: albumsView
 
-            header: Widgets.SubtitleLabel {
-                text: I18n.qtr("Genres - %1").arg(genreName)
-                leftPadding: albumsView.contentLeftMargin
-                rightPadding: albumsView.contentRightMargin
-                topPadding: VLCStyle.margin_large
-                bottomPadding: VLCStyle.margin_normal
-                width: root.width
-                color: colorContext.fg.primary
+                text: qsTr("Genres - %1").arg(genreName)
             }
 
             searchPattern: MainCtx.search.pattern

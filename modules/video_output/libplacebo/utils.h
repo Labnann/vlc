@@ -56,8 +56,7 @@ int vlc_placebo_PlaneComponents(const video_format_t *, struct pl_plane[4]);
 // Fill a pl_plane_data array with various data. Returns the number of planes,
 // or 0 if the format is unsupported by the libplacebo API. If `buf` is set,
 // then all addresses of the picture_t must lie within `buf`'s mapped memory.
-int vlc_placebo_PlaneFormat(const video_format_t *, struct pl_plane_data[4]);
-int vlc_placebo_PlaneData(const picture_t *, struct pl_plane_data[4], pl_buf buf);
+int vlc_placebo_PlaneData(const picture_t *, struct pl_plane_data[4]);
 
 // See if a given FourCC is physically supported by a given GPU
 bool vlc_placebo_FormatSupported(pl_gpu, vlc_fourcc_t);
@@ -508,10 +507,6 @@ enum {
     FILTER_JINC,
     FILTER_SPHINX,
     FILTER_BCSPLINE,
-    FILTER_CATMULL_ROM,
-    FILTER_MITCHELL,
-    FILTER_ROBIDOUX,
-    FILTER_ROBIDOUXSHARP,
     FILTER_BICUBIC,
     FILTER_SPLINE16,
     FILTER_SPLINE36,
@@ -532,10 +527,6 @@ static const int filter_values[] = {
     FILTER_JINC,
     FILTER_SPHINX,
     FILTER_BCSPLINE,
-    FILTER_CATMULL_ROM,
-    FILTER_MITCHELL,
-    FILTER_ROBIDOUX,
-    FILTER_ROBIDOUXSHARP,
     FILTER_BICUBIC,
     FILTER_SPLINE16,
     FILTER_SPLINE36,
@@ -556,10 +547,6 @@ static const char * const filter_text[] = {
     "Jinc",
     "Sphinx",
     "BC spline",
-    "Catmull-Rom",
-    "Mitchell-Netravali",
-    "Robidoux",
-    "RobidouxSharp",
     "Bicubic",
     "Spline16",
     "Spline36",
@@ -580,10 +567,6 @@ static const struct pl_filter_function *const filter_fun[] = {
     [FILTER_JINC]           = &pl_filter_function_jinc,
     [FILTER_SPHINX]         = &pl_filter_function_sphinx,
     [FILTER_BCSPLINE]       = &pl_filter_function_bcspline,
-    [FILTER_CATMULL_ROM]    = &pl_filter_function_catmull_rom,
-    [FILTER_MITCHELL]       = &pl_filter_function_mitchell,
-    [FILTER_ROBIDOUX]       = &pl_filter_function_robidoux,
-    [FILTER_ROBIDOUXSHARP]  = &pl_filter_function_robidouxsharp,
     [FILTER_BICUBIC]        = &pl_filter_function_bicubic,
     [FILTER_SPLINE16]       = &pl_filter_function_spline16,
     [FILTER_SPLINE36]       = &pl_filter_function_spline36,

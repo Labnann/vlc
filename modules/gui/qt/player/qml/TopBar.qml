@@ -16,11 +16,11 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
 
-import QtQuick 2.12
-import QtQuick.Controls 2.12
-import QtQuick.Templates 2.12 as T
-import QtQuick.Layouts 1.12
-import QtQuick.Window 2.12
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Templates as T
+import QtQuick.Layouts
+import QtQuick.Window
 
 import org.videolan.vlc 0.1
 
@@ -33,7 +33,7 @@ FocusScope{
 
     // Properties
 
-    /* required */ property int textWidth
+    required property int textWidth
 
     property int reservedHeight: 0
 
@@ -71,7 +71,7 @@ FocusScope{
 
     // Settings
 
-    Accessible.name: I18n.qtr("Player topbar")
+    Accessible.name: qsTr("Player topbar")
     Accessible.role: Accessible.ToolBar
 
     // Events
@@ -91,8 +91,8 @@ FocusScope{
 
     function _layoutLine(c1, c2, offset)
     {
-        let c1Height = c1 !== undefined ? c1.implicitHeight : 0
-        let c2Height = c2 !== undefined ? c2.implicitHeight : 0
+        let c1Height = c1?.implicitHeight ?? 0
+        let c2Height = c2?.implicitHeight ?? 0
 
         if (c2 === csdDecorations) {
             //csdDecorations.implicitHeight gets overwritten when the height is set,
@@ -209,8 +209,8 @@ FocusScope{
         visible: root.showToolbar
         enabled: root.showToolbar
 
-        onHoveredChanged: root.requestLockUnlockAutoHide(hovered)
-        onMenuOpenedChanged: root.requestLockUnlockAutoHide(menuOpened)
+        onHoveredChanged: menu => root.requestLockUnlockAutoHide(hovered)
+        onMenuOpenedChanged: menu => root.requestLockUnlockAutoHide(menuOpened)
     }
 
     Item {
@@ -244,16 +244,16 @@ FocusScope{
             implicitHeight: VLCStyle.icon_banner + VLCStyle.margin_xxsmall * 2
             implicitWidth: backBtn.implicitWidth + logo.implicitWidth + VLCStyle.margin_xxsmall
 
-            Widgets.IconControlButton {
+            Widgets.IconToolButton {
                 id: backBtn
 
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.left: parent.left
 
                 objectName: "IconToolButton"
-                size: VLCStyle.icon_banner
-                iconText: VLCIcons.back
-                text: I18n.qtr("Back")
+                font.pixelSize: VLCStyle.icon_banner
+                text: VLCIcons.back
+                description: qsTr("Back")
                 focus: true
 
                 Navigation.parentItem: root
@@ -275,7 +275,7 @@ FocusScope{
                 Connections {
                     target: logo.button
 
-                    onSystemMenuVisibilityChanged: {
+                    function onSystemMenuVisibilityChanged() {
                         root.requestLockUnlockAutoHide(visible)
                     }
                 }
@@ -393,7 +393,7 @@ FocusScope{
         Connections {
             target: csdDecorations.item
             enabled: csdDecorations.status === Loader.Ready
-            onButtonHoveredChanged: root.requestLockUnlockAutoHide(csdDecorations.item.buttonHovered)
+            function onButtonHoveredChanged() { root.requestLockUnlockAutoHide(csdDecorations.item.buttonHovered) }
         }
     }
 
@@ -411,20 +411,20 @@ FocusScope{
 
         visible: root._showTopBar
 
-        Widgets.IconControlButton {
+        Widgets.IconToolButton {
             id: menuSelector
 
             anchors.verticalCenter: parent.verticalCenter
             visible: !root.showToolbar
             enabled: visible
             focus: visible
-            size: VLCStyle.icon_banner
+            font.pixelSize: VLCStyle.icon_banner
 
             width: VLCStyle.bannerButton_width
             height: VLCStyle.bannerButton_height
 
-            iconText: VLCIcons.more
-            text: I18n.qtr("Menu")
+            text: VLCIcons.more
+            description: qsTr("Menu")
             checked: contextMenu.shown
 
             Navigation.parentItem: root
@@ -445,14 +445,14 @@ FocusScope{
             }
         }
 
-        Widgets.IconControlButton {
+        Widgets.IconToolButton {
             id: playlistButton
 
             anchors.verticalCenter: parent.verticalCenter
             objectName: ControlListModel.PLAYLIST_BUTTON
-            size: VLCStyle.icon_banner
-            iconText: VLCIcons.playlist
-            text: I18n.qtr("Playlist")
+            font.pixelSize: VLCStyle.icon_banner
+            text: VLCIcons.playlist
+            description: qsTr("Playlist")
             focus: root.showToolbar
 
             checked: MainCtx.playlistVisible

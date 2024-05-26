@@ -23,6 +23,7 @@
 #import <Cocoa/Cocoa.h>
 
 #import "library/VLCLibraryDataTypes.h"
+#import "library/VLCLibraryModelChangeDelegate.h"
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -33,19 +34,21 @@ NS_ASSUME_NONNULL_BEGIN
 @class VLCMediaLibraryEntryPoint;
 @protocol VLCMediaLibraryItemProtocol;
 
-extern NSString * const VLCLibraryModelArtistListUpdated;
-extern NSString * const VLCLibraryModelAlbumListUpdated;
-extern NSString * const VLCLibraryModelGenreListUpdated;
+extern NSString * const VLCLibraryModelArtistListReset;
+extern NSString * const VLCLibraryModelAlbumListReset;
+extern NSString * const VLCLibraryModelGenreListReset;
 extern NSString * const VLCLibraryModelListOfMonitoredFoldersUpdated;
 extern NSString * const VLCLibraryModelMediaItemThumbnailGenerated;
 
 extern NSString * const VLCLibraryModelAudioMediaListReset;
 extern NSString * const VLCLibraryModelVideoMediaListReset;
 extern NSString * const VLCLibraryModelRecentsMediaListReset;
+extern NSString * const VLCLibraryModelRecentAudioMediaListReset;
 
 extern NSString * const VLCLibraryModelAudioMediaItemDeleted;
 extern NSString * const VLCLibraryModelVideoMediaItemDeleted;
 extern NSString * const VLCLibraryModelRecentsMediaItemDeleted;
+extern NSString * const VLCLibraryModelRecentAudioMediaItemDeleted;
 extern NSString * const VLCLibraryModelAlbumDeleted;
 extern NSString * const VLCLibraryModelArtistDeleted;
 extern NSString * const VLCLibraryModelGenreDeleted;
@@ -53,6 +56,7 @@ extern NSString * const VLCLibraryModelGenreDeleted;
 extern NSString * const VLCLibraryModelAudioMediaItemUpdated;
 extern NSString * const VLCLibraryModelVideoMediaItemUpdated;
 extern NSString * const VLCLibraryModelRecentsMediaItemUpdated;
+extern NSString * const VLCLibraryModelRecentAudioMediaItemUpdated;
 extern NSString * const VLCLibraryModelAlbumUpdated;
 extern NSString * const VLCLibraryModelArtistUpdated;
 extern NSString * const VLCLibraryModelGenreUpdated;
@@ -62,6 +66,8 @@ extern NSString * const VLCLibraryModelGenreUpdated;
 + (NSUInteger)modelIndexFromModelItemNotification:(NSNotification * const)aNotification;
 
 - (instancetype)initWithLibrary:(vlc_medialibrary_t *)library;
+
+@property (readonly) VLCLibraryModelChangeDelegate *changeDelegate;
 
 @property (readonly) size_t numberOfAudioMedia;
 @property (readonly) NSArray <VLCMediaLibraryMediaItem *> *listOfAudioMedia;
@@ -81,6 +87,10 @@ extern NSString * const VLCLibraryModelGenreUpdated;
 @property (readwrite) uint32_t recentMediaLimit;
 @property (readonly) size_t numberOfRecentMedia;
 @property (readonly) NSArray <VLCMediaLibraryMediaItem *> *listOfRecentMedia;
+
+@property (readwrite) uint32_t recentAudioMediaLimit;
+@property (readonly) size_t numberOfRecentAudioMedia;
+@property (readonly) NSArray <VLCMediaLibraryMediaItem *> *listOfRecentAudioMedia;
 
 @property (readonly) NSArray <VLCMediaLibraryEntryPoint *> *listOfMonitoredFolders;
 

@@ -1,4 +1,4 @@
-﻿/*****************************************************************************
+/*****************************************************************************
  * Copyright (C) 2020 VLC authors and VideoLAN
  *
  * This program is free software; you can redistribute it and/or modify
@@ -15,10 +15,10 @@
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
-import QtQuick.Controls 2.12
-import QtQuick 2.12
-import QtQml.Models 2.12
-import QtQuick.Layouts 1.12
+import QtQuick.Controls
+import QtQuick
+import QtQml.Models
+import QtQuick.Layouts
 
 import org.videolan.medialib 0.1
 import org.videolan.vlc 0.1
@@ -87,7 +87,6 @@ FocusScope {
 
             height: implicitHeight
             width: headerFs.width
-            bottomPadding: VLCStyle.margin_normal
 
             ArtistTopBanner {
                 id: artistBanner
@@ -115,6 +114,16 @@ FocusScope {
                 }
             }
 
+            Widgets.ViewHeader {
+                view: root
+
+                leftPadding: VLCStyle.margin_xlarge
+                bottomPadding: VLCStyle.layoutTitle_bottom_padding -
+                               (MainCtx.gridView ? 0 : VLCStyle.gridItemSelectedBorder)
+
+                text: qsTr("Albums")
+            }
+
             Loader {
                 id: albumsLoader
 
@@ -133,15 +142,7 @@ FocusScope {
                     width: albumsList.width
                     height: implicitHeight
 
-                    Widgets.SubtitleLabel {
-                        id: albumsText
-
-                        text: I18n.qtr("Albums")
-                        color: theme.fg.primary
-                        leftPadding: VLCStyle.margin_xlarge
-                        topPadding: VLCStyle.margin_normal
-                        bottomPadding: VLCStyle.margin_xsmall
-                    }
+                    spacing: VLCStyle.tableView_spacing
 
                     Widgets.KeyNavigableListView {
                         id: albumsList
@@ -152,8 +153,8 @@ FocusScope {
                         width: root.width - root.rightPadding
 
                         leftMargin: VLCStyle.margin_xlarge
-                        topMargin: VLCStyle.margin_xsmall
-                        bottomMargin: VLCStyle.margin_xsmall
+                        topMargin: VLCStyle.gridItemSelectedBorder
+                        bottomMargin: VLCStyle.gridItemSelectedBorder
                         model: albumModel
                         selectionModel: albumSelectionModel
                         orientation: ListView.Horizontal
@@ -175,7 +176,7 @@ FocusScope {
                             image: model.cover || ""
                             fallbackImage: VLCStyle.noArtAlbumCover
 
-                            title: model.title || I18n.qtr("Unknown title")
+                            title: model.title || qsTr("Unknown title")
                             subtitle: model.release_year || ""
                             textAlignHCenter: true
                             x: selectedBorderWidth
@@ -188,7 +189,7 @@ FocusScope {
                             onPlayClicked: play()
                             onItemDoubleClicked: play()
 
-                            onItemClicked: {
+                            onItemClicked: (_,_, modifier) => {
                                 albumsList.selectionModel.updateSelection( modifier , albumsList.currentIndex, index )
                                 albumsList.currentIndex = index
                                 albumsList.forceActiveFocus()
@@ -197,7 +198,9 @@ FocusScope {
                             Connections {
                                 target: albumsList.selectionModel
 
-                                onSelectionChanged: gridItem.selected = albumsList.selectionModel.isSelected(index)
+                                function onSelectionChanged() {
+                                    gridItem.selected = albumsList.selectionModel.isSelected(index)
+                                }
                             }
 
                             function play() {
@@ -207,16 +210,16 @@ FocusScope {
                             }
                         }
 
-                        onActionAtIndex: albumModel.addAndPlay( new Array(index) )
+                        onActionAtIndex: (index) => { albumModel.addAndPlay( new Array(index) ) }
                     }
 
-                    Widgets.SubtitleLabel {
-                        id: tracksText
+                    Widgets.ViewHeader {
+                        view: root
 
-                        text: I18n.qtr("Tracks")
-                        color: theme.fg.primary
                         leftPadding: VLCStyle.margin_xlarge
-                        topPadding: VLCStyle.margin_large
+                        topPadding: 0
+
+                        text: qsTr("Tracks")
                     }
                 }
             }
@@ -341,7 +344,9 @@ FocusScope {
             Connections {
                 target: albumModel
                 // selectionModel updates but doesn't trigger any signal, this forces selection update in view
-                onParentIdChanged: currentIndex = -1
+                function onParentIdChanged() {
+                    currentIndex = -1
+                }
             }
 
             delegate: AudioGridItem {
@@ -350,13 +355,15 @@ FocusScope {
                 opacity: gridView_id.expandIndex !== -1 && gridView_id.expandIndex !== audioGridItem.index ? .7 : 1
                 dragItem: albumDragItem
 
-                onItemClicked : gridView_id.leftClickOnItem(modifier, index)
+                onItemClicked : (_,_,modifier) => {
+                    gridView_id.leftClickOnItem(modifier, index)
+                }
 
                 onItemDoubleClicked: {
                     gridView_id.switchExpandItem(index)
                 }
 
-                onContextMenuButtonClicked: {
+                onContextMenuButtonClicked: (_, globalMousePos) => {
                     gridView_id.rightClickOnItem(index)
                     contextMenu.popup(albumSelectionModel.selectedIndexes, globalMousePos, { "information" : index})
                 }
@@ -387,7 +394,7 @@ FocusScope {
                 Navigation.downAction: function() {}
             }
 
-            onActionAtIndex: {
+            onActionAtIndex: (index) => {
                 if (albumSelectionModel.selectedIndexes.length === 1) {
                     switchExpandItem(index);
 
@@ -407,7 +414,9 @@ FocusScope {
 
             Connections {
                 target: contextMenu
-                onShowMediaInformation: gridView_id.switchExpandItem( index )
+                function onShowMediaInformation(index) {
+                    gridView_id.switchExpandItem( index )
+                }
             }
         }
 
@@ -424,7 +433,7 @@ FocusScope {
             clip: true // content may overflow if not enough space is provided
             model: trackModel
 
-            onActionForSelection: {
+            onActionForSelection: (selection) => {
                 model.addAndPlay(selection)
             }
 
@@ -440,7 +449,7 @@ FocusScope {
 
                     subCriterias: [ "duration", "album_title" ],
 
-                    text: I18n.qtr("Title"),
+                    text: qsTr("Title"),
 
                     headerDelegate: tableColumns.titleHeaderDelegate,
                     colDelegate: tableColumns.titleDelegate
@@ -453,7 +462,7 @@ FocusScope {
                 model: {
                     criteria: "title",
 
-                    text: I18n.qtr("Title"),
+                    text: qsTr("Title"),
 
                     headerDelegate: tableColumns.titleHeaderDelegate,
                     colDelegate: tableColumns.titleDelegate
@@ -464,7 +473,7 @@ FocusScope {
                 model: {
                     criteria: "album_title",
 
-                    text: I18n.qtr("Album")
+                    text: qsTr("Album")
                 }
             }, {
                 size: 1,
@@ -472,7 +481,7 @@ FocusScope {
                 model: {
                     criteria: "duration",
 
-                    text: I18n.qtr("Album"),
+                    text: qsTr("Duration"),
 
                     showSection: "",
 
@@ -530,7 +539,7 @@ FocusScope {
 
         Connections {
             target: MainCtx
-            onGridViewChanged: {
+            function onGridViewChanged() {
                 if (MainCtx.gridView)
                     view.replace(gridComponent)
                 else

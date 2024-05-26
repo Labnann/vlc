@@ -18,10 +18,10 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
 
-import QtQuick 2.12
-import QtQuick.Controls 2.12
-import QtQuick.Layouts 1.12
-import QtQml.Models 2.12
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import QtQml.Models
 
 import org.videolan.medialib 0.1
 import org.videolan.vlc 0.1
@@ -36,11 +36,16 @@ FocusScope {
 
     // Properties
 
+    //behave like a Page
+    property var pagePrefix: []
+
     readonly property bool hasGridListMode: false
     readonly property bool isSearchable: true
 
     property int leftPadding: 0
     property int rightPadding: 0
+
+    property alias playlistView: view
 
     readonly property int currentIndex: view.currentIndex
     property string name: ""
@@ -165,20 +170,11 @@ FocusScope {
 
         isMusic: root.isMusic
 
-        header: Widgets.SubtitleLabel {
-            id: label
-
-            leftPadding: view.contentLeftMargin
-            rightPadding: view.contentRightMargin
-            topPadding: VLCStyle.margin_normal
-            bottomPadding: VLCStyle.margin_xsmall
+        header: Widgets.ViewHeader {
+            view: root.playlistView
 
             text: root.name
-            color: view.colorContext.fg.primary
         }
-
-
-        headerTopPadding: VLCStyle.margin_normal
 
         Navigation.parentItem: root
 
@@ -194,10 +190,13 @@ FocusScope {
 
         // Events
 
-        onContextMenuButtonClicked: contextMenu.popup(selectionModel.selectedRows(),
-                                                      globalMousePos)
+        onContextMenuButtonClicked: (_,_,globalMousePos) => {
+            contextMenu.popup(selectionModel.selectedRows(), globalMousePos)
+        }
 
-        onRightClick: contextMenu.popup(selectionModel.selectedRows(), globalMousePos)
+        onRightClick: (_,_,globalMousePos) => {
+            contextMenu.popup(selectionModel.selectedRows(), globalMousePos)
+        }
 
         // Keys
 
@@ -211,7 +210,7 @@ FocusScope {
 
         focus: visible
 
-        text: I18n.qtr("No media found")
+        text: qsTr("No media found")
 
         cover: root._placeHolder
 

@@ -16,9 +16,9 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
 
-import QtQuick 2.12
-import QtQuick.Controls 2.12
-import QtQuick.Layouts 1.12
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
 
 import org.videolan.vlc 0.1
 
@@ -36,7 +36,7 @@ ColumnLayout {
     property var _model: [{ "value": 0.25 },
                           { "value": 0.5 },
                           { "value": 0.75 },
-                          { "value": 1, "title": I18n.qtr("Normal") },
+                          { "value": 1, "title": qsTr("Normal") },
                           { "value": 1.25 },
                           { "value": 1.5 },
                           { "value": 1.75 },
@@ -151,7 +151,9 @@ ColumnLayout {
     Connections {
         target: Player
 
-        onRateChanged: _updateValue(Player.rate)
+        function onRateChanged() {
+            _updateValue(Player.rate)
+        }
     }
 
     // Children
@@ -168,7 +170,7 @@ ColumnLayout {
 
         Layout.alignment: Qt.AlignTop
 
-        text: I18n.qtr("Playback Speed")
+        text: qsTr("Playback Speed")
 
         color: theme.fg.primary
     }
@@ -187,7 +189,7 @@ ColumnLayout {
         Widgets.CaptionLabel {
             anchors.verticalCenter: parent.verticalCenter
 
-            text: I18n.qtr("0.25")
+            text: qsTr("0.25")
 
             color: theme.fg.primary
 
@@ -199,7 +201,7 @@ ColumnLayout {
 
             anchors.verticalCenter: parent.verticalCenter
 
-            text: I18n.qtr("4.00")
+            text: qsTr("4.00")
 
             color: theme.fg.primary
 
@@ -232,7 +234,7 @@ ColumnLayout {
         Navigation.downItem: comboBox
 
         Keys.priority: Keys.AfterItem
-        Keys.onPressed: Navigation.defaultKeyAction(event)
+        Keys.onPressed: (event) => Navigation.defaultKeyAction(event)
 
         onValueChanged: root._applyPlayer(value)
 
@@ -241,7 +243,7 @@ ColumnLayout {
 
             acceptedButtons: Qt.LeftButton
 
-            onPressed: {
+            onPressed: (mouse) => {
                 mouse.accepted = false
 
                 root._shiftPressed = (mouse.modifiers === Qt.ShiftModifier)
@@ -273,7 +275,7 @@ ColumnLayout {
         Navigation.upItem: slider
 
         Widgets.ListLabel {
-            text: I18n.qtr("Presets")
+            text: qsTr("Presets")
             color: colorContext.fg.primary
             Layout.fillWidth: true
         }
@@ -281,8 +283,8 @@ ColumnLayout {
         Widgets.ComboBoxExt {
             id: comboBox
 
-            width: VLCStyle.combobox_width_normal
-            height: VLCStyle.combobox_height_normal
+            Layout.preferredWidth: VLCStyle.combobox_width_normal
+            Layout.preferredHeight: VLCStyle.combobox_height_normal
 
             model: ListModel {}
 

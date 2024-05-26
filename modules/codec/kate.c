@@ -1044,7 +1044,6 @@ static subpicture_t *DecodePacket( decoder_t *p_dec, kate_packet *p_kp, block_t 
     p_spu->i_start = p_block->i_pts;
     p_spu->i_stop = p_block->i_pts + vlc_tick_from_samples(ev->duration * p_sys->ki.gps_denominator, p_sys->ki.gps_numerator);
     p_spu->b_ephemer = false;
-    p_spu->b_absolute = false;
 
 #ifdef HAVE_TIGER
     if( p_sys->b_use_tiger)
@@ -1055,7 +1054,6 @@ static subpicture_t *DecodePacket( decoder_t *p_dec, kate_packet *p_kp, block_t 
 
         p_spu->i_stop = __MAX( p_sys->i_max_stop, p_spu->i_stop );
         p_spu->b_ephemer = true;
-        p_spu->b_absolute = true;
 
         /* add the event to tiger */
         vlc_mutex_lock( &p_sys->lock );
@@ -1155,10 +1153,17 @@ static subpicture_t *SetupSimpleKateSPU( decoder_t *p_dec, subpicture_t *p_spu,
     SetupText( p_dec, p_region, ev );
 
     /* default positioning */
+    p_region->b_absolute = false;
+#ifdef HAVE_TIGER
+    if( p_sys->b_use_tiger)
+        p_region->b_absolute = true;
+#endif
     p_region->i_align = SUBPICTURE_ALIGN_BOTTOM;
     if (p_bitmap_region)
     {
         p_bitmap_region->i_align = SUBPICTURE_ALIGN_BOTTOM;
+        p_bitmap_region->i_x = 0;
+        p_bitmap_region->i_y = 0;
     }
     p_region->i_x = 0;
     p_region->i_y = 10;
@@ -1168,6 +1173,7 @@ static subpicture_t *SetupSimpleKateSPU( decoder_t *p_dec, subpicture_t *p_spu,
     {
         if (kin.has.region)
         {
+            p_region->b_absolute = true;
             p_region->i_x = kin.region_x;
             p_region->i_y = kin.region_y;
             if (p_bitmap_region)
@@ -1175,7 +1181,6 @@ static subpicture_t *SetupSimpleKateSPU( decoder_t *p_dec, subpicture_t *p_spu,
                 p_bitmap_region->i_x = kin.region_x;
                 p_bitmap_region->i_y = kin.region_y;
             }
-            p_spu->b_absolute = true;
         }
 
         kate_tracker_clear(&kin);
@@ -1184,6 +1189,7 @@ static subpicture_t *SetupSimpleKateSPU( decoder_t *p_dec, subpicture_t *p_spu,
     /* if we have a bitmap, chain it before the text */
     if (p_bitmap_region)
     {
+        p_bitmap_region->b_absolute = p_region->b_absolute;
         vlc_spu_regions_push(&p_spu->regions, p_bitmap_region);
     }
     vlc_spu_regions_push(&p_spu->regions, p_region);

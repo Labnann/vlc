@@ -33,6 +33,8 @@
 
 #include <memory>
 
+Q_MOC_INCLUDE("maininterface/mainctx.hpp")
+
 class MainCtx;
 
 class NetworkDeviceModelPrivate;
@@ -113,7 +115,7 @@ public:
     Q_INVOKABLE bool addAndPlay(const QVariantList& itemIdList);
     Q_INVOKABLE bool addAndPlay(const QModelIndexList& itemIdList);
 
-    Q_INVOKABLE QVariantList getItemsForIndexes(const QModelIndexList & indexes) const;
+    Q_INVOKABLE QVector<SharedInputItem> getItemsForIndexes(const QModelIndexList & indexes) const;
 
 signals:
     void ctxChanged();
@@ -132,7 +134,7 @@ private:
     QString m_sourceName; // '*' -> all sources
     QString m_name; // source long name
 
-    class ListenerCb;
+    struct ListenerCb;
     Q_DECLARE_PRIVATE(NetworkDeviceModel)
 };
 

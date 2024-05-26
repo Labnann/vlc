@@ -25,16 +25,17 @@
 #import "main/VLCMain.h"
 
 #import "library/VLCInputItem.h"
+#import "library/VLCLibraryCarouselViewItemView.h"
 #import "library/VLCLibraryWindow.h"
 #import "library/VLCLibraryModel.h"
 #import "library/VLCLibraryController.h"
 #import "library/VLCLibraryDataTypes.h"
 #import "library/VLCLibraryTableCellView.h"
-#import "library/VLCLibraryTableView.h"
 #import "library/VLCLibraryCollectionViewItem.h"
 #import "library/VLCLibraryCollectionViewFlowLayout.h"
 #import "library/VLCLibraryCollectionViewMediaItemSupplementaryDetailView.h"
 #import "library/VLCLibraryRepresentedItem.h"
+#import "library/VLCLibraryUIUnits.h"
 
 #import "library/audio-library/VLCLibraryAlbumTableCellView.h"
 #import "library/audio-library/VLCLibraryAllAudioGroupsMediaLibraryItem.h"
@@ -42,6 +43,8 @@
 #import "library/audio-library/VLCLibraryCollectionViewAlbumSupplementaryDetailView.h"
 #import "library/audio-library/VLCLibraryCollectionViewAudioGroupSupplementaryDetailView.h"
 #import "library/audio-library/VLCLibrarySongsTableViewSongPlayingTableCellView.h"
+
+#import "library/home-library/VLCLibraryHomeViewBaseCarouselContainerView.h"
 
 #import "extensions/NSString+Helpers.h"
 #import "extensions/NSPasteboardItem+VLCAdditions.h"
@@ -88,65 +91,6 @@ NSString * const VLCLibraryAudioDataSourceDisplayedCollectionChangedNotification
 {
     self = [super init];
     if(self) {
-        NSNotificationCenter * const notificationCenter = NSNotificationCenter.defaultCenter;
-        [notificationCenter addObserver:self
-                               selector:@selector(libraryModelAudioMediaItemsReset:)
-                                   name:VLCLibraryModelAudioMediaListReset
-                                 object:nil];
-        [notificationCenter addObserver:self
-                               selector:@selector(libraryModelAudioMediaItemUpdated:)
-                                   name:VLCLibraryModelAudioMediaItemUpdated
-                                 object:nil];
-        [notificationCenter addObserver:self
-                               selector:@selector(libraryModelAudioMediaItemDeleted:)
-                                   name:VLCLibraryModelAudioMediaItemDeleted
-                                 object:nil];
-
-        [notificationCenter addObserver:self
-                               selector:@selector(libraryModelArtistsReset:)
-                                   name:VLCLibraryModelArtistListUpdated
-                                 object:nil];
-        [notificationCenter addObserver:self
-                               selector:@selector(libraryModelArtistUpdated:)
-                                   name:VLCLibraryModelArtistUpdated
-                                 object:nil];
-        [notificationCenter addObserver:self
-                               selector:@selector(libraryModelArtistDeleted:)
-                                   name:VLCLibraryModelArtistDeleted
-                                 object:nil];
-
-
-        [notificationCenter addObserver:self
-                               selector:@selector(libraryModelAlbumsReset:)
-                                   name:VLCLibraryModelAlbumListUpdated
-                                 object:nil];
-        [notificationCenter addObserver:self
-                               selector:@selector(libraryModelAlbumUpdated:)
-                                   name:VLCLibraryModelAlbumUpdated
-                                 object:nil];
-        [notificationCenter addObserver:self
-                               selector:@selector(libraryModelAlbumDeleted:)
-                                   name:VLCLibraryModelAlbumDeleted
-                                 object:nil];
-
-        [notificationCenter addObserver:self
-                               selector:@selector(libraryModelGenresReset:)
-                                   name:VLCLibraryModelGenreListUpdated
-                                 object:nil];
-        [notificationCenter addObserver:self
-                               selector:@selector(libraryModelGenreUpdated:)
-                                   name:VLCLibraryModelGenreUpdated
-                                 object:nil];
-        [notificationCenter addObserver:self
-                               selector:@selector(libraryModelGenreDeleted:)
-                                   name:VLCLibraryModelGenreDeleted
-                                 object:nil];
-
-        [notificationCenter addObserver:self
-                               selector:@selector(currentlyPlayingItemChanged:)
-                                   name:VLCPlayerCurrentMediaItemChanged
-                                 object:nil];
-
         _displayedCollectionUpdating = NO;
     }
 
@@ -180,6 +124,8 @@ NSString * const VLCLibraryAudioDataSourceDisplayedCollectionChangedNotification
     switch(_currentParentType) {
     case VLCMediaLibraryParentGroupTypeAudioLibrary:
         return self.libraryModel.listOfAudioMedia;
+    case VLCMediaLibraryParentGroupTypeRecentAudios:
+        return self.libraryModel.listOfRecentAudioMedia;
     case VLCMediaLibraryParentGroupTypeAlbum:
         return self.libraryModel.listOfAlbums;
     case VLCMediaLibraryParentGroupTypeArtist:
@@ -203,7 +149,9 @@ NSString * const VLCLibraryAudioDataSourceDisplayedCollectionChangedNotification
 
 - (void)libraryModelAudioMediaItemsReset:(NSNotification * const)aNotification
 {
-    if (self.currentParentType != VLCMediaLibraryParentGroupTypeAudioLibrary) {
+    NSLog(@"Pre aa currentParentType %i %i %i", self.currentParentType, VLCMediaLibraryParentGroupTypeAudioLibrary, VLCMediaLibraryParentGroupTypeRecentAudios);
+    if (self.currentParentType != VLCMediaLibraryParentGroupTypeAudioLibrary
+        && self.currentParentType != VLCMediaLibraryParentGroupTypeRecentAudios) {
         return;
     }
 
@@ -252,7 +200,8 @@ NSString * const VLCLibraryAudioDataSourceDisplayedCollectionChangedNotification
 
 - (void)libraryModelAudioMediaItemUpdated:(NSNotification * const)aNotification
 {
-    if (self.currentParentType != VLCMediaLibraryParentGroupTypeAudioLibrary) {
+    if (self.currentParentType != VLCMediaLibraryParentGroupTypeAudioLibrary
+        && self.currentParentType != VLCMediaLibraryParentGroupTypeRecentAudios) {
         return;
     }
 
@@ -301,7 +250,8 @@ NSString * const VLCLibraryAudioDataSourceDisplayedCollectionChangedNotification
 
 - (void)libraryModelAudioMediaItemDeleted:(NSNotification * const)aNotification
 {
-    if (self.currentParentType != VLCMediaLibraryParentGroupTypeAudioLibrary) {
+    if (self.currentParentType != VLCMediaLibraryParentGroupTypeAudioLibrary
+        && self.currentParentType != VLCMediaLibraryParentGroupTypeRecentAudios) {
         return;
     }
 
@@ -357,8 +307,78 @@ NSString * const VLCLibraryAudioDataSourceDisplayedCollectionChangedNotification
 {
     [VLCLibraryAudioDataSource setupCollectionView:self.collectionView];
     [self setupTableViews];
+    // Force setAudioLibrarySegment to do something always on first try
+    _audioLibrarySegment = VLCAudioLibraryUnknownSegment;
+    [self connect];
+}
 
-    _audioLibrarySegment = -1; // Force setAudioLibrarySegment to do something always on first try
+- (void)connect
+{
+    NSNotificationCenter * const notificationCenter = NSNotificationCenter.defaultCenter;
+
+    [notificationCenter addObserver:self
+                           selector:@selector(libraryModelAudioMediaItemsReset:)
+                               name:VLCLibraryModelAudioMediaListReset
+                             object:nil];
+    [notificationCenter addObserver:self
+                           selector:@selector(libraryModelAudioMediaItemUpdated:)
+                               name:VLCLibraryModelAudioMediaItemUpdated
+                             object:nil];
+    [notificationCenter addObserver:self
+                           selector:@selector(libraryModelAudioMediaItemDeleted:)
+                               name:VLCLibraryModelAudioMediaItemDeleted
+                             object:nil];
+
+    [notificationCenter addObserver:self
+                           selector:@selector(libraryModelArtistsReset:)
+                               name:VLCLibraryModelArtistListReset
+                             object:nil];
+    [notificationCenter addObserver:self
+                           selector:@selector(libraryModelArtistUpdated:)
+                               name:VLCLibraryModelArtistUpdated
+                             object:nil];
+    [notificationCenter addObserver:self
+                           selector:@selector(libraryModelArtistDeleted:)
+                               name:VLCLibraryModelArtistDeleted
+                             object:nil];
+
+    [notificationCenter addObserver:self
+                           selector:@selector(libraryModelAlbumsReset:)
+                               name:VLCLibraryModelAlbumListReset
+                             object:nil];
+    [notificationCenter addObserver:self
+                           selector:@selector(libraryModelAlbumUpdated:)
+                               name:VLCLibraryModelAlbumUpdated
+                             object:nil];
+    [notificationCenter addObserver:self
+                           selector:@selector(libraryModelAlbumDeleted:)
+                               name:VLCLibraryModelAlbumDeleted
+                             object:nil];
+
+    [notificationCenter addObserver:self
+                           selector:@selector(libraryModelGenresReset:)
+                               name:VLCLibraryModelGenreListReset
+                             object:nil];
+    [notificationCenter addObserver:self
+                           selector:@selector(libraryModelGenreUpdated:)
+                               name:VLCLibraryModelGenreUpdated
+                             object:nil];
+    [notificationCenter addObserver:self
+                           selector:@selector(libraryModelGenreDeleted:)
+                               name:VLCLibraryModelGenreDeleted
+                             object:nil];
+
+    [notificationCenter addObserver:self
+                           selector:@selector(currentlyPlayingItemChanged:)
+                               name:VLCPlayerCurrentMediaItemChanged
+                             object:nil];
+
+    [self reloadData];
+}
+
+- (void)disconnect
+{
+    [NSNotificationCenter.defaultCenter removeObserver:self];
 }
 
 + (void)setupCollectionView:(NSCollectionView *)collectionView
@@ -514,6 +534,7 @@ NSString * const VLCLibraryAudioDataSourceDisplayedCollectionChangedNotification
             [self.gridModeListTableView reloadData];
             [self.collectionSelectionTableView reloadData];
             [self.songsTableView reloadData];
+            [self.carouselView reloadData];
         }];
 
         [NSNotificationCenter.defaultCenter postNotificationName:VLCLibraryAudioDataSourceDisplayedCollectionChangedNotification object:self];
@@ -551,6 +572,8 @@ NSString * const VLCLibraryAudioDataSourceDisplayedCollectionChangedNotification
 
         // Don't update gridModeListSelectionCollectionView, let its VLCLibraryAudioGroupDataSource do it.
         // Also don't update collectionSelectionTableView, as this will only show artists/genres/albums
+
+        [self.carouselView reloadData];
     }];
 }
 
@@ -573,6 +596,8 @@ NSString * const VLCLibraryAudioDataSourceDisplayedCollectionChangedNotification
         [self.songsTableView removeRowsAtIndexes:rowIndexSet withAnimation:NSTableViewAnimationSlideUp];
 
         // Comment in reloadDataForMediaLibraryItem will be informative
+
+        [self.carouselView reloadData];
     }];
 }
 
@@ -594,6 +619,9 @@ NSString * const VLCLibraryAudioDataSourceDisplayedCollectionChangedNotification
             break;
         case VLCAudioLibrarySongsSegment:
             _currentParentType = VLCMediaLibraryParentGroupTypeAudioLibrary;
+            break;
+        case VLCAudioLibraryRecentsSegment:
+            _currentParentType = VLCMediaLibraryParentGroupTypeRecentAudios;
             break;
         case VLCAudioLibraryGenresSegment:
             _currentParentType = VLCMediaLibraryParentGroupTypeGenre;
@@ -662,6 +690,7 @@ NSString * const VLCLibraryAudioDataSourceDisplayedCollectionChangedNotification
     }
 
     if (self.currentParentType == VLCMediaLibraryParentGroupTypeAudioLibrary ||
+        self.currentParentType == VLCMediaLibraryParentGroupTypeRecentAudios ||
         selectedRow < 0 ||
         self.displayedCollectionUpdating) {
         self.audioGroupDataSource.representedAudioGroup = nil;
@@ -782,6 +811,11 @@ viewForSupplementaryElementOfKind:(NSCollectionViewSupplementaryElementKind)kind
         albumSupplementaryDetailView.parentScrollView = VLCMain.sharedInstance.libraryWindow.audioCollectionViewScrollView;
         albumSupplementaryDetailView.internalScrollView.scrollParentY = YES;
 
+        VLCLibraryCollectionViewFlowLayout *flowLayout = (VLCLibraryCollectionViewFlowLayout*)collectionView.collectionViewLayout;
+        if (flowLayout != nil) {
+            albumSupplementaryDetailView.layoutScrollDirection = flowLayout.scrollDirection;
+        }
+
         return albumSupplementaryDetailView;
 
     } else if ([kind isEqualToString:VLCLibraryCollectionViewAudioGroupSupplementaryDetailViewKind]) {
@@ -796,6 +830,11 @@ viewForSupplementaryElementOfKind:(NSCollectionViewSupplementaryElementKind)kind
         audioGroupSupplementaryDetailView.parentScrollView = VLCMain.sharedInstance.libraryWindow.audioCollectionViewScrollView;
         audioGroupSupplementaryDetailView.internalScrollView.scrollParentY = YES;
 
+        VLCLibraryCollectionViewFlowLayout *flowLayout = (VLCLibraryCollectionViewFlowLayout*)collectionView.collectionViewLayout;
+        if (flowLayout != nil) {
+            audioGroupSupplementaryDetailView.layoutScrollDirection = flowLayout.scrollDirection;
+        }
+
         return audioGroupSupplementaryDetailView;
 
     } else if ([kind isEqualToString:VLCLibraryCollectionViewMediaItemSupplementaryDetailViewKind]) {
@@ -806,6 +845,11 @@ viewForSupplementaryElementOfKind:(NSCollectionViewSupplementaryElementKind)kind
         VLCLibraryRepresentedItem * const representedItem = [[VLCLibraryRepresentedItem alloc] initWithItem:actualItem parentType:_currentParentType];
         mediaItemSupplementaryDetailView.representedItem = representedItem;
         mediaItemSupplementaryDetailView.selectedItem = [collectionView itemAtIndex:indexPath.item];
+
+        VLCLibraryCollectionViewFlowLayout *flowLayout = (VLCLibraryCollectionViewFlowLayout*)collectionView.collectionViewLayout;
+        if (flowLayout != nil) {
+            mediaItemSupplementaryDetailView.layoutScrollDirection = flowLayout.scrollDirection;
+        }
 
         return mediaItemSupplementaryDetailView;
     }
@@ -834,5 +878,33 @@ viewForSupplementaryElementOfKind:(NSCollectionViewSupplementaryElementKind)kind
 
     return [NSIndexPath indexPathForItem:libraryItemRow inSection:0];
 }
+
+// pragma mark: iCarouselDataSource methods
+- (NSInteger)numberOfItemsInCarousel:(iCarousel *)carousel
+{
+    return self.displayedCollection.count;
+}
+
+- (NSView *)carousel:(iCarousel *)carousel viewForItemAtIndex:(NSInteger)index reusingView:(NSView *)view
+{
+    VLCLibraryCarouselViewItemView *carouselItemView = (VLCLibraryCarouselViewItemView *)view;
+    if (carouselItemView == nil) {
+        const NSRect itemFrame = NSMakeRect(0,
+                                            0,
+                                            VLCLibraryUIUnits.carouselViewItemViewHeight,
+                                            VLCLibraryUIUnits.carouselViewItemViewHeight);
+        carouselItemView = [VLCLibraryCarouselViewItemView fromNibWithOwner:self];
+        carouselItemView.frame = itemFrame;
+    }
+
+    // TODO: Find a more elegant way to do this
+    VLCLibraryHomeViewBaseCarouselContainerView * const containerView = (VLCLibraryHomeViewBaseCarouselContainerView *)carousel.superview;
+
+    const id<VLCMediaLibraryItemProtocol> libraryItem = [self libraryItemAtRow:index forTableView:nil];
+    VLCLibraryRepresentedItem * const representedItem = [[VLCLibraryRepresentedItem alloc] initWithItem:libraryItem
+                                                                                             parentType:self.currentParentType];
+    carouselItemView.representedItem = representedItem;
+    return carouselItemView;
+ }
 
 @end

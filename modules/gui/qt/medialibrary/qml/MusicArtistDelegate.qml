@@ -18,10 +18,10 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
 
-import QtQuick 2.12
-import QtQuick.Templates 2.12 as T
-import QtQuick.Layouts 1.12
-import QtQml.Models 2.12
+import QtQuick
+import QtQuick.Templates as T
+import QtQuick.Layouts
+import QtQml.Models
 
 import org.videolan.medialib 0.1
 import org.videolan.controls 0.1
@@ -37,13 +37,14 @@ T.ItemDelegate {
 
     property ItemView view: ListView.view
 
-    /* required */ property MLModel mlModel
+    required property var model
+    required property int index
 
     property bool isCurrent: false
 
     property bool selected: false
 
-    /* required */ property Item dragTarget
+    required  property Widgets.MLDragItem dragTarget
 
     // Aliases
     // Private
@@ -118,19 +119,19 @@ T.ItemDelegate {
             }
         }
 
-        onClicked: function(mouse) {
+        onClicked: (mouse) => {
             if (!(root.selected && mouse.button === Qt.RightButton)) {
                 view.selectionModel.updateSelection(mouse.modifiers, view.currentIndex, index)
                 view.currentIndex = index
             }
         }
 
-        onDoubleClicked: function(mouse) {
+        onDoubleClicked: (mouse) => {
             if (mouse.button !== Qt.RightButton)
                 MediaLib.addAndPlay(model.id);
         }
 
-        onPressed: {
+        onPressed: (mouse) => {
             root.forceActiveFocus(Qt.MouseFocusReason)
         }
     }
@@ -165,7 +166,7 @@ T.ItemDelegate {
             }
         }
 
-        Widgets.ScrollingText {
+        Widgets.TextAutoScroller {
             label: artistName
 
             forceScroll: root.isCurrent || root._isHover
@@ -185,7 +186,7 @@ T.ItemDelegate {
                 }
 
                 text: (model.name) ? model.name
-                                   : I18n.qtr("Unknown artist")
+                                   : qsTr("Unknown artist")
 
                 color: theme.fg.primary
             }

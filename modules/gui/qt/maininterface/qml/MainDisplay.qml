@@ -15,13 +15,12 @@
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
-import QtQuick 2.12
-import QtQuick.Controls 2.12
-import QtQuick.Layouts 1.12
-import QtGraphicalEffects 1.12
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import Qt5Compat.GraphicalEffects
 
 import org.videolan.vlc 0.1
-import org.videolan.compat 0.1
 
 import "qrc:///style/"
 import "qrc:///main/" as Main
@@ -68,22 +67,19 @@ FocusScope {
         const item = stackView.currentItem
 
         sourcesBanner.localMenuDelegate = Qt.binding(function () {
-            return !!item.localMenuDelegate ? item.localMenuDelegate : null
+            return item.localMenuDelegate ?? null
         })
 
         // NOTE: sortMenu is declared with the SortMenu type, so when it's undefined we have to
         //       return null to avoid a QML warning.
         sourcesBanner.sortMenu = Qt.binding(function () {
-            if (item.sortMenu)
-                return item.sortMenu
-            else
-                return null
+            return item.sortMenu ?? null
         })
 
         MainCtx.hasGridListMode = Qt.binding(() => item.hasGridListMode !== undefined && item.hasGridListMode)
         MainCtx.search.available = Qt.binding(() => item.isSearchable !== undefined && item.isSearchable)
         MainCtx.sort.model = Qt.binding(function () { return item.sortModel })
-        MainCtx.sort.available = Qt.binding(function () { return Array.isArray(item.sortModel) && item.sortModel.length > 0 })
+        MainCtx.sort.available = Qt.binding(function () { return Helpers.isArray(item.sortModel) && item.sortModel.length > 0 })
 
         if (Player.hasVideoOutput && MainCtx.hasEmbededVideo)
             _showMiniPlayer = true
@@ -93,7 +89,7 @@ FocusScope {
         History.previous(Qt.BacktabFocusReason)
     }
 
-    Keys.onPressed: {
+    Keys.onPressed: (event) => {
         if (KeyHelper.matchSearch(event)) {
             MainCtx.search.askShow()
             event.accepted = true
@@ -108,31 +104,31 @@ FocusScope {
     readonly property var pageModel: [
         {
             listed: MainCtx.mediaLibraryAvailable,
-            displayText: I18n.qtr("Video"),
+            displayText: qsTr("Video"),
             icon: VLCIcons.topbar_video,
             name: "video",
             url: "qrc:///medialibrary/VideoDisplay.qml"
         }, {
             listed: MainCtx.mediaLibraryAvailable,
-            displayText: I18n.qtr("Music"),
+            displayText: qsTr("Music"),
             icon: VLCIcons.topbar_music,
             name: "music",
             url: "qrc:///medialibrary/MusicDisplay.qml"
         }, {
             listed: !MainCtx.mediaLibraryAvailable,
-            displayText: I18n.qtr("Home"),
+            displayText: qsTr("Home"),
             icon: VLCIcons.home,
             name: "home",
             url: "qrc:///main/NoMedialibHome.qml"
         }, {
             listed: true,
-            displayText: I18n.qtr("Browse"),
+            displayText: qsTr("Browse"),
             icon: VLCIcons.topbar_network,
             name: "network",
             url: "qrc:///network/BrowseDisplay.qml"
         }, {
             listed: true,
-            displayText: I18n.qtr("Discover"),
+            displayText: qsTr("Discover"),
             icon: VLCIcons.topbar_discover,
             name: "discover",
             url: "qrc:///network/DiscoverDisplay.qml"
@@ -185,9 +181,11 @@ FocusScope {
 
             model: g_mainDisplay.tabModel
 
-            plListView: playlist
+            plListView: playlistLoader.active ? playlistLoader.item
+                                              : (playlistWindowLoader.status === Loader.Ready ? playlistWindowLoader.item.playlistView
+                                                                                              : null)
 
-            onItemClicked: {
+            onItemClicked: (index) => {
                 const name = g_mainDisplay.tabModel.get(index).name
 
                 //don't add the ["mc"] prefix as we are only testing subviers from MainDisplay
@@ -227,8 +225,7 @@ FocusScope {
 
                 color: theme.bg.primary
 
-                layer.enabled: (((GraphicsInfo.shaderType === GraphicsInfo.GLSL)) &&
-                               ((GraphicsInfo.shaderSourceType & GraphicsInfo.ShaderSourceString))) &&
+                layer.enabled: (GraphicsInfo.shaderType === GraphicsInfo.RhiShader) &&
                                (miniPlayer.visible || (loaderProgress.active && loaderProgress.item.visible))
 
                 layer.effect: Widgets.PartialEffect {
@@ -262,8 +259,8 @@ FocusScope {
                     focus: true
 
                     anchors.fill: parent
-                    anchors.rightMargin: (playlistColumn.visible && !VLCStyle.isScreenSmall)
-                                         ? playlistColumn.width
+                    anchors.rightMargin: (playlistLoader.shown && !VLCStyle.isScreenSmall)
+                                         ? playlistLoader.width
                                          : 0
                     anchors.bottomMargin: g_mainDisplay.displayMargin
 
@@ -271,14 +268,14 @@ FocusScope {
 
                     leftPadding: VLCStyle.applicationHorizontalMargin
 
-                    rightPadding: (MainCtx.playlistDocked && MainCtx.playlistVisible)
+                    rightPadding: playlistLoader.shown
                                   ? 0
                                   : VLCStyle.applicationHorizontalMargin
 
 
                     Navigation.parentItem: mainColumn
                     Navigation.upItem: sourcesBanner
-                    Navigation.rightItem: playlistColumn
+                    Navigation.rightItem: playlistLoader
                     Navigation.downItem:  miniPlayer.visible ? miniPlayer : null
                 }
 
@@ -286,7 +283,7 @@ FocusScope {
                     // overlay for smallscreens
 
                     anchors.fill: parent
-                    visible: VLCStyle.isScreenSmall && MainCtx.playlistVisible && MainCtx.playlistDocked
+                    visible: VLCStyle.isScreenSmall && playlistLoader.shown
                     color: "black"
                     opacity: 0.4
 
@@ -305,36 +302,42 @@ FocusScope {
                 }
             }
 
-            FocusScope {
-                id: playlistColumn
+            Loader {
+                id: playlistLoader
+
                 anchors {
                     top: parent.top
                     right: parent.right
                 }
-                focus: false
 
-                implicitWidth: VLCStyle.isScreenSmall
-                               ? g_mainDisplay.width * 0.8
-                               : Helpers.clamp(g_mainDisplay.width / resizeHandle.widthFactor,
-                                               playlist.minimumWidth,
-                                               g_mainDisplay.width / 2)
                 width: 0
                 height: parent.height - g_mainDisplay.displayMargin
 
                 visible: false
 
-                state: (MainCtx.playlistDocked && MainCtx.playlistVisible) ? "expanded" : ""
+                active: MainCtx.playlistDocked
+
+                state: ((status === Loader.Ready) && MainCtx.playlistVisible) ? "expanded" : ""
+
+                readonly property bool shown: (status === Loader.Ready) && item.visible
+
+                Component.onCompleted: {
+                    Qt.callLater(() => { playlistTransition.enabled = true; })
+                }
 
                 states: State {
                     name: "expanded"
                     PropertyChanges {
-                        target: playlistColumn
-                        width: Math.round(playlistColumn.implicitWidth)
+                        target: playlistLoader
+                        width: Math.round(playlistLoader.implicitWidth)
                         visible: true
                     }
                 }
 
                 transitions: Transition {
+                    id: playlistTransition
+                    enabled: false
+
                     from: ""; to: "expanded";
                     reversible: true
 
@@ -349,31 +352,20 @@ FocusScope {
                     }
                 }
 
-                Rectangle {
-                    id: playlistLeftBorder
-
-                    anchors.top: parent.top
-                    anchors.bottom: parent.bottom
-                    anchors.left: parent.left
-
-                    width: VLCStyle.border
-                    color: theme.separator
-                }
-
-                PL.PlaylistListView {
+                sourceComponent: PL.PlaylistListView {
                     id: playlist
 
-                    anchors {
-                        top: parent.top
-                        bottom: parent.bottom
-                        left: playlistLeftBorder.right
-                        right: parent.right
-                    }
+                    implicitWidth: VLCStyle.isScreenSmall
+                                   ? g_mainDisplay.width * 0.8
+                                   : Helpers.clamp(g_mainDisplay.width / resizeHandle.widthFactor,
+                                                   minimumWidth,
+                                                   g_mainDisplay.width / 2)
 
                     focus: true
 
+                    leftPadding: playlistLeftBorder.width
                     rightPadding: VLCStyle.applicationHorizontalMargin
-                    topPadding: VLCStyle.margin_xlarge // NOTE: why the design mandates such large top padding?
+                    topPadding: VLCStyle.layoutTitle_top_padding
                     bottomPadding: VLCStyle.margin_normal + Math.max(VLCStyle.applicationVerticalMargin - g_mainDisplay.displayMargin, 0)
 
                     Navigation.parentItem: mainColumn
@@ -387,6 +379,23 @@ FocusScope {
                     Navigation.cancelAction: function() {
                         MainCtx.playlistVisible = false
                         stackView.forceActiveFocus()
+                    }
+
+                    Rectangle {
+                        id: playlistLeftBorder
+
+                        parent: playlist
+
+                        anchors {
+                            top: parent.top
+                            bottom: parent.bottom
+                            left: parent.left
+                        }
+
+                        width: VLCStyle.border
+                        color: theme.separator
+
+                        visible: playlistLoader.shown
                     }
 
                     Widgets.HorizontalResizeHandle {
@@ -403,7 +412,7 @@ FocusScope {
                         }
 
                         atRight: false
-                        targetWidth: playlistColumn.width
+                        targetWidth: parent.width
                         sourceWidth: g_mainDisplay.width
 
                         onWidthFactorChanged: {
@@ -425,7 +434,7 @@ FocusScope {
                         Connections {
                             target: MainCtx
 
-                            onPlaylistWidthFactorChanged: {
+                            function onPlaylistWidthFactorChanged() {
                                 resizeHandle._updateFromMainInterface()
                             }
                         }
@@ -481,11 +490,11 @@ FocusScope {
         //keep the player visible on resize
         Connections {
             target: g_mainDisplay
-            onWidthChanged: {
+            function onWidthChanged() {
                 if (playerPip.x > playerPip.dragXMax)
                     playerPip.x = playerPip.dragXMax
             }
-            onHeightChanged: {
+            function onHeightChanged() {
                 if (playerPip.y > playerPip.dragYMax)
                     playerPip.y = playerPip.dragYMax
             }
@@ -528,7 +537,7 @@ FocusScope {
 
     Connections {
         target: Player
-        onHasVideoOutputChanged: {
+        function onHasVideoOutputChanged() {
             if (Player.hasVideoOutput && MainCtx.hasEmbededVideo) {
                 if (!History.match(History.viewPath, ["player"]))
                     History.push(["player"])

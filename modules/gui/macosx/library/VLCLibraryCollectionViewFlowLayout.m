@@ -30,7 +30,9 @@
 #import "library/audio-library/VLCLibraryCollectionViewAlbumSupplementaryDetailView.h"
 #import "library/audio-library/VLCLibraryCollectionViewAudioGroupSupplementaryDetailView.h"
 
-#import "library/video-library/VLCLibraryVideoContainerViewDataSource.h"
+#import "library/home-library/VLCLibraryHomeViewVideoContainerViewDataSource.h"
+
+#import "library/video-library/VLCLibraryVideoDataSource.h"
 
 #pragma mark - Private data
 static const NSUInteger kAnimationSteps = 32;
@@ -45,8 +47,10 @@ typedef NS_ENUM(NSUInteger, VLCDetailViewAnimationType)
 };
 
 typedef NS_ENUM(NSUInteger, VLCExpandAnimationType) {
-    VLCExpandAnimationTypeDefault = 0,
-    VLCExpandAnimationTypeLarge,
+    VLCExpandAnimationTypeVerticalMedium = 0,
+    VLCExpandAnimationTypeVerticalLarge,
+    VLCExpandAnimationTypeHorizontalMedium,
+    VLCExpandAnimationTypeHorizontalLarge,
 };
 
 static CVReturn detailViewAnimationCallback(CVDisplayLinkRef displayLink,
@@ -59,12 +63,13 @@ static CVReturn detailViewAnimationCallback(CVDisplayLinkRef displayLink,
 #pragma mark - VLCLibraryCollectionViewFlowLayout
 @interface VLCLibraryCollectionViewFlowLayout ()
 {
-    NSUInteger _lastHeightIndex;
     CVDisplayLinkRef _displayLinkRef;
 
-    NSArray *_defaultHeightAnimationSteps;
+    NSArray *_mediumHeightAnimationSteps;
     NSArray *_largeHeightAnimationSteps;
-
+    NSArray *_mediumWidthAnimationSteps;
+    NSArray *_largeWidthAnimationSteps;
+    
     VLCExpandAnimationType _animationType;
     CGFloat _prevProvidedAnimationStep;
 
@@ -84,10 +89,12 @@ static CVReturn detailViewAnimationCallback(CVDisplayLinkRef displayLink,
 {
     self = [super init];
     if (self) {
-        _defaultHeightAnimationSteps = [NSArray arrayWithArray:[self generateAnimationStepsForExpandedViewHeight:VLCLibraryUIUnits.mediumDetailSupplementaryViewCollectionViewHeight]];
-        _largeHeightAnimationSteps = [NSArray arrayWithArray:[self generateAnimationStepsForExpandedViewHeight:VLCLibraryUIUnits.largeDetailSupplementaryViewCollectionViewHeight]];
-
-        _animationType = VLCExpandAnimationTypeDefault;
+        _mediumHeightAnimationSteps = [NSArray arrayWithArray:[self generateAnimationStepsForExpandedViewDimension:VLCLibraryUIUnits.mediumDetailSupplementaryViewCollectionViewHeight]];
+        _largeHeightAnimationSteps = [NSArray arrayWithArray:[self generateAnimationStepsForExpandedViewDimension:VLCLibraryUIUnits.largeDetailSupplementaryViewCollectionViewHeight]];
+        _mediumWidthAnimationSteps = [NSArray arrayWithArray:[self generateAnimationStepsForExpandedViewDimension:VLCLibraryUIUnits.mediumDetailSupplementaryViewCollectionViewWidth]];
+        _largeWidthAnimationSteps = [NSArray arrayWithArray:[self generateAnimationStepsForExpandedViewDimension:VLCLibraryUIUnits.largeDetailSupplementaryViewCollectionViewWidth]];
+        
+        _animationType = VLCExpandAnimationTypeVerticalMedium;
         _prevProvidedAnimationStep = 0;
 
         _invalidateAll = NO;
@@ -98,7 +105,7 @@ static CVReturn detailViewAnimationCallback(CVDisplayLinkRef displayLink,
     return self;
 }
 
-- (NSArray *)generateAnimationStepsForExpandedViewHeight:(NSInteger)height
+- (NSArray *)generateAnimationStepsForExpandedViewDimension:(NSInteger)dimension
 {
     NSMutableArray *generatedAnimationSteps = [NSMutableArray arrayWithCapacity:kAnimationSteps];
 
@@ -106,7 +113,7 @@ static CVReturn detailViewAnimationCallback(CVDisplayLinkRef displayLink,
     for(int i = 0; i < kAnimationSteps; ++i) {
         CGFloat progress = (CGFloat)i  / (CGFloat)kAnimationSteps;
         progress -= 1;
-        generatedAnimationSteps[i] = @(height * (progress * progress * progress + 1) + kDetailViewCollapsedHeight);
+        generatedAnimationSteps[i] = @(dimension * (progress * progress * progress + 1) + kDetailViewCollapsedHeight);
     }
 
     return [generatedAnimationSteps copy];
@@ -119,12 +126,18 @@ static CVReturn detailViewAnimationCallback(CVDisplayLinkRef displayLink,
     }
 
     switch(_animationType) {
-        case VLCExpandAnimationTypeLarge:
+        case VLCExpandAnimationTypeHorizontalMedium:
+            _prevProvidedAnimationStep = [_mediumWidthAnimationSteps[_animationIndex] floatValue];
+            break;
+        case VLCExpandAnimationTypeHorizontalLarge:
+            _prevProvidedAnimationStep = [_largeWidthAnimationSteps[_animationIndex] floatValue];
+            break;
+        case VLCExpandAnimationTypeVerticalLarge:
             _prevProvidedAnimationStep = [_largeHeightAnimationSteps[_animationIndex] floatValue];
             break;
-        case VLCExpandAnimationTypeDefault:
+        case VLCExpandAnimationTypeVerticalMedium:
         default:
-            _prevProvidedAnimationStep = [_defaultHeightAnimationSteps[_animationIndex] floatValue];
+            _prevProvidedAnimationStep = [_mediumHeightAnimationSteps[_animationIndex] floatValue];
             break;
     }
 
@@ -185,7 +198,11 @@ static CVReturn detailViewAnimationCallback(CVDisplayLinkRef displayLink,
         return contentSize;
     }
 
-    contentSize.height += [self currentAnimationStep];
+    if (self.scrollDirection == NSCollectionViewScrollDirectionVertical) {
+        contentSize.height += [self currentAnimationStep];
+    } else if (self.scrollDirection == NSCollectionViewScrollDirectionHorizontal) {
+        contentSize.width += [self currentAnimationStep];
+    }
     return contentSize;
 }
 
@@ -245,9 +262,10 @@ static CVReturn detailViewAnimationCallback(CVDisplayLinkRef displayLink,
         layoutAttributesArray[i] = attributes;
     }
 
-    if ([self.collectionView.dataSource isKindOfClass:[VLCLibraryAudioDataSource class]]) {
-        VLCLibraryAudioDataSource *audioDataSource = (VLCLibraryAudioDataSource *)self.collectionView.dataSource;
+    const id<NSCollectionViewDataSource> dataSource = self.collectionView.dataSource;
 
+    if ([dataSource isKindOfClass:VLCLibraryAudioDataSource.class]) {
+        VLCLibraryAudioDataSource * const audioDataSource = (VLCLibraryAudioDataSource *)dataSource;
         // Add detail view to the attributes set -- detail view about to be shown
         switch(audioDataSource.audioLibrarySegment) {
             case VLCAudioLibraryArtistsSegment:
@@ -262,12 +280,10 @@ static CVReturn detailViewAnimationCallback(CVDisplayLinkRef displayLink,
                 [layoutAttributesArray addObject:[self layoutAttributesForSupplementaryViewOfKind:VLCLibraryCollectionViewMediaItemSupplementaryDetailViewKind atIndexPath:self.selectedIndexPath]];
                 break;
         }
-
-    } else if ([self.collectionView.dataSource isKindOfClass:[VLCLibraryAudioGroupDataSource class]]) {
+    } else if ([dataSource isKindOfClass:VLCLibraryAudioGroupDataSource.class]) {
         [layoutAttributesArray addObject:[self layoutAttributesForSupplementaryViewOfKind:VLCLibraryCollectionViewAlbumSupplementaryDetailViewKind atIndexPath:self.selectedIndexPath]];
-
-    } else if ([self.collectionView.dataSource isKindOfClass:[VLCLibraryVideoContainerViewDataSource class]]) {
-        VLCLibraryVideoContainerViewDataSource *videoDataSource = (VLCLibraryVideoContainerViewDataSource *)self.collectionView.dataSource;
+    } else if ([dataSource isKindOfClass:VLCLibraryHomeViewVideoContainerViewDataSource.class] ||
+               [dataSource isKindOfClass:VLCLibraryVideoDataSource.class]) {
         [layoutAttributesArray addObject:[self layoutAttributesForSupplementaryViewOfKind:VLCLibraryCollectionViewMediaItemSupplementaryDetailViewKind atIndexPath:self.selectedIndexPath]];
     }
 
@@ -282,13 +298,13 @@ static CVReturn detailViewAnimationCallback(CVDisplayLinkRef displayLink,
     if ([elementKind isEqualToString:VLCLibraryCollectionViewAudioGroupSupplementaryDetailViewKind]) {
 
         isLibrarySupplementaryView = YES;
-        _animationType = VLCExpandAnimationTypeLarge;
+        _animationType = self.scrollDirection == NSCollectionViewScrollDirectionVertical ? VLCExpandAnimationTypeVerticalLarge : VLCExpandAnimationTypeHorizontalLarge;
 
     } else if ([elementKind isEqualToString:VLCLibraryCollectionViewAlbumSupplementaryDetailViewKind] ||
                [elementKind isEqualToString:VLCLibraryCollectionViewMediaItemSupplementaryDetailViewKind]) {
 
         isLibrarySupplementaryView = YES;
-        _animationType = VLCExpandAnimationTypeDefault;
+        _animationType = self.scrollDirection == NSCollectionViewScrollDirectionVertical ? VLCExpandAnimationTypeVerticalMedium : VLCExpandAnimationTypeHorizontalMedium;
     }
 
     if(isLibrarySupplementaryView) {
@@ -298,11 +314,24 @@ static CVReturn detailViewAnimationCallback(CVDisplayLinkRef displayLink,
                   @"Failed to create NSCollectionViewLayoutAttributes for view of kind %@.",
                   elementKind);
 
-        float selectedItemFrameMaxY = _selectedIndexPath == nil ? 0 : NSMaxY([[self layoutAttributesForItemAtIndexPath:_selectedIndexPath] frame]);
-        detailViewAttributes.frame = NSMakeRect(NSMinX(self.collectionView.frame) + self.minimumInteritemSpacing,
-                                                selectedItemFrameMaxY + VLCLibraryUIUnits.mediumSpacing,
-                                                self.collectionViewContentSize.width - (self.minimumInteritemSpacing * 2),
-                                                [self currentAnimationStep]);
+        const NSRect selectedItemFrame = [[self layoutAttributesForItemAtIndexPath:_selectedIndexPath] frame];
+
+        if (self.scrollDirection == NSCollectionViewScrollDirectionVertical) {
+            const float selectedItemFrameMaxY = _selectedIndexPath == nil ? 0 : NSMaxY(selectedItemFrame);
+            detailViewAttributes.frame = NSMakeRect(NSMinX(self.collectionView.frame) + self.minimumInteritemSpacing,
+                                                    selectedItemFrameMaxY + VLCLibraryUIUnits.mediumSpacing,
+                                                    self.collectionViewContentSize.width - (self.minimumInteritemSpacing * 2),
+                                                    [self currentAnimationStep]);
+
+        } else if (self.scrollDirection == NSCollectionViewScrollDirectionHorizontal) {
+            const float selectedItemFrameMinY = _selectedIndexPath == nil ? 0 : NSMinY(selectedItemFrame);
+            const float selectedItemFrameMaxX = _selectedIndexPath == nil ? 0 : NSMaxX(selectedItemFrame);
+            const float selectedItemFrameHeight = _selectedIndexPath == nil ? 0 : selectedItemFrame.size.height;
+            detailViewAttributes.frame = NSMakeRect(selectedItemFrameMaxX + self.minimumInteritemSpacing,
+                                                    selectedItemFrameMinY,
+                                                    [self currentAnimationStep],
+                                                    selectedItemFrameHeight);
+        }
 
         return detailViewAttributes;
     }
@@ -344,8 +373,16 @@ static CVReturn detailViewAnimationCallback(CVDisplayLinkRef displayLink,
 
         NSRect selectedItemFrame = selectedItemLayoutAttributes.frame;
 
-        if (NSMinY(attributesFrame) > (NSMaxY(selectedItemFrame))) {
+        if (self.scrollDirection == NSCollectionViewScrollDirectionVertical &&
+            NSMinY(attributesFrame) > (NSMaxY(selectedItemFrame))) {
+
             attributesFrame.origin.y += [self currentAnimationStep] + VLCLibraryUIUnits.mediumSpacing;
+
+        } else if (self.scrollDirection == NSCollectionViewScrollDirectionHorizontal &&
+                   NSMinX(attributesFrame) > (NSMaxX(selectedItemFrame))) {
+
+            attributesFrame.origin.y += [self currentAnimationStep] + VLCLibraryUIUnits.mediumSpacing;
+            attributesFrame.origin.x += [self currentAnimationStep] + VLCLibraryUIUnits.mediumSpacing;
         }
     }
 
@@ -358,11 +395,9 @@ static CVReturn detailViewAnimationCallback(CVDisplayLinkRef displayLink,
     if (type == VLCDetailViewAnimationTypeExpand) {
         _animationIsCollapse = NO;
         _animationIndex = kWrapAroundValue;
-        _lastHeightIndex = kAnimationSteps - 1;
     } else {
         _animationIsCollapse = YES;
         _animationIndex = kAnimationSteps;
-        _lastHeightIndex = 0;
     }
 
     _detailViewIsAnimating = YES;

@@ -22,8 +22,17 @@
 
 #import "VLCLibraryUIUnits.h"
 
+#import "extensions/NSWindow+VLCAdditions.h"
+
 #import "library/VLCLibraryCollectionViewFlowLayout.h"
 #import "library/VLCLibraryCollectionViewItem.h"
+#import "library/VLCLibraryWindow.h"
+
+#import "main/VLCMain.h"
+
+#import "views/VLCBottomBarView.h"
+
+#import "windows/controlsbar/VLCControlsBarCommon.h"
 
 @implementation VLCLibraryUIUnits
 
@@ -62,9 +71,19 @@
     return 25;
 }
 
++ (const CGFloat)mediumDetailSupplementaryViewCollectionViewWidth
+{
+    return 600;
+}
+
 + (const CGFloat)mediumDetailSupplementaryViewCollectionViewHeight
 {
     return 300;
+}
+
++ (const CGFloat)largeDetailSupplementaryViewCollectionViewWidth
+{
+    return 800;
 }
 
 + (const CGFloat)largeDetailSupplementaryViewCollectionViewHeight
@@ -149,19 +168,22 @@
     return NSMakeSize(itemWidth, itemHeight);
 }
 
-+ (const CGFloat)carouselViewItemViewWidth
++ (const CGFloat)carouselViewVideoItemViewWidth
 {
-    return 300;
+    return self.carouselViewItemViewHeight / 9 * 16;
 }
 
-+ (const CGFloat)carouselViewVideoItemViewHeight
++ (const CGFloat)carouselViewItemViewHeight
 {
-    return VLCLibraryUIUnits.carouselViewItemViewWidth / 16 * 9;
+    return 180;
 }
 
 + (const NSEdgeInsets)libraryViewScrollViewContentInsets
 {
-    return NSEdgeInsetsMake(VLCLibraryUIUnits.mediumSpacing,
+    VLCLibraryWindow * const libraryWindow = VLCMain.sharedInstance.libraryWindow;
+    const CGFloat toolbarHeight = libraryWindow.titlebarHeight;
+
+    return NSEdgeInsetsMake(VLCLibraryUIUnits.mediumSpacing + toolbarHeight,
                             VLCLibraryUIUnits.mediumSpacing,
                             VLCLibraryUIUnits.mediumSpacing,
                             VLCLibraryUIUnits.mediumSpacing);
@@ -169,8 +191,11 @@
 
 + (const NSEdgeInsets)libraryViewScrollViewScrollerInsets
 {
+    VLCLibraryWindow * const libraryWindow = VLCMain.sharedInstance.libraryWindow;
+    const CGFloat toolbarHeight = libraryWindow.titlebarHeight;
+
     const NSEdgeInsets contentInsets = [self libraryViewScrollViewContentInsets];
-    return NSEdgeInsetsMake(-contentInsets.top,
+    return NSEdgeInsetsMake(-contentInsets.top + toolbarHeight,
                             -contentInsets.left,
                             -contentInsets.bottom,
                             -contentInsets.right);
@@ -182,6 +207,21 @@
 }
 
 + (const CGFloat)librarySplitViewMainViewMinimumWidth
+{
+    return 400.;
+}
+
++ (const CGFloat)libraryWindowControlsBarHeight
+{
+    return 48.;
+}
+
++ (const CGFloat)libraryWindowNavSidebarMaxWidth
+{
+    return 300.;
+}
+
++ (const CGFloat)libraryWindowPlaylistSidebarMaxWidth
 {
     return 400.;
 }

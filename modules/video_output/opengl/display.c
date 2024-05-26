@@ -136,16 +136,6 @@ static const struct vlc_display_operations ops = {
     .update_format = UpdateFormat,
 };
 
-static void
-FlipVerticalAlign(struct vout_display_placement *dp)
-{
-    /* Reverse vertical alignment as the GL tex are Y inverted */
-    if (dp->align.vertical == VLC_VIDEO_ALIGN_TOP)
-        dp->align.vertical = VLC_VIDEO_ALIGN_BOTTOM;
-    else if (dp->align.vertical == VLC_VIDEO_ALIGN_BOTTOM)
-        dp->align.vertical = VLC_VIDEO_ALIGN_TOP;
-}
-
 static void PlacePicture(vout_display_t *vd, vout_display_place_t *place,
                          struct vout_display_placement dp)
 {
@@ -166,9 +156,8 @@ static void PlacePicture(vout_display_t *vd, vout_display_place_t *place,
         dp.height = width;
     }
 
-    FlipVerticalAlign(&dp);
-
     vout_display_PlacePicture(place, &source, &dp);
+    place->y = dp.height - (place->y + place->height);
 
     if (ORIENT_IS_SWAP(transform))
     {
@@ -302,8 +291,8 @@ static void PictureRender (vout_display_t *vd, picture_t *pic,
         sys->vt.Flush();
         if (sys->place_changed)
         {
-            vout_display_opengl_SetOutputSize(sys->vgl, sys->place.width,
-                                                        sys->place.height);
+            vout_display_opengl_SetOutputSize(sys->vgl, vd->cfg->display.width,
+                                                        vd->cfg->display.height);
             vout_display_opengl_Viewport(sys->vgl, sys->place.x, sys->place.y,
                                          sys->place.width, sys->place.height);
             sys->place_changed = false;
@@ -333,19 +322,11 @@ static int Control (vout_display_t *vd, int query)
     {
 
       case VOUT_DISPLAY_CHANGE_DISPLAY_SIZE:
-      case VOUT_DISPLAY_CHANGE_DISPLAY_FILLED:
-      case VOUT_DISPLAY_CHANGE_ZOOM:
-      {
-        struct vout_display_placement dp = vd->cfg->display;
-
-        PlacePicture(vd, &sys->place, dp);
-        sys->place_changed = true;
-        vlc_gl_Resize (sys->gl, dp.width, dp.height);
-        return VLC_SUCCESS;
-      }
-
+        vlc_gl_Resize (sys->gl, vd->cfg->display.width, vd->cfg->display.height);
+        // fallthrough
       case VOUT_DISPLAY_CHANGE_SOURCE_ASPECT:
       case VOUT_DISPLAY_CHANGE_SOURCE_CROP:
+      case VOUT_DISPLAY_CHANGE_SOURCE_PLACE:
       {
         struct vout_display_placement dp = vd->cfg->display;
 

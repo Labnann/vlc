@@ -15,10 +15,10 @@
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
-import QtQuick 2.12
-import QtQuick.Layouts 1.12
-import QtQuick.Templates 2.12 as T
-import QtGraphicalEffects 1.12
+import QtQuick
+import QtQuick.Layouts
+import QtQuick.Templates as T
+import Qt5Compat.GraphicalEffects
 
 import org.videolan.vlc 0.1
 
@@ -50,7 +50,7 @@ T.Pane {
     contentHeight: volumeWidget.implicitHeight
 
     Keys.priority: Keys.AfterItem
-    Keys.onPressed: Navigation.defaultKeyAction(event)
+    Keys.onPressed: (event) => Navigation.defaultKeyAction(event)
 
     RowLayout {
         id: volumeWidget
@@ -63,7 +63,7 @@ T.Pane {
 
             focus: true
             paintOnly: root.paintOnly
-            iconText:
+            text:
                 if( _player.muted )
                     VLCIcons.volume_muted
                 else if ( _player.volume === 0 )
@@ -74,7 +74,7 @@ T.Pane {
                     VLCIcons.volume_medium
                 else
                     VLCIcons.volume_high
-            text: I18n.qtr("Mute")
+            description: qsTr("Mute")
             onClicked: Player.muted = !Player.muted
 
             Accessible.onIncreaseAction: {
@@ -126,9 +126,9 @@ T.Pane {
                 return Math.round(Player.volume * 100) + "%"
             }
 
-            Accessible.name: I18n.qtr("Volume")
+            Accessible.name: qsTr("Volume")
 
-            Keys.onPressed: {
+            Keys.onPressed: (event) => {
                 if (KeyHelper.matchOk(event)) {
                     event.accepted = true
 
@@ -138,7 +138,7 @@ T.Pane {
                 }
             }
 
-            Keys.onReleased: {
+            Keys.onReleased: (event) => {
                 if (_keyPressed === false)
                     return
 
@@ -182,7 +182,7 @@ T.Pane {
                 target: Player
                 enabled: !paintOnly
 
-                onVolumeChanged: volControl._syncVolumeWithPlayer()
+                function onVolumeChanged() { volControl._syncVolumeWithPlayer() }
             }
 
             Binding on toolTip.visible {
@@ -193,12 +193,12 @@ T.Pane {
             Navigation.leftItem: volumeBtn
             Navigation.parentItem: root
 
-            Keys.onUpPressed: {
+            Keys.onUpPressed: (event) => {
                 Player.muted = false
                 Player.setVolumeUp()
             }
 
-            Keys.onDownPressed: {
+            Keys.onDownPressed: (event) => {
                 Player.muted = false
                 Player.setVolumeDown()
             }
@@ -238,7 +238,7 @@ T.Pane {
 
                     anchors.margins: -(VLCStyle.dp(4, VLCStyle.scale))
 
-                    onPressed: {
+                    onPressed: (mouse) => {
                         mouse.accepted = false
 
                         if (mouse.modifiers === Qt.ShiftModifier)
@@ -256,7 +256,7 @@ T.Pane {
 
                 acceptedButtons: (Qt.LeftButton | Qt.RightButton)
 
-                onPressed: {
+                onPressed: (mouse) => {
                     if (root.paintOnly) {
                         mouse.accepted = true
                         return
@@ -273,9 +273,12 @@ T.Pane {
                     adjustVolume(mouse)
                 }
 
-                onPositionChanged: if (mouse.buttons & Qt.RightButton) adjustVolume(mouse)
+                onPositionChanged: (mouse) => {
+                    if (mouse.buttons & Qt.RightButton)
+                        adjustVolume(mouse)
+                }
 
-                onWheel: {
+                onWheel: (wheel) => {
                     let delta = 0, fineControl = false
 
                     if ((Math.abs(wheel.pixelDelta.x) % 120 > 0) || (Math.abs(wheel.pixelDelta.y) % 120 > 0)) {

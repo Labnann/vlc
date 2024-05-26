@@ -16,12 +16,11 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
 
-import QtQuick 2.12
-import QtQuick.Controls 2.12
-import QtQuick.Layouts 1.12
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
 
 import org.videolan.vlc 0.1
-import org.videolan.compat 0.1
 
 import "qrc:///widgets/" as Widgets
 import "qrc:///style/"
@@ -50,7 +49,7 @@ AbstractButton {
 
     // Settings
 
-    text: I18n.qtr("Open player")
+    text: qsTr("Open player")
 
     padding: VLCStyle.focus_border
 
@@ -58,7 +57,7 @@ AbstractButton {
 
     // Keys
 
-    Keys.onPressed: {
+    Keys.onPressed: (event) => {
         if (KeyHelper.matchOk(event)) {
             event.accepted = true
 
@@ -68,7 +67,7 @@ AbstractButton {
         }
     }
 
-    Keys.onReleased: {
+    Keys.onReleased: (event) => {
         if (_keyPressed === false)
             return
 
@@ -95,38 +94,40 @@ AbstractButton {
     contentItem: RowLayout {
         spacing: VLCStyle.margin_xsmall
 
-        Widgets.ScaledImage {
+        Image {
             id: coverImage
 
             Layout.fillHeight: true
-            Layout.preferredWidth: root.height
+            Layout.preferredWidth: height
 
             source: {
                 if (!paintOnly && Player.artwork && Player.artwork.toString())
-                    return Player.artwork
+                    return VLCAccessImage.uri(Player.artwork)
                 else
                     return VLCStyle.noArtAlbumCover
             }
+
+            sourceSize.height: root.height * MainCtx.screen.devicePixelRatio
 
             fillMode: Image.PreserveAspectFit
 
             asynchronous: true
 
             Accessible.role: Accessible.Graphic
-            Accessible.name: I18n.qtr("Cover")
+            Accessible.name: qsTr("Cover")
 
             ToolTip.visible: infoColumn.width < infoColumn.implicitWidth
                              && (root.hovered || root.visualFocus)
             ToolTip.delay: VLCStyle.delayToolTipAppear
-            ToolTip.text: I18n.qtr("%1\n%2\n%3").arg(titleLabel.text)
+            ToolTip.text: qsTr("%1\n%2\n%3").arg(titleLabel.text)
                                                 .arg(artistLabel.text)
                                                 .arg(progressIndicator.text)
 
             Widgets.DefaultShadow {
                 anchors.centerIn: coverImage
 
-                width: coverImage.paintedWidth
-                height: coverImage.paintedHeight
+                sourceItem: coverImage
+
             }
         }
 
@@ -149,7 +150,7 @@ AbstractButton {
 
                 text: {
                     if (paintOnly)
-                        I18n.qtr("Title")
+                        qsTr("Title")
                     else
                         Player.title
                 }
@@ -162,14 +163,14 @@ AbstractButton {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
 
-                BindingCompat on visible {
+                Binding on visible {
                     delayed: (MainCtx.qtVersion() < MainCtx.qtVersionCheck(5, 15, 8))
                     value: (infoColumn.height > infoColumn.implicitHeight) && (artistLabel.text.length > 0)
                 }
 
                 text: {
                     if (paintOnly)
-                        I18n.qtr("Artist")
+                        qsTr("Artist")
                     else
                         Player.artist
                 }

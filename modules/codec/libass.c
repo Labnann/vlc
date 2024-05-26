@@ -388,7 +388,6 @@ static int DecodeBlock( decoder_t *p_dec, block_t *p_block )
         p_spu->i_start = p_block->i_pts;
         p_spu->i_stop = __MAX( p_sys->i_max_stop, p_block->i_pts + p_block->i_length );
         p_spu->b_ephemer = true;
-        p_spu->b_absolute = true;
 
         p_sys->i_max_stop = p_spu->i_stop;
 
@@ -499,6 +498,7 @@ static void SubpictureUpdate( subpicture_t *p_subpic,
         r = subpicture_region_New( &fmt_region );
         if( !r )
             break;
+        r->b_absolute = true;
         r->i_x = region[i].x0;
         r->i_y = region[i].y0;
         r->i_align = SUBPICTURE_ALIGN_TOP | SUBPICTURE_ALIGN_LEFT;
@@ -679,8 +679,8 @@ static void RegionDraw( subpicture_region_t *p_region, ASS_Image *p_img )
     const plane_t *p = &p_region->p_picture->p[0];
     const int i_x = p_region->i_x;
     const int i_y = p_region->i_y;
-    const int i_width  = p_region->fmt.i_width;
-    const int i_height = p_region->fmt.i_height;
+    const int i_width  = p_region->p_picture->format.i_width;
+    const int i_height = p_region->p_picture->format.i_height;
 
     memset( p->p_pixels, 0x00, p->i_pitch * p->i_visible_lines );
     for( ; p_img != NULL; p_img = p_img->next )

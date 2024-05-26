@@ -35,6 +35,8 @@
 #include "qt.hpp"
 #include "util/singleton.hpp"
 
+Q_MOC_INCLUDE("maininterface/mainctx.hpp")
+
 class DialogId
 {
     Q_GADGET

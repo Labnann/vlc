@@ -15,14 +15,13 @@
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
-import QtQuick 2.12
-import QtQuick.Controls 2.12
-import QtQuick.Templates 2.12 as T
-import QtQuick.Layouts 1.12
-import QtQml.Models 2.12
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Templates as T
+import QtQuick.Layouts
+import QtQml.Models
 
 import org.videolan.vlc 0.1
-import org.videolan.compat 0.1
 
 import "qrc:///style/"
 import "qrc:///widgets/" as Widgets
@@ -38,7 +37,7 @@ FocusScope {
     // The wise thing to do would be to not
     // delay if the sizes are ready.
 
-    BindingCompat on Layout.minimumWidth {
+    Binding on Layout.minimumWidth {
         delayed: true
         when: controlLayout._componentCompleted
         value: {
@@ -62,7 +61,7 @@ FocusScope {
         }
     }
 
-    BindingCompat on Layout.maximumWidth {
+    Binding on Layout.maximumWidth {
         delayed: true
         when: controlLayout._componentCompleted
         value: {
@@ -82,7 +81,9 @@ FocusScope {
 
     property alias alignment: repeater.alignment
 
-    property var altFocusAction: Navigation.defaultNavigationUp
+
+    ///@type {function}
+    required property var altFocusAction
 
     readonly property ColorContext colorContext: ColorContext {
         id: theme
@@ -135,7 +136,7 @@ FocusScope {
             return
 
         if (activeFocus && (!visible || model.count === 0))
-            altFocusAction()
+            controlLayout.altFocusAction()
     }
 
     // Children

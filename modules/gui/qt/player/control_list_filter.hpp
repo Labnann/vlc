@@ -24,6 +24,10 @@
 // Qt includes
 #include <QSortFilterProxyModel>
 
+Q_MOC_INCLUDE("maininterface/mainctx.hpp")
+Q_MOC_INCLUDE("player/player_controller.hpp")
+Q_MOC_INCLUDE("player/control_list_model.hpp")
+
 // Forward declarations
 class PlayerController;
 class MainCtx;
@@ -31,6 +35,8 @@ class ControlListModel;
 
 class ControlListFilter : public QSortFilterProxyModel
 {
+    using QSortFilterProxyModel::setSourceModel;
+
     Q_OBJECT
 
     Q_PROPERTY(ControlListModel* sourceModel READ sourceModel WRITE setSourceModel NOTIFY sourceModelChanged1 FINAL)
@@ -41,6 +47,7 @@ public:
     explicit ControlListFilter(QObject * parent = nullptr);
 
     void setSourceModel(ControlListModel* sourceModel);
+
     ControlListModel* sourceModel() const;
 
 protected: // QSortFilterProxyModel reimplementation

@@ -21,6 +21,8 @@
  *****************************************************************************/
 
 #import "VLCLibraryCollectionViewSupplementaryDetailView.h"
+
+#import "library/VLCLibraryUIUnits.h"
 #import "views/VLCSubScrollView.h"
 
 static const CGFloat kArrowHeight = 20.;
@@ -47,12 +49,21 @@ static const CGFloat kBackgroundCornerRadius = 10.;
         _arrowSize = NSMakeSize(kArrowWidth, kArrowHeight);
     }
 
-    const NSRect selectedItemFrame = _selectedItem.view.frame;
+    if (_layoutScrollDirection == NSCollectionViewScrollDirectionVertical) {
+        [self drawBackgroundWithTopArrow];
+    } else if (_layoutScrollDirection == NSCollectionViewScrollDirectionHorizontal) {
+        [self drawBackgroundWithLeftArrow];
+    }
+}
 
+- (void)drawBackgroundWithTopArrow
+{
+    const NSRect selectedItemFrame = _selectedItem.view.frame;
     const NSPoint itemCenterPoint = NSMakePoint(NSMinX(selectedItemFrame) + NSWidth(selectedItemFrame) / 2,
                                                 NSMinY(selectedItemFrame) + NSHeight(selectedItemFrame) / 2);
     const NSRect backgroundRect = NSMakeRect(NSMinX(self.bounds),
-                                             NSMinY(self.bounds), NSWidth(self.bounds) + 2,
+                                             NSMinY(self.bounds),
+                                             NSWidth(self.bounds) + 2,
                                              NSHeight(self.bounds) - _arrowSize.height);
     const CGFloat backgroundTop = NSMaxY(backgroundRect);
     const CGFloat backgroundLeft = NSMinX(backgroundRect);
@@ -76,7 +87,45 @@ static const CGFloat kBackgroundCornerRadius = 10.;
                    controlPoint2:NSMakePoint(itemCenterPoint.x + _arrowSize.width / 6, backgroundTop)];
 
     [backgroundPath closePath];
+    [self colorBackground:backgroundPath];
+}
 
+- (void)drawBackgroundWithLeftArrow
+{
+    const NSRect selectedItemFrame = _selectedItem.view.frame;
+    const NSPoint itemCenterPoint = NSMakePoint(NSMinX(selectedItemFrame) + NSWidth(selectedItemFrame) / 2,
+                                                NSMinY(selectedItemFrame) + NSHeight(selectedItemFrame) / 2);
+    const NSRect backgroundRect = NSMakeRect(NSMinX(self.bounds) + _arrowSize.height,
+                                             NSMinY(self.bounds),
+                                             NSWidth(self.bounds) - _arrowSize.height,
+                                             NSHeight(self.bounds));
+    const CGFloat backgroundBottom = NSMinY(backgroundRect);
+    const CGFloat backgroundLeft = NSMinX(backgroundRect);
+
+    const NSPoint arrowBottomPoint = NSMakePoint(backgroundLeft, itemCenterPoint.y + _arrowSize.width / 2);
+    const NSPoint arrowLeftMostPoint = NSMakePoint(backgroundLeft - kArrowHeight + 1, itemCenterPoint.y);
+    const NSPoint arrowTopPoint = NSMakePoint(backgroundLeft, itemCenterPoint.y - _arrowSize.width / 2);
+
+    const NSPoint bottomLeftCorner = NSMakePoint(backgroundLeft, backgroundBottom);
+    const NSPoint bottomLeftCornerAfterCurve = NSMakePoint(backgroundLeft, backgroundBottom + kBackgroundCornerRadius);
+
+    const NSBezierPath *backgroundPath = [NSBezierPath bezierPathWithRoundedRect:backgroundRect xRadius:kBackgroundCornerRadius yRadius:kBackgroundCornerRadius];
+
+    [backgroundPath moveToPoint:bottomLeftCornerAfterCurve];
+    [backgroundPath lineToPoint:arrowBottomPoint];
+    [backgroundPath curveToPoint:arrowLeftMostPoint
+                   controlPoint1:NSMakePoint(backgroundLeft, itemCenterPoint.y + _arrowSize.width / 6)
+                   controlPoint2:NSMakePoint(backgroundLeft - _arrowSize.height, itemCenterPoint.y + kArrowTipRadius)];
+    [backgroundPath curveToPoint:arrowTopPoint
+                   controlPoint1:NSMakePoint(backgroundLeft - _arrowSize.height, itemCenterPoint.y - kArrowTipRadius)
+                   controlPoint2:NSMakePoint(backgroundLeft, itemCenterPoint.y - _arrowSize.width / 6)];
+
+    [backgroundPath closePath];
+    [self colorBackground:backgroundPath];
+}
+
+- (void)colorBackground:(const NSBezierPath*)backgroundPath
+{
     //[[NSColor.gridColor colorWithAlphaComponent:self.container.alphaValue] setFill];
     [NSColor.gridColor setFill];
     [backgroundPath fill];
@@ -105,16 +154,43 @@ static const CGFloat kBackgroundCornerRadius = 10.;
     _internalScrollView.parentScrollView = parentScrollView;
 }
 
-- (void)setRepresentedItem:(VLCLibraryRepresentedItem *)representedItem
+- (BOOL)validConstraintProps
 {
-    _representedItem = representedItem;
-    [self updateRepresentation];
+    return _contentViewTopConstraint != nil &&
+           _contentViewLeftConstraint != nil &&
+           _contentViewRightConstraint != nil &&
+           _contentViewBottomConstraint != nil;
+}
+
+- (void)setLayoutScrollDirection:(NSCollectionViewScrollDirection)layoutScrollDirection
+{
+    _layoutScrollDirection = layoutScrollDirection;
+
+    if (_layoutScrollDirection == NSCollectionViewScrollDirectionVertical && [self validConstraintProps]) {
+        _contentViewTopConstraint.constant = kArrowHeight + [VLCLibraryUIUnits mediumSpacing];
+        _contentViewBottomConstraint.constant = [VLCLibraryUIUnits mediumSpacing];
+        _contentViewLeftConstraint.constant = [VLCLibraryUIUnits mediumSpacing];
+        _contentViewRightConstraint.constant = [VLCLibraryUIUnits mediumSpacing];
+    } else if (_layoutScrollDirection == NSCollectionViewScrollDirectionHorizontal  && [self validConstraintProps]) {
+        _contentViewTopConstraint.constant = [VLCLibraryUIUnits mediumSpacing];
+        _contentViewBottomConstraint.constant = [VLCLibraryUIUnits mediumSpacing];
+        _contentViewLeftConstraint.constant = kArrowHeight + [VLCLibraryUIUnits mediumSpacing];
+        _contentViewRightConstraint.constant = [VLCLibraryUIUnits mediumSpacing];
+    }
+
+    self.needsDisplay = YES;
 }
 
 - (void)updateRepresentation
 {
     [self doesNotRecognizeSelector:_cmd];
     return;
+}
+
+- (void)setRepresentedItem:(VLCLibraryRepresentedItem *)representedItem
+{
+    _representedItem = representedItem;
+    [self updateRepresentation];
 }
 
 @end

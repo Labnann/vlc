@@ -46,10 +46,12 @@ typedef struct
 {
     const char   *name;
     DXGI_FORMAT  formatTexture;
+    DXGI_FORMAT  alphaTexture;
     vlc_fourcc_t fourcc;
     uint8_t      bitsPerChannel;
     uint8_t      widthDenominator;
     uint8_t      heightDenominator;
+    uint8_t      bitsForAlpha;
     uint8_t      resourceFactor; // the plane depth doesn't match the resource depth
     DXGI_FORMAT  resourceFormat[DXGI_MAX_SHADER_VIEW];
 } d3d_format_t;
@@ -63,8 +65,8 @@ UINT DxgiResourceCount(const d3d_format_t *);
 
 bool DxgiIsRGBFormat(const d3d_format_t *);
 
-#define DXGI_RGB_FORMAT  1
-#define DXGI_YUV_FORMAT  2
+#define DXGI_RGB_FORMAT    (1 << 0)
+#define DXGI_YUV_FORMAT    (1 << 1)
 
 #define DXGI_CHROMA_CPU 1
 #define DXGI_CHROMA_GPU 2

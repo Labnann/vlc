@@ -16,8 +16,8 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
 
-import QtQuick 2.12
-import QtQuick.Templates 2.12 as T
+import QtQuick
+import QtQuick.Templates as T
 
 import org.videolan.vlc 0.1
 
@@ -30,7 +30,7 @@ PopupIconToolButton {
 
     popup.width: VLCStyle.dp(256, VLCStyle.scale)
 
-    text: I18n.qtr("Playback Speed")
+    text: qsTr("Playback Speed")
 
     popup.contentItem: P.PlaybackSpeed {
         colorContext.palette: root.colorContext.palette
@@ -47,8 +47,8 @@ PopupIconToolButton {
 
         font.pixelSize: VLCStyle.fontSize_normal
 
-        text: !root.paintOnly ? I18n.qtr("%1x").arg(+Player.rate.toFixed(2))
-                              : I18n.qtr("1x")
+        text: !root.paintOnly ? qsTr("%1x").arg(+Player.rate.toFixed(2))
+                              : qsTr("1x")
 
         color: root.color
     }

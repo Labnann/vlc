@@ -16,7 +16,7 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
 
-import QtQuick 2.12
+import QtQuick
 
 import org.videolan.vlc 0.1
 
@@ -24,7 +24,7 @@ import "qrc:///widgets/" as Widgets
 import "qrc:///style/"
 import "qrc:///player/" as Player
 
-Widgets.IconControlButton {
+Widgets.IconToolButton {
     id: root
 
     // Proprerties
@@ -44,11 +44,11 @@ Widgets.IconControlButton {
 
     // Settings
 
-    iconText: VLCIcons.audiosub
+    text: VLCIcons.audiosub
 
     enabled: menuLoader.status === Loader.Ready
 
-    text: I18n.qtr("Languages and tracks")
+    description: qsTr("Languages and tracks")
 
     // Events
 

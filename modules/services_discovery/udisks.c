@@ -29,6 +29,7 @@
 #include <vlc_common.h>
 #include <vlc_arrays.h>
 #include <vlc_threads.h>
+#include <vlc_poll.h>
 #include <vlc_plugin.h>
 #include <vlc_modules.h>
 #include <vlc_configuration.h>
@@ -101,8 +102,12 @@ static int human(uint64_t *i)
 {
     if (i == 0)
         return 0;
+
     unsigned exp = (stdc_bit_width(*i) - 1) / 10;
-    exp = (exp < ARRAY_SIZE(binary_prefixes)) ? exp : ARRAY_SIZE(binary_prefixes);
+
+    if (exp >= ARRAY_SIZE(binary_prefixes))
+        exp = ARRAY_SIZE(binary_prefixes) - 1;
+
     *i >>= (10 * exp);
     return exp;
 }

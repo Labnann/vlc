@@ -28,8 +28,7 @@
 #include "playlist/playlist_controller.hpp"
 
 #include "util/shared_input_item.hpp"
-#include "util/base_model_p.hpp"
-#include "util/locallistcacheloader.hpp"
+#include "util/locallistbasemodel.hpp"
 
 namespace
 {
@@ -158,17 +157,16 @@ bool ListCache<NetworkDeviceItemPtr>::compareItems(const NetworkDeviceItemPtr& a
 // NetworkDeviceModelPrivate
 
 class NetworkDeviceModelPrivate
-    : public BaseModelPrivateT<NetworkDeviceItemPtr>
-    , public LocalListCacheLoader<NetworkDeviceItemPtr>::ModelSource
+    : public LocalListBaseModelPrivate<NetworkDeviceItemPtr>
 {
     Q_DECLARE_PUBLIC(NetworkDeviceModel)
 public:
     NetworkDeviceModelPrivate(NetworkDeviceModel * pub)
-        : BaseModelPrivateT<NetworkDeviceItemPtr>(pub)
+        : LocalListBaseModelPrivate<NetworkDeviceItemPtr>(pub)
         , m_items(0, NetworkDeviceItemHash{}, NetworkDeviceItemEqual{})
     {}
 
-    NetworkDeviceModelLoader::ItemCompare getSortFunction() const
+    NetworkDeviceModelLoader::ItemCompare getSortFunction() const override
     {
         if (m_sortCriteria == "mrl")
         {
@@ -184,13 +182,6 @@ public:
             else
                 return descendingName;
         }
-    }
-
-    std::unique_ptr<ListCacheLoader<NetworkDeviceItemPtr>> createLoader() const override
-    {
-        return std::make_unique<NetworkDeviceModelLoader>(
-            this, m_searchPattern,
-            getSortFunction());
     }
 
     bool initializeModel() override
@@ -229,8 +220,10 @@ public:
             q->m_name += q->m_name.isEmpty() ? qfu( meta->longname ) : ", " + qfu( meta->longname );
             emit q->nameChanged();
 
-            auto mediaSource = vlc_media_source_provider_GetMediaSource( provider,
-                                                                        meta->name );
+            MediaSourcePtr mediaSource(
+                        vlc_media_source_provider_GetMediaSource(provider, meta->name)
+                        , false );
+
             if ( mediaSource == nullptr )
                 continue;
             std::unique_ptr<MediaTreeListener> l{ new MediaTreeListener(
@@ -240,6 +233,11 @@ public:
                 return false;
             m_listeners.push_back( std::move( l ) );
         }
+
+        //service discovery don't notify preparse end
+        m_loading = false;
+        emit q->loadingChanged();
+
         return m_listeners.empty() == false;
     }
 
@@ -293,7 +291,7 @@ public:
 
         if (dataChanged)
         {
-            m_modelRevision += 1;
+            m_revision += 1;
             invalidateCache();
         }
     }
@@ -303,8 +301,6 @@ public:
         bool dataChanged = false;
         for (const SharedInputItem& p_item : inputList)
         {
-            auto items = m_items;
-
             auto oldItem = std::make_shared<NetworkDeviceItem>(p_item, mediaSource);
             NetworkDeviceItemSet::iterator it = m_items.find(oldItem);
             if (it != m_items.end())
@@ -330,7 +326,7 @@ public:
 
                 if (!found)
                 {
-                    items.erase(it);
+                    m_items.erase(it);
                     dataChanged = true;
                 }
             }
@@ -338,17 +334,12 @@ public:
         }
         if (dataChanged)
         {
-            m_modelRevision += 1;
+            m_revision += 1;
             invalidateCache();
         }
     }
 
 public: //LocalListCacheLoader::ModelSource
-    size_t getModelRevision() const override
-    {
-        return m_modelRevision;
-    }
-
     std::vector<NetworkDeviceItemPtr> getModelData(const QString& pattern) const override
     {
         std::vector<NetworkDeviceItemPtr> items;
@@ -371,7 +362,6 @@ public: //LocalListCacheLoader::ModelSource
     }
 
 public:
-    size_t m_modelRevision = 0;
     NetworkDeviceItemSet m_items;
     std::vector<std::unique_ptr<MediaTreeListener>> m_listeners;
 };
@@ -569,10 +559,10 @@ bool NetworkDeviceModel::addAndPlay(const QModelIndexList& itemIdList)
 }
 
 /* Q_INVOKABLE */
-QVariantList NetworkDeviceModel::getItemsForIndexes(const QModelIndexList & indexes) const
+QVector<SharedInputItem> NetworkDeviceModel::getItemsForIndexes(const QModelIndexList & indexes) const
 {
     Q_D(const NetworkDeviceModel);
-    QVariantList items;
+    QVector<SharedInputItem> items;
 
     for (const QModelIndex & modelIndex : indexes)
     {
@@ -580,7 +570,7 @@ QVariantList NetworkDeviceModel::getItemsForIndexes(const QModelIndexList & inde
         if (!item)
             continue;
 
-        items.append(QVariant::fromValue(SharedInputItem(item->inputItem.get(), true)));
+        items.append(SharedInputItem(item->inputItem.get(), true));
     }
 
     return items;

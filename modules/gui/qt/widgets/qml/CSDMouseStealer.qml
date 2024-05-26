@@ -16,8 +16,8 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
 
-import QtQuick 2.15
-import QtQuick.Window 2.15
+import QtQuick
+import QtQuick.Window
 
 import org.videolan.vlc 0.1
 
@@ -25,12 +25,12 @@ Item {
     id: root
 
     property int csdSize: MainCtx.csdBorderSize
-    /* required */ property Item target: null
+    required property Item target
     property bool anchorInside: true
 
     //private
-    readonly property int _targetHeight: target ? target.height : 0
-    readonly property int _targetWidth: target ? target.width : 0
+    readonly property int _targetHeight: target?.height ?? 0
+    readonly property int _targetWidth: target?.width ?? 0
 
     readonly property int _edgeVtHeight: target ? (target.height - root.csdSize * 2) : 0
     readonly property int _edgeHzWidth:  target ? (target.width  - root.csdSize * 2) : 0
@@ -186,6 +186,9 @@ Item {
         }
 
         delegate: MouseArea {
+
+            required property var modelData
+
             x: modelData.x
             y: modelData.y
 

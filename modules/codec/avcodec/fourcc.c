@@ -251,6 +251,7 @@ static const struct vlc_avcodec_fourcc video_codecs[] =
     { VLC_CODEC_CLLC, AV_CODEC_ID_CLLC },
     { VLC_CODEC_MSS2, AV_CODEC_ID_MSS2 },
     { VLC_CODEC_VP9, AV_CODEC_ID_VP9 },
+    { VLC_CODEC_VP9ALPHA_ES, AV_CODEC_ID_VP9 },
 #if LIBAVCODEC_VERSION_CHECK( 57, 83, 101 )
     { VLC_CODEC_AV1, AV_CODEC_ID_AV1 },
 #endif
@@ -556,13 +557,18 @@ static const struct vlc_avcodec_fourcc spu_codecs[] =
     /* ffmpeg only: AV_CODEC_ID_ASS */
 };
 
-bool GetFfmpegCodec( enum es_format_category_e cat, vlc_fourcc_t i_fourcc,
+bool GetFfmpegCodec( const es_format_t *es,
                      enum AVCodecID *pi_ffmpeg_codec, const char **ppsz_name )
 {
     const struct vlc_avcodec_fourcc *base;
     size_t count;
 
-    switch( cat )
+    if (es->i_codec == VLC_CODEC_VP8 && es->i_level != 0 && es->i_level != -1) // contains alpha extradata
+        return false;
+    if (es->i_codec == VLC_CODEC_VP9 && es->i_level != 0 && es->i_level != -1) // contains alpha extradata
+        return false;
+
+    switch( es->i_cat )
     {
         case VIDEO_ES:
             base = video_codecs;
@@ -581,7 +587,7 @@ bool GetFfmpegCodec( enum es_format_category_e cat, vlc_fourcc_t i_fourcc,
             count = 0;
     }
 
-    i_fourcc = vlc_fourcc_GetCodec( cat, i_fourcc );
+    vlc_fourcc_t i_fourcc = vlc_fourcc_GetCodec( es->i_cat, es->i_codec );
 
     for( size_t i = 0; i < count; i++ )
     {
@@ -590,7 +596,7 @@ bool GetFfmpegCodec( enum es_format_category_e cat, vlc_fourcc_t i_fourcc,
             if( pi_ffmpeg_codec != NULL )
                 *pi_ffmpeg_codec = base[i].i_codec;
             if( ppsz_name )
-                *ppsz_name = vlc_fourcc_GetDescription( cat, i_fourcc );
+                *ppsz_name = vlc_fourcc_GetDescription( es->i_cat, i_fourcc );
             return true;
         }
     }

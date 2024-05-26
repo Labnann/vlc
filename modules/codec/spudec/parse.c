@@ -108,7 +108,7 @@ static void ParsePXCTLI( decoder_t *p_dec, const subpicture_data_t *p_spu_data,
                          subpicture_region_t *p_region )
 {
     plane_t *p_plane = &p_region->p_picture->p[0];
-    video_palette_t *p_palette = p_region->fmt.p_palette;
+    video_palette_t *p_palette = p_region->p_picture->format.p_palette;
 
     if( !p_dec->fmt_in->subs.spu.b_palette )
         return;
@@ -870,6 +870,7 @@ static int Render( decoder_t *p_dec, subpicture_t *p_spu,
     }
     vlc_spu_regions_push(&p_spu->regions, p_region);
 
+    p_region->b_absolute = true;
     p_region->i_x = p_spu_properties->i_x;
     p_region->i_y = p_spu_properties->i_y + p_spu_data->i_y_top_offset;
     p_p = p_region->p_picture->p->p_pixels;

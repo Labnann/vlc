@@ -1,6 +1,6 @@
 project('VLC', ['c', 'cpp'],
     version: '4.0.0-dev',
-    default_options: ['c_std=gnu11', 'cpp_std=c++14'],
+    default_options: ['c_std=gnu17', 'cpp_std=c++17'],
     meson_version: '>=0.60.0')
 
 vlc_copyright_years = '1996-2018'
@@ -116,6 +116,8 @@ foreach d : feature_defines
     vlc_conf_prefix = vlc_conf_prefix + '#define @0@ @1@\n'.format(d.get(0), d.get(1))
 endforeach
 
+vlc_tests = []
+
 #
 # SIMD support
 #
@@ -206,6 +208,7 @@ endif
 
 check_c_headers = [
     ['stdbit.h'],
+    ['stdckdint.h'],
     ['arpa/inet.h'],
     ['threads.h'],
     ['netinet/tcp.h'],
@@ -266,6 +269,9 @@ endforeach
 
 if not cdata.has('HAVE_STDBIT_H')
     list_inc_dirs += 'compat/stdbit'
+endif
+if not cdata.has('HAVE_STDCKDINT_H')
+    list_inc_dirs += 'compat/stdckdint'
 endif
 vlc_include_dirs = include_directories(list_inc_dirs)
 
@@ -357,12 +363,12 @@ windows_version_test = '''
             prefix: '#include <_mingw.h>')
 
         if mingw_version_major == ''
-            error('Cannot compile with MinGW, use MinGW-w64 >= 5.0 instead.')
+            error('Cannot compile with MinGW, use MinGW-w64 >= 6.0 instead.')
         endif
 
-        # Check that MinGW w64 is at least 5.0
-        if mingw_version_major.to_int() < 5
-            error('MinGW-w64 5.0 or higher required!')
+        # Check that MinGW w64 is at least 6.0
+        if mingw_version_major.to_int() < 6
+            error('MinGW-w64 6.0 or higher required!')
         endif
 
         have_mingw = true
@@ -483,11 +489,16 @@ add_project_arguments(cc.get_supported_arguments([
 if get_option('extra_checks')
     add_project_arguments(cc.get_supported_arguments([
         '-Werror=missing-field-initializers',
-        '-Werror=format'
+        '-Werror=format',
+        '-Werror=return-type',
+        '-Werror=return-mismatch'
     ]), language: ['c', 'cpp'])
     add_project_arguments(cc.get_supported_arguments([
         '-Werror=incompatible-pointer-types',
-        '-Werror=restrict'
+        '-Werror=restrict',
+        '-Werror=int-conversion',
+        '-Werror=implicit-int',
+        '-Werror=declaration-missing-parameter-type'
     ]), language: ['c'])
 endif
 

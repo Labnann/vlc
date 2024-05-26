@@ -18,8 +18,8 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
 
-import QtQuick 2.12
-import QtQuick.Controls 2.12
+import QtQuick
+import QtQuick.Controls
 
 import org.videolan.vlc 0.1
 
@@ -33,9 +33,9 @@ PopupIconToolButton {
 
     enabled: Player.isTeletextAvailable
 
-    iconText: VLCIcons.tvtelx
+    text: VLCIcons.tvtelx
 
-    text: I18n.qtr("Teletext")
+    description: qsTr("Teletext")
 
     popup.contentItem: TeletextWidget {
         colorContext.palette: root.colorContext.palette

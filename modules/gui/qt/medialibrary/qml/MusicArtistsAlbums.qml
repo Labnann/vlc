@@ -15,10 +15,10 @@
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
-import QtQuick.Controls 2.12
-import QtQuick 2.12
-import QtQml.Models 2.12
-import QtQuick.Layouts 1.12
+import QtQuick.Controls
+import QtQuick
+import QtQml.Models
+import QtQuick.Layouts
 
 import org.videolan.medialib 0.1
 import org.videolan.controls 0.1
@@ -39,11 +39,15 @@ FocusScope {
     property int rightPadding: 0
 
     property var sortModel: [
-        { text: I18n.qtr("Alphabetic"),  criteria: "title" }
+        { text: qsTr("Alphabetic"),  criteria: "title" },
+        { text: qsTr("Release Year"),  criteria: "release_year" }
     ]
 
     property int initialIndex: 0
     property int initialAlbumIndex: 0
+
+    //behave like a page
+    property var pagePrefix: []
 
     readonly property bool hasGridListMode: true
     readonly property bool isSearchable: true
@@ -123,7 +127,7 @@ FocusScope {
 
       visible: artistModel.count > 0
       width: artistList.width
-      height: artistList.height
+      height: artistList.height + artistList.displayMarginEnd
 
       tintColor: artistList.colorContext.bg.secondary
 
@@ -140,7 +144,6 @@ FocusScope {
         Widgets.KeyNavigableListView {
             id: artistList
 
-            spacing: 4
             model: artistModel
             selectionModel: root.selectionModel
             currentIndex: -1
@@ -179,13 +182,14 @@ FocusScope {
                 artistList.setCurrentItem(0)
             }
 
-            header: Widgets.SubtitleLabel {
-                text: I18n.qtr("Artists")
-                font.pixelSize: VLCStyle.fontSize_large
-                color: artistList.colorContext.fg.primary
+            header: Widgets.ViewHeader {
+                view: artistList
+
                 leftPadding: root.leftPadding + VLCStyle.margin_normal
-                bottomPadding: VLCStyle.margin_small
                 topPadding: VLCStyle.margin_xlarge
+                bottomPadding: VLCStyle.margin_small
+
+                text: qsTr("Artists")
             }
 
             Widgets.MLDragItem {
@@ -204,8 +208,6 @@ FocusScope {
                 leftPadding: rightPadding + root.leftPadding
 
                 isCurrent: ListView.isCurrentItem
-
-                mlModel: artistModel
 
                 dragTarget: musicArtistDragItem
 
@@ -251,7 +253,7 @@ FocusScope {
         anchors.fill: parent
         visible: !artistModel.loading && (artistModel.count <= 0)
         focus: visible
-        text: I18n.qtr("No artists found\nPlease try adding sources, by going to the Browse tab")
+        text: qsTr("No artists found\nPlease try adding sources, by going to the Browse tab")
         Navigation.parentItem: root
     }
 }

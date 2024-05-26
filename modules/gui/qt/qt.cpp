@@ -27,6 +27,7 @@
 
 #include <qconfig.h>
 #include <QtPlugin>
+#include <QQuickStyle>
 
 QT_BEGIN_NAMESPACE
 #include "plugins.hpp"
@@ -53,6 +54,7 @@ extern "C" char **environ;
 #include <QLoggingCategory>
 #include <QQmlError>
 #include <QList>
+#include <QTranslator>
 
 #include "qt.hpp"
 
@@ -61,7 +63,10 @@ extern "C" char **environ;
 #include "dialogs/dialogs_provider.hpp" /* THEDP creation */
 #include "dialogs/dialogs/dialogmodel.hpp"
 #ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
 # include "maininterface/mainctx_win32.hpp"
+#include "maininterface/win32windoweffects_module.hpp"
 #else
 # include "maininterface/mainctx.hpp"   /* MainCtx creation */
 #endif
@@ -268,7 +273,10 @@ static const char *const compositor_vlc[] = {
 #endif
     "win7",
 #endif
-#ifdef QT5_HAS_X11_COMPOSITOR
+#ifdef QT_HAS_WAYLAND_COMPOSITOR
+    "wayland",
+#endif
+#ifdef QT_HAS_X11_COMPOSITOR
     "x11",
 #endif
     "dummy"
@@ -281,7 +289,10 @@ static const char *const compositor_user[] = {
 #endif
     "Windows 7",
 #endif
-#ifdef QT5_HAS_X11_COMPOSITOR
+#ifdef QT_HAS_WAYLAND_COMPOSITOR
+    "Wayland",
+#endif
+#ifdef QT_HAS_X11_COMPOSITOR
     N_("X11"),
 #endif
     N_("Dummy"),
@@ -429,6 +440,12 @@ vlc_module_begin ()
         set_callback( WindowsThemeProviderOpen )
         set_description( "Qt Windows theme" )
         add_shortcut("qt-themeprovider-windows")
+
+    add_submodule ()
+        add_shortcut( "QtWin32WindowEffects" )
+        set_description( "Provides window effects on Windows." )
+        set_capability( "qtwindoweffects", 10 )
+        set_callback( QtWin32WindowEffectsOpen )
 #endif
     add_submodule()
         set_capability("qt theme provider", 1)
@@ -466,6 +483,27 @@ static inline void triggerQuit()
             qApp->quit();
         }, Qt::QueuedConnection);
 }
+
+class Translator : public QTranslator
+{
+public:
+    explicit Translator(QObject* parent) : QTranslator(parent) { }
+
+    bool isEmpty() const override { return false; };
+
+    QString translate(const char *context,
+                      const char *sourceText,
+                      const char *disambiguation = nullptr,
+                      int n = -1) const override
+    {
+        Q_UNUSED(context);
+        Q_UNUSED(disambiguation);
+        Q_UNUSED(n);
+        const char* const text = vlc_gettext(sourceText);
+        assert(text);
+        return QString::fromUtf8(text);
+    }
+};
 
 /*****************************************************************************
  * Module callbacks
@@ -722,7 +760,74 @@ static void *Thread( void *obj )
 #endif
     argv[argc] = NULL;
 
-    Q_INIT_RESOURCE( vlc );
+#ifdef QT_STATIC
+    Q_INIT_RESOURCE( assets );
+    Q_INIT_RESOURCE( qml );
+#ifdef _WIN32
+    Q_INIT_RESOURCE( windows );
+#endif
+    Q_INIT_RESOURCE( shaders );
+
+    Q_INIT_RESOURCE( qmake_Qt5Compat_GraphicalEffects );
+    Q_INIT_RESOURCE( qmake_Qt5Compat_GraphicalEffects_private );
+    Q_INIT_RESOURCE( qmake_QtQml );
+    Q_INIT_RESOURCE( qmake_QtQml_Base );
+    Q_INIT_RESOURCE( qmake_QtQml_Models );
+    Q_INIT_RESOURCE( qmake_QtQml_WorkerScript );
+    Q_INIT_RESOURCE( qmake_QtQuick );
+    Q_INIT_RESOURCE( qmake_QtQuick_Window );
+    Q_INIT_RESOURCE( qmake_QtQuick_Controls );
+    Q_INIT_RESOURCE( qmake_QtQuick_Controls_impl );
+    Q_INIT_RESOURCE( qmake_QtQuick_Controls_Basic );
+    Q_INIT_RESOURCE( qmake_QtQuick_Controls_Basic_impl );
+    Q_INIT_RESOURCE( qmake_QtQuick_Controls_Fusion );
+    Q_INIT_RESOURCE( qmake_QtQuick_Controls_Fusion_impl );
+#ifdef _WIN32
+    Q_INIT_RESOURCE( qmake_QtQuick_Controls_Windows );
+    Q_INIT_RESOURCE( qmake_QtQuick_NativeStyle );
+    Q_INIT_RESOURCE( qtquickcontrols2windowsstyleplugin_raw_qml_0 );
+    Q_INIT_RESOURCE( qtquickcontrols2nativestyleplugin_raw_qml_0 );
+#endif
+    Q_INIT_RESOURCE( qmake_QtQuick_Layouts );
+    Q_INIT_RESOURCE( qmake_QtQuick_Templates );
+
+#if QT_VERSION >= QT_VERSION_CHECK(6, 7, 0)
+    Q_INIT_RESOURCE( QuickControls2FusionStyleImpl_raw_qml_0 );
+    Q_INIT_RESOURCE( QuickControls2Fusion_raw_qml_0 );
+    Q_INIT_RESOURCE( qtquickcontrols2fusionstyle );
+    Q_INIT_RESOURCE( QuickControls2Basic_raw_qml_0 );
+    Q_INIT_RESOURCE( qtquickcontrols2basicstyle );
+#else
+    Q_INIT_RESOURCE( qtquickcontrols2fusionstyleimplplugin_raw_qml_0 );
+    Q_INIT_RESOURCE( qtquickcontrols2fusionstyleplugin_raw_qml_0 );
+    Q_INIT_RESOURCE( qtquickcontrols2fusionstyle );
+    Q_INIT_RESOURCE( qtquickcontrols2basicstyleplugin_raw_qml_0 );
+    Q_INIT_RESOURCE( qtquickcontrols2basicstyleplugin );
+#endif
+
+    Q_INIT_RESOURCE( qtgraphicaleffectsplugin_raw_qml_0 );
+    Q_INIT_RESOURCE( qtgraphicaleffectsprivate_raw_qml_0 );
+    Q_INIT_RESOURCE( qtgraphicaleffectsshaders );
+    // Q_INIT_RESOURCE( qtquickshapes_shaders );
+#endif
+
+#ifdef _WIN32
+    // QSysInfo::productVersion() returns "unknown" on Windows 7
+    // RHI Fallback does not seem to work.
+
+    DWORD dwVersion = 0;
+    DWORD dwMajorVersion = 0;
+    DWORD dwMinorVersion = 0;
+
+    dwVersion = GetVersion();
+
+    dwMajorVersion = (DWORD)(LOBYTE(LOWORD(dwVersion)));
+    dwMinorVersion = (DWORD)(HIBYTE(LOWORD(dwVersion)));
+
+    if (dwMajorVersion <= 6 && dwMinorVersion <= 1)
+        QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
+
+#endif
 
     auto compositor = var_InheritString(p_intf, "qt-compositor");
     vlc::CompositorFactory compositorFactory(p_intf, compositor);
@@ -730,27 +835,31 @@ static void *Thread( void *obj )
 
     compositorFactory.preInit();
 
-    QApplication::setAttribute( Qt::AA_EnableHighDpiScaling );
-    QApplication::setAttribute( Qt::AA_UseHighDpiPixmaps );
-
-#if QT_VERSION >= QT_VERSION_CHECK(5,14,0)
-    QApplication::setHighDpiScaleFactorRoundingPolicy( Qt::HighDpiScaleFactorRoundingPolicy::RoundPreferFloor );
-#endif
     // at the moment, the vout is created in another thread than the rendering thread
     QApplication::setAttribute( Qt::AA_DontCheckOpenGLContextThreadAffinity );
     QQuickWindow::setDefaultAlphaBuffer(true);
+
+#ifdef QT_STATIC
+#ifdef _WIN32
+    QQuickStyle::setStyle(QLatin1String("Windows"));
+#else
+    QQuickStyle::setStyle(QLatin1String("Fusion"));
+#endif
+    QQuickStyle::setFallbackStyle(QLatin1String("Fusion"));
+#endif
 
     /* Start the QApplication here */
     QApplication app( argc, argv );
     app.setProperty("initialStyle", app.style()->objectName());
 
-    registerMetaTypes();
+    {
+        // Install custom translator:
+        const auto translator = new Translator(&app);
+        const auto ret = QCoreApplication::installTranslator(translator);
+        assert(ret);
+    }
 
-#if QT_VERSION >= QT_VERSION_CHECK(5,15,1)
-    //suppress deprecation warnings about QML 'Connections' syntax
-    //legacy connection syntax is required to keep compatibility with Qt <= 5.14
-    QLoggingCategory::setFilterRules("qt.qml.connections.warning=false");
-#endif
+    registerMetaTypes();
 
     //app.setAttribute(Qt::AA_DontCreateNativeWidgetSiblings);
 
@@ -855,7 +964,7 @@ static void *Thread( void *obj )
             // Workaround for popup widgets not closing on mouse press on wayland:
             app.installEventFilter(new DismissPopupEventFilter(&app));
         }
-        else if( platform == QLatin1String("windows") )
+        else if( platform == QLatin1String("windows") || platform == QLatin1String("direct2d") )
             p_intf->voutWindowType = VLC_WINDOW_TYPE_HWND;
         else if( platform == QLatin1String("cocoa") )
             p_intf->voutWindowType = VLC_WINDOW_TYPE_NSOBJECT;

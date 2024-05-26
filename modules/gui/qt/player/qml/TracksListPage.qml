@@ -16,11 +16,11 @@
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
-import QtQuick 2.12
-import QtQuick.Controls 2.12
-import QtQuick.Templates 2.12 as T
-import QtQuick.Layouts 1.12
-import QtQml.Models 2.12
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Templates as T
+import QtQuick.Layouts
+import QtQml.Models
 
 import org.videolan.vlc 0.1
 
@@ -38,53 +38,33 @@ RowLayout {
         colorSet: ColorContext.Window // copied from TracksPage, maybe use Pane?
     }
 
-    /* required */ property var trackMenuController: null
+    //FIXME make TrackMenuController a proper type (see TrackMenu)
+    required property QtObject trackMenuController
 
     spacing: 0
 
     focus: true
 
-    onActiveFocusChanged: if (activeFocus) column.forceActiveFocus()
+    onActiveFocusChanged: if (activeFocus) playbackBtn.forceActiveFocus()
 
-    Widgets.NavigableCol {
-        id: column
+    Widgets.ButtonExt {
+        id: playbackBtn
 
-        focus: true
+        text: qsTr("%1x").arg(+Player.rate.toFixed(2))
 
-        Layout.preferredWidth: VLCStyle.dp(72, VLCStyle.scale)
-        Layout.alignment: Qt.AlignTop | Qt.AlignLeft
-        Layout.topMargin: VLCStyle.margin_large
+        onPressed: {
+            trackMenuController.requestPlaybackSpeedPage()
+        }
 
+        T.ToolTip.visible: (hovered || visualFocus)
+        T.ToolTip.text: qsTr("Playback Speed")
+        T.ToolTip.delay: VLCStyle.delayToolTipAppear
+
+        Navigation.parentItem: root
         Navigation.rightItem: row
 
-        //we store the model in a different property as functions can't be passed in modelData
-        property var modelDefination: [{
-            "tooltip": I18n.qtr("Playback Speed"),
-            "action": function () {
-                trackMenuController.requestPlaybackSpeedPage()
-            }
-        }]
-
-        model: modelDefination
-
-        delegate: Widgets.IconTrackButton {
-            size: (index === 0) ? VLCStyle.fontSize_large
-                                : VLCStyle.dp(40, VLCStyle.scale)
-
-            x: (column.width - width) / 2
-
-            text: I18n.qtr("Playback Speed")
-            iconText: (index === 0) ? I18n.qtr("%1x").arg(+Player.rate.toFixed(2))
-                                    : modelData.icon
-
-            T.ToolTip.visible: (hovered || visualFocus)
-            T.ToolTip.text: modelData.tooltip
-            T.ToolTip.delay: VLCStyle.delayToolTipAppear
-
-            Navigation.parentItem: column
-
-            onClicked: column.modelDefination[index].action()
-        }
+        Layout.alignment: Qt.AlignTop | Qt.AlignLeft
+        Layout.margins: VLCStyle.margin_large
     }
 
     Widgets.NavigableRow {
@@ -93,31 +73,31 @@ RowLayout {
         Layout.fillHeight: true
         Layout.fillWidth: true
 
-        Navigation.leftItem: column
+        Navigation.leftItem: playbackBtn
 
         //we store the model in a different property as functions can't be passed in modelData
         property var modelDefinition: [{
-                "title": I18n.qtr("Subtitle"),
+                "title": qsTr("Subtitle"),
                 "tracksModel": Player.subtitleTracks,
                 "menuIcon": VLCIcons.expand,
-                "menuText": I18n.qtr("Menu"),
+                "menuText": qsTr("Menu"),
                 "menuAction": function(menuPos) {
                     menuSubtitle.popup(menuPos)
                 },
 
             }, {
-                "title": I18n.qtr("Audio"),
+                "title": qsTr("Audio"),
                 "tracksModel": Player.audioTracks,
                 "menuIcon": VLCIcons.expand,
-                "menuText": I18n.qtr("Menu"),
+                "menuText": qsTr("Menu"),
                 "menuAction": function(menuPos) {
                     menuAudio.popup(menuPos)
                 }
             }, {
-                "title": I18n.qtr("Video Tracks"),
+                "title": qsTr("Video Tracks"),
                 "tracksModel": Player.videoTracks,
                 "menuIcon": VLCIcons.add,
-                "menuText": I18n.qtr("Add"),
+                "menuText": qsTr("Add"),
                 "menuAction": function(menuPos) {
                     DialogsProvider.loadVideoFile()
                 },
@@ -132,6 +112,9 @@ RowLayout {
             // is a FocusScope
 
             id: tracksListContainer
+
+            required property var modelData
+            required property int index
 
             property var tracksModel: modelData.tracksModel
 
@@ -195,12 +178,12 @@ RowLayout {
                     Widgets.IconTrackButton {
                         id: button
 
-                        size: VLCStyle.icon_track
+                        font.pixelSize: VLCStyle.icon_track
 
                         focus: true
 
-                        text: modelData.menuText
-                        iconText: modelData.menuIcon
+                        description: modelData.menuText
+                        text: modelData.menuIcon
 
                         Navigation.parentItem: tracksListContainer
                         Navigation.downItem: tracksList
@@ -225,12 +208,12 @@ RowLayout {
                     fadingEdge.backgroundColor: "transparent"
 
                     Accessible.role: Accessible.List
-                    Accessible.name: I18n.qtr("Track list")
+                    Accessible.name: qsTr("Track list")
 
                     Navigation.parentItem: tracksListContainer
                     Navigation.upItem: button
                     Keys.priority: Keys.AfterItem
-                    Keys.onPressed: Navigation.defaultKeyAction(event)
+                    Keys.onPressed: (event) => Navigation.defaultKeyAction(event)
 
                     delegate: Widgets.CheckedDelegate {
                         readonly property bool isModelChecked: model.checked

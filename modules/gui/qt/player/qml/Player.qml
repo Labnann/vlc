@@ -15,15 +15,14 @@
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
-import QtQuick 2.12
-import QtQuick.Controls 2.12
-import QtQuick.Layouts 1.12
-import QtQml.Models 2.12
-import QtGraphicalEffects 1.12
-import QtQuick.Window 2.12
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import QtQml.Models
+import Qt5Compat.GraphicalEffects
+import QtQuick.Window
 
 import org.videolan.vlc 0.1
-import org.videolan.compat 0.1
 
 import "qrc:///style/"
 import "qrc:///widgets/" as Widgets
@@ -36,6 +35,9 @@ FocusScope {
     id: rootPlayer
 
     // Properties
+
+    //behave like a Page
+    property var pagePrefix: []
 
     property bool hasEmbededVideo: MainCtx.hasEmbededVideo
 
@@ -72,7 +74,7 @@ FocusScope {
     layer.enabled: (StackView.status === StackView.Deactivating || StackView.status === StackView.Activating)
 
     Accessible.role: Accessible.Client
-    Accessible.name: I18n.qtr("Player")
+    Accessible.name: qsTr("Player")
 
     // Events
 
@@ -80,7 +82,7 @@ FocusScope {
     Component.onDestruction: MainCtx.preferHotkeys = false
 
     Keys.priority: Keys.AfterItem
-    Keys.onPressed: {
+    Keys.onPressed: (event) => {
         if (event.accepted)
             return
 
@@ -93,7 +95,7 @@ FocusScope {
             MainCtx.sendHotkey(event.key, event.modifiers);
     }
 
-    Keys.onReleased: {
+    Keys.onReleased: (event) => {
         if (event.accepted || _keyPressed === false)
             return
 
@@ -121,7 +123,9 @@ FocusScope {
     Connections {
         target: Player
 
-        onVolumeChanged: animationVolume.restart()
+        function onVolumeChanged() {
+            animationVolume.restart()
+        }
     }
 
     // Functions
@@ -172,9 +176,15 @@ FocusScope {
         target: MainCtx
 
         //playlist
-        onPlaylistDockedChanged: playlistVisibility.updatePlaylistDocked()
-        onPlaylistVisibleChanged: playlistVisibility.updatePlaylistVisible()
-        onHasEmbededVideoChanged: playlistVisibility.updateVideoEmbed()
+        function onPlaylistDockedChanged() {
+            playlistVisibility.updatePlaylistDocked()
+        }
+        function onPlaylistVisibleChanged() {
+            playlistVisibility.updatePlaylistVisible()
+        }
+        function onHasEmbededVideoChanged() {
+            playlistVisibility.updateVideoEmbed()
+        }
     }
 
     VideoSurface {
@@ -223,8 +233,8 @@ FocusScope {
 
             source: cover
 
-            screenColor: VLCStyle.setColorAlpha(bgtheme.bg.primary, .55)
-            overlayColor: VLCStyle.setColorAlpha(Qt.tint(bgtheme.fg.primary, bgtheme.bg.primary), 0.4)
+            screenColor: bgtheme.bg.primary.alpha(.55)
+            overlayColor: Qt.tint(bgtheme.fg.primary, bgtheme.bg.primary).alpha(0.4)
         }
     }
 
@@ -274,8 +284,9 @@ FocusScope {
         topMargin: VLCStyle.applicationVerticalMargin
         sideMargin: VLCStyle.applicationHorizontalMargin
 
-        textWidth: (MainCtx.playlistVisible) ? rootPlayer.width - playlistpopup.width
-                                             : rootPlayer.width
+        textWidth: playlistVisibility.isPlaylistVisible
+                 ? rootPlayer.width - playlistpopup.width
+                 : rootPlayer.width
 
         // NOTE: With pinned controls, the top controls are hidden when switching to
         //       fullScreen. Except when resume is visible
@@ -306,7 +317,7 @@ FocusScope {
 
         onTogglePlaylistVisibility: playlistVisibility.togglePlaylistVisibility()
 
-        onRequestLockUnlockAutoHide: {
+        onRequestLockUnlockAutoHide: (lock) => {
             rootPlayer.lockUnlockAutoHide(lock)
         }
 
@@ -357,7 +368,7 @@ FocusScope {
 
         visible: !rootPlayer.hasEmbededVideo
 
-        onWheel: {
+        onWheel: (wheel) => {
             if (rootPlayer.hasEmbededVideo) {
                 wheel.accepted = false
 
@@ -405,7 +416,7 @@ FocusScope {
                     anchors.top: parent.top
                     anchors.bottom: parent.bottom
                     anchors.horizontalCenter: parent.horizontalCenter
-                    source: rootPlayer.coverSource
+                    source: VLCAccessImage.uri(rootPlayer.coverSource)
                     fillMode: Image.PreserveAspectFit
                     mipmap: true
                     cache: false
@@ -414,7 +425,7 @@ FocusScope {
                     sourceSize: Qt.size(maximumSize, maximumSize)
 
                     Accessible.role: Accessible.Graphic
-                    Accessible.name: I18n.qtr("Cover")
+                    Accessible.name: qsTr("Cover")
 
                     onStatusChanged: {
                         if (status === Image.Ready)
@@ -440,7 +451,7 @@ FocusScope {
                 Layout.alignment: Qt.AlignHCenter
                 Layout.topMargin: VLCStyle.margin_xxlarge
 
-                BindingCompat on visible {
+                Binding on visible {
                     delayed: true
                     when: albumLabel.componentCompleted
                     value: centerContent.height > (albumLabel.y + albumLabel.height)
@@ -450,7 +461,7 @@ FocusScope {
                 font.pixelSize: VLCStyle.fontSize_xxlarge
                 horizontalAlignment: Text.AlignHCenter
                 color: centerTheme.fg.primary
-                Accessible.description: I18n.qtr("album")
+                Accessible.description: qsTr("album")
 
                 property bool componentCompleted: false
 
@@ -465,7 +476,7 @@ FocusScope {
                 Layout.alignment: Qt.AlignHCenter
                 Layout.topMargin: VLCStyle.margin_small
 
-                BindingCompat on visible {
+                Binding on visible {
                     delayed: true
                     when: artistLabel.componentCompleted
                     value: centerContent.height > (artistLabel.y + artistLabel.height)
@@ -475,7 +486,7 @@ FocusScope {
                 font.weight: Font.Light
                 horizontalAlignment: Text.AlignHCenter
                 color: centerTheme.fg.primary
-                Accessible.description: I18n.qtr("artist")
+                Accessible.description: qsTr("artist")
 
                 property bool componentCompleted: false
 
@@ -490,7 +501,7 @@ FocusScope {
                 Layout.alignment: Qt.AlignHCenter
                 Layout.topMargin: VLCStyle.margin_large
 
-                BindingCompat on visible {
+                Binding on visible {
                     delayed: true
                     when: audioControls.componentCompleted
                     value: Player.videoTracks.count === 0 && centerContent.height > (audioControls.y + audioControls.height)
@@ -510,24 +521,24 @@ FocusScope {
 
                 model: ObjectModel {
                     Widgets.IconToolButton {
-                        iconText: VLCIcons.skip_back
-                        size: VLCStyle.icon_audioPlayerButton
+                        text: VLCIcons.skip_back
+                        font.pixelSize: VLCStyle.icon_audioPlayerButton
                         onClicked: Player.jumpBwd()
-                        text: I18n.qtr("Step back")
+                        description: qsTr("Step back")
                     }
 
                     Widgets.IconToolButton {
-                        iconText: VLCIcons.visualization
-                        size: VLCStyle.icon_audioPlayerButton
+                        text: VLCIcons.visualization
+                        font.pixelSize: VLCStyle.icon_audioPlayerButton
                         onClicked: Player.toggleVisualization()
-                        text: I18n.qtr("Visualization")
+                        description: qsTr("Visualization")
                     }
 
                     Widgets.IconToolButton{
-                        iconText: VLCIcons.skip_for
-                        size: VLCStyle.icon_audioPlayerButton
+                        text: VLCIcons.skip_for
+                        font.pixelSize: VLCStyle.icon_audioPlayerButton
                         onClicked: Player.jumpFwd()
-                        text: I18n.qtr("Step forward")
+                        description: qsTr("Step forward")
                     }
                 }
             }
@@ -544,7 +555,7 @@ FocusScope {
 
             visible: false
 
-            text: I18n.qtr("Volume %1%").arg(Math.round(Player.volume * 100))
+            text: qsTr("Volume %1%").arg(Math.round(Player.volume * 100))
 
             color: centerTheme.fg.primary
 
@@ -591,7 +602,7 @@ FocusScope {
 
             height: playlistpopup.height
 
-            color: VLCStyle.setColorAlpha(windowTheme.bg.primary, 0.8)
+            color: windowTheme.bg.primary.alpha(0.8)
 
 
             PL.PlaylistListView {
@@ -663,7 +674,7 @@ FocusScope {
                     Connections {
                         target: MainCtx
 
-                        onPlaylistWidthFactorChanged: {
+                        function onPlaylistWidthFactorChanged() {
                             resizeHandle._updateFromMainCtx()
                         }
                     }
@@ -711,14 +722,14 @@ FocusScope {
                     || navBox.hovered || !rootPlayer.hasEmbededVideo)
 
         x: rootPlayer.x + VLCStyle.margin_normal + VLCStyle.applicationHorizontalMargin
-        y: controlBarView.y - navBox.height - VLCStyle.margin_normal
+        y: controlBar.y - navBox.height - VLCStyle.margin_normal
 
         dragXMin: 0
         dragXMax: rootPlayer.width - navBox.width
         dragYMin: 0
         dragYMax: rootPlayer.height - navBox.height
 
-        Drag.onDragStarted: {
+        Drag.onDragStarted: (controlId) => {
             navBox.x = drag.x
             navBox.y = drag.y
         }
@@ -727,19 +738,19 @@ FocusScope {
     // NavigationBox's visibility depends on this timer
     Connections {
         target: MainCtx
-        onNavBoxToggled: toggleControlBarButtonAutoHide.restart()
+        function onNavBoxToggled() { toggleControlBarButtonAutoHide.restart() }
     }
 
     Connections {
-           target: rootPlayer
-           onWidthChanged: {
-               if (navBox.x > navBox.dragXMax)
-                   navBox.x = navBox.dragXMax
-           }
-           onHeightChanged: {
-               if (navBox.y > navBox.dragYMax)
-                   navBox.y = navBox.dragYMax
-           }
+        target: rootPlayer
+        function onWidthChanged() {
+            if (navBox.x > navBox.dragXMax)
+                navBox.x = navBox.dragXMax
+        }
+        function onHeightChanged() {
+            if (navBox.y > navBox.dragYMax)
+                navBox.y = navBox.dragYMax
+        }
     }
 
    Widgets.ButtonExt {
@@ -807,7 +818,7 @@ FocusScope {
             return topBar
         }
 
-        onRequestLockUnlockAutoHide: rootPlayer.lockUnlockAutoHide(lock)
+        onRequestLockUnlockAutoHide: (lock) => rootPlayer.lockUnlockAutoHide(lock)
 
         identifier: (Player.hasVideoOutput) ? PlayerControlbarModel.Videoplayer
                                             : PlayerControlbarModel.Audioplayer
@@ -879,12 +890,12 @@ FocusScope {
         target: MainCtx.intfMainWindow
         enabled: controlBar.state === "visible"
                  && (controlBar.focus || topBar.focus)
-        Keys.onPressed: toolbarAutoHide.setVisible(5000)
+        Keys.onPressed: (event) => toolbarAutoHide.setVisible(5000)
     }
 
     Connections {
         target: MainCtx
-        onAskShow: {
+        function onAskShow() {
             toolbarAutoHide.toggleForceVisible()
         }
     }

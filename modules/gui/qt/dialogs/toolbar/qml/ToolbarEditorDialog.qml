@@ -15,10 +15,10 @@
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
-import QtQuick 2.12
-import QtQuick.Controls 2.12
-import QtQuick.Templates 2.12 as T
-import QtQuick.Layouts 1.12
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Templates as T
+import QtQuick.Layouts
 
 import "qrc:///widgets/" as Widgets
 import "qrc:///style/"
@@ -35,7 +35,7 @@ WindowDialog {
     minimumHeight: 400
 
     modal: true
-    title: I18n.qtr("Toolbar Editor")
+    title: qsTr("Toolbar Editor")
 
     signal unload()
 
@@ -49,7 +49,7 @@ WindowDialog {
         unload()
     }
 
-    onRejected: {
+    onRejected: (byButton) => {
         // Load saved to discard the changes
         MainCtx.controlbarProfileModel.reload()
         unload()
@@ -81,7 +81,7 @@ WindowDialog {
                     Layout.minimumWidth: implicitWidth
 
                     color: root.colorContext.fg.primary
-                    text: I18n.qtr("Select profile:")
+                    text: qsTr("Select profile:")
                 }
 
                 Widgets.ComboBoxExt {
@@ -136,18 +136,18 @@ WindowDialog {
                         MainCtx.controlbarProfileModel.selectedProfile = currentIndex
                     }
 
-                    Accessible.name: I18n.qtr("Profiles")
+                    Accessible.name: qsTr("Profiles")
                 }
 
                 Widgets.IconToolButton {
-                    text: I18n.qtr("New Profile")
-                    iconText: VLCIcons.profile_new
+                    description: qsTr("New Profile")
+                    text: VLCIcons.profile_new
 
                     onClicked: {
                         const npDialog = DialogsProvider.getTextDialog(null,
-                                                                     I18n.qtr("Profile Name"),
-                                                                     I18n.qtr("Please enter the new profile name:"),
-                                                                     I18n.qtr("Profile %1").arg(comboBox.count + 1))
+                                                                     qsTr("Profile Name"),
+                                                                     qsTr("Please enter the new profile name:"),
+                                                                     qsTr("Profile %1").arg(comboBox.count + 1))
                         if (!npDialog.ok)
                             return
 
@@ -159,8 +159,8 @@ WindowDialog {
                 Widgets.IconToolButton {
                     id: useDefaultButton
 
-                    text: I18n.qtr("Use Default")
-                    iconText: VLCIcons.history
+                    description: qsTr("Use Default")
+                    text: VLCIcons.history
 
                     onClicked: {
                         MainCtx.controlbarProfileModel.currentModel.injectDefaults(false)
@@ -168,8 +168,8 @@ WindowDialog {
                 }
 
                 Widgets.IconToolButton {
-                    text: I18n.qtr("Delete the current profile")
-                    iconText: VLCIcons.del
+                    description: qsTr("Delete the current profile")
+                    text: VLCIcons.del
 
                     onClicked: {
                           MainCtx.controlbarProfileModel.deleteSelectedProfile()

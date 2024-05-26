@@ -19,6 +19,16 @@ vlc_tests += {
 }
 
 vlc_tests += {
+    'name' : 'test_src_clock_clock',
+    'sources' : files(
+        'clock/clock.c',
+        '../../src/clock/clock.c',
+        '../../src/clock/clock_internal.c'),
+    'suite' : ['src', 'test_src'],
+    'link_with' : [libvlc, libvlccore],
+}
+
+vlc_tests += {
     'name' : 'test_src_misc_variables',
     'sources' : files('misc/variables.c'),
     'suite' : ['src', 'test_src'],
@@ -77,6 +87,15 @@ vlc_tests += {
     #['demux_mock', 'araw', 'rawvideo', 'tdummy', 'dummy',
     # 'wdummy', 'vdummy', 'adummy', 'ebur128', 'subsdec',
     # 'zvbi', ...],
+}
+
+vlc_tests += {
+    'name' : 'test_src_player_monotonic_clock',
+    'sources' : files('player/player.c'),
+    'suite' : ['src', 'test_src'],
+    'c_args' : ['-DTEST_CLOCK_MONOTONIC'],
+    'link_with' : [libvlc, libvlccore],
+    'module_depends' : vlc_plugins_targets.keys()
 }
 
 vlc_tests += {

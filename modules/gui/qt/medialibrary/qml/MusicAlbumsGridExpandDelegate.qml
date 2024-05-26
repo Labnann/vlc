@@ -15,10 +15,10 @@
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
-import QtQuick 2.12
-import QtQuick.Controls 2.12
-import QtQuick.Layouts 1.12
-import QtQml.Models 2.12
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import QtQml.Models
 
 import org.videolan.medialib 0.1
 import org.videolan.controls 0.1
@@ -63,12 +63,12 @@ FocusScope {
     }
 
     function _getStringTrack() {
-        const count = Helpers.get(model, "nb_tracks", 0);
+        const count = model?.nb_tracks ?? 0;
 
         if (count < 2)
-            return I18n.qtr("%1 track").arg(count);
+            return qsTr("%1 track").arg(count);
         else
-            return I18n.qtr("%1 tracks").arg(count);
+            return qsTr("%1 tracks").arg(count);
     }
 
     readonly property ColorContext colorContext: ColorContext {
@@ -128,11 +128,11 @@ FocusScope {
                     : VLCStyle.noArtAlbumCover
 
                 Widgets.DefaultShadow {
-                    anchors.fill: parent
-                    visible: (parent.status === RoundImage.Ready)
+                    anchors.centerIn: parent
 
-                    xRadius: parent.radius
-                    yRadius: parent.radius
+                    sourceItem: parent
+
+                    visible: (parent.status === RoundImage.Ready)
                 }
             }
         }
@@ -158,7 +158,7 @@ FocusScope {
                         id: _playActionBtn
 
                         iconTxt: VLCIcons.play
-                        text: I18n.qtr("Play")
+                        text: qsTr("Play")
                         onClicked: MediaLib.addAndPlay( root.model.id )
 
                         onActiveFocusChanged: {
@@ -176,7 +176,7 @@ FocusScope {
                         id: _enqueueActionBtn
 
                         iconTxt: VLCIcons.enqueue
-                        text: I18n.qtr("Enqueue")
+                        text: qsTr("Enqueue")
                         onClicked: MediaLib.addToPlaylist( root.model.id )
                     }
                 }
@@ -240,15 +240,15 @@ FocusScope {
                         Widgets.SubtitleLabel {
                             id: expand_infos_title_id
 
-                            text: Helpers.get(root.model, "title", I18n.qtr("Unknown title"))
+                            text: root.model?.title ?? qsTr("Unknown title")
 
                             color: theme.fg.primary
 
                             Layout.fillWidth: true
                         }
 
-                        Widgets.IconControlButton {
-                            iconText: VLCIcons.close
+                        Widgets.IconToolButton {
+                            text: VLCIcons.close
                             focus: true
 
                             Navigation.parentItem: headerFocusScope
@@ -264,11 +264,11 @@ FocusScope {
                         color: theme.fg.secondary
 
                         width: parent.width
-                        text: I18n.qtr("%1 - %2 - %3 - %4")
-                            .arg(Helpers.get(root.model, "main_artist", I18n.qtr("Unknown artist")))
-                            .arg(Helpers.get(root.model, "release_year", ""))
+                        text: qsTr("%1 - %2 - %3 - %4")
+                            .arg(root.model?.main_artist ?? qsTr("Unknown artist"))
+                            .arg(root.model?.release_year ?? "")
                             .arg(_getStringTrack())
-                            .arg((root.model && root.model.duration) ? root.model.duration.formatHMS() : 0)
+                            .arg(root.model?.duration?.formatHMS() ?? 0)
                     }
                 }
             }
@@ -371,7 +371,7 @@ FocusScope {
                 anchors.fill: parent
 
                 Widgets.ListLabel {
-                    text: !!rowModel && !!rowModel.track_number ? rowModel.track_number : ""
+                    text: rowModel?.track_number ?? ""
                     color: theme.fg.primary
                     font.weight: Font.Normal
 
@@ -381,7 +381,7 @@ FocusScope {
                 }
 
                 Widgets.ListLabel {
-                    text: !!rowModel && !!rowModel.title ? rowModel.title : ""
+                    text: rowModel?.title ?? ""
                     color: theme.fg.primary
 
                     Layout.fillHeight: true
@@ -389,17 +389,20 @@ FocusScope {
                 }
             }
 
-            property Component titleHeaderDelegate: Row {
+            property Component titleHeaderDelegate: Widgets.TableHeaderDelegate {
+                id: headerDelegate
+                Row {
+                    anchors.fill: parent
+                    Widgets.CaptionLabel {
+                        text: "#"
+                        width: VLCStyle.margin_large
+                        color: headerDelegate.colorContext.fg.secondary
+                    }
 
-                Widgets.CaptionLabel {
-                    text: "#"
-                    width: VLCStyle.margin_large
-                    color: theme.fg.secondary
-                }
-
-                Widgets.CaptionLabel {
-                    text: I18n.qtr("Title")
-                    color: theme.fg.secondary
+                    Widgets.CaptionLabel {
+                        text: qsTr("Title")
+                        color: headerDelegate.colorContext.fg.secondary
+                    }
                 }
             }
 
@@ -421,7 +424,7 @@ FocusScope {
 
             rowHeight: VLCStyle.tableRow_height
 
-            parentId: Helpers.get(root.model, "id")
+            parentId: root.model?.id
             onParentIdChanged: {
                 currentIndex = 0
             }
@@ -434,7 +437,7 @@ FocusScope {
 
                     visible: true,
 
-                    text: I18n.qtr("Title"),
+                    text: qsTr("Title"),
 
                     showSection: "",
 
@@ -449,7 +452,7 @@ FocusScope {
 
                     visible: true,
 
-                    text: I18n.qtr("Duration"),
+                    text: qsTr("Duration"),
 
                     showSection: "",
 
@@ -470,5 +473,5 @@ FocusScope {
 
 
     Keys.priority:  Keys.AfterItem
-    Keys.onPressed:  root.Navigation.defaultKeyAction(event)
+    Keys.onPressed: (event) =>  root.Navigation.defaultKeyAction(event)
 }

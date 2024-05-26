@@ -119,50 +119,58 @@ const NSUInteger kVLCCompositeImageDefaultCompositedGridItemCount = 4;
                                     kVLCDefaultThumbnailPosition);
 }
 
-+ (NSImage *)thumbnailForInputItem:(VLCInputItem *)inputItem
++ (void)thumbnailForInputItem:(VLCInputItem *)inputItem 
+               withCompletion:(nonnull void (^)(const NSImage * _Nonnull))completionHandler
 {
-    return [VLCLibraryImageCache.sharedImageCache imageForInputItem:inputItem];
+    [VLCLibraryImageCache.sharedImageCache imageForInputItem:inputItem withCompletion:completionHandler];
 }
 
-- (NSImage *)imageForInputItem:(VLCInputItem *)inputItem
+- (void)imageForInputItem:(VLCInputItem *)inputItem 
+           withCompletion:(nonnull void (^)(const NSImage * _Nonnull))completionHandler
 {
-    NSImage *cachedImage = [_imageCache objectForKey:inputItem.MRL];
+    NSImage * const cachedImage = [_imageCache objectForKey:inputItem.MRL];
     if (cachedImage) {
-        return cachedImage;
+        completionHandler(cachedImage);
+        return;
     }
-    return [self generateImageForInputItem:inputItem];
+    [self generateImageForInputItem:inputItem withCompletion:completionHandler];
 }
 
-- (NSImage *)generateImageForInputItem:(VLCInputItem *)inputItem
+- (void)generateImageForInputItem:(VLCInputItem *)inputItem 
+                   withCompletion:(void(^)(const NSImage *))completionHandler
 {
-    NSImage *image;
     NSURL * const artworkURL = inputItem.artworkURL;
+    NSImage * const image = [[NSImage alloc] initWithContentsOfURL:artworkURL];
     const NSSize imageSize = NSMakeSize(kVLCDesiredThumbnailWidth, kVLCDesiredThumbnailHeight);
 
-    if (artworkURL) {
-        image = [[NSImage alloc] initWithContentsOfURL:artworkURL];
-    }
-
-    if (image == nil) {
-        image = [inputItem thumbnailWithSize:imageSize];
-    }
-
     if (image) {
+        image.size = imageSize;
         [_imageCache setObject:image forKey:inputItem.MRL];
-    } else { // If nothing so far worked, then fall back on default image
-        image = [NSImage imageNamed:@"noart.png"];
+        completionHandler(image);
+    } else {
+        [inputItem thumbnailWithSize:imageSize completionHandler:^(NSImage * const image) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (image) {
+                    [_imageCache setObject:image forKey:inputItem.MRL];
+                    completionHandler(image);
+                } else {
+                    NSLog(@"Failed to generate thumbnail for input item %@", inputItem.MRL);
+                    completionHandler([NSImage imageNamed:@"noart.png"]);
+                }
+            });
+        }];
     }
-
-    return image;
 }
 
-+ (NSImage *)thumbnailForPlaylistItem:(VLCPlaylistItem *)playlistItem
++ (void)thumbnailForPlaylistItem:(VLCPlaylistItem *)playlistItem 
+                  withCompletion:(nonnull void (^)(const NSImage * _Nonnull))completionHandler
 {
-    return [VLCLibraryImageCache.sharedImageCache imageForInputItem:playlistItem.inputItem];
+    return [VLCLibraryImageCache.sharedImageCache imageForInputItem:playlistItem.inputItem 
+                                                     withCompletion:completionHandler];
 }
 
 + (void)thumbnailForLibraryItem:(id<VLCMediaLibraryItemProtocol>)libraryItem
-               withCompletion:(void(^)(const NSImage *))completionHandler
+                 withCompletion:(void(^)(const NSImage *))completionHandler
 {
     if ([libraryItem isKindOfClass:VLCAbstractMediaLibraryAudioGroup.class] && ![libraryItem isKindOfClass:VLCMediaLibraryAlbum.class]) {
 
@@ -198,23 +206,6 @@ const NSUInteger kVLCCompositeImageDefaultCompositedGridItemCount = 4;
             });
         });
     }
-}
-
-+ (void)thumbnailForInputItem:(VLCInputItem *)inputItem
-               withCompletion:(void(^)(const NSImage *))completionHandler
-{
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INTERACTIVE, 0), ^{
-        NSImage * const image = [VLCLibraryImageCache thumbnailForInputItem:inputItem];
-        dispatch_async(dispatch_get_main_queue(), ^{
-            completionHandler(image);
-        });
-    });
-}
-
-+ (void)thumbnailForPlaylistItem:(VLCPlaylistItem *)playlistItem
-               withCompletion:(void(^)(const NSImage *))completionHandler
-{
-    [self thumbnailForInputItem:playlistItem.inputItem withCompletion:completionHandler];
 }
 
 @end

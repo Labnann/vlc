@@ -15,11 +15,12 @@
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
-import QtQuick 2.12
-import QtQuick.Controls 2.12
-import QtQml.Models 2.12
-import QtQuick.Layouts 1.12
-import QtGraphicalEffects 1.12
+import QtQuick
+import QtQuick.Controls
+import QtQml.Models
+import QtQuick.Layouts
+import Qt5Compat.GraphicalEffects
+
 import org.videolan.vlc 0.1
 
 import "qrc:///util/" as Util
@@ -34,14 +35,18 @@ FocusScope {
 
     property var sortModel: []
 
-    property Component tableHeaderDelegate: Widgets.CaptionLabel {
-        horizontalAlignment: Text.AlignHCenter
-        verticalAlignment: Text.AlignVCenter
+    property Component tableHeaderDelegate:  TableHeaderDelegate {
+        Widgets.CaptionLabel {
+            horizontalAlignment: Text.AlignLeft
+            verticalAlignment: Text.AlignVCenter
 
-        Accessible.ignored: true
+            anchors.fill: parent
 
-        text: model.text || ""
-        color: parent.colorContext.fg.secondary
+            Accessible.ignored: true
+
+            text: parent.colModel.text ?? ""
+            color: parent.colorContext.fg.secondary
+        }
     }
 
     // NOTE: We want edge to edge backgrounds in our delegate and header, so we implement our own
@@ -68,8 +73,8 @@ FocusScope {
         return size + Math.max(VLCStyle.column_spacing * (sortModel.length - 1), 0)
     }
 
-    property Component header: Item{}
-    property Item headerItem: view.headerItem ? view.headerItem.loadedHeader : null
+    property Component header: null
+    property Item headerItem: view.headerItem?.loadedHeader ?? null
     property color headerColor: colorContext.bg.primary
     property int headerTopPadding: 0
 
@@ -78,7 +83,7 @@ FocusScope {
 
     property real availableRowWidth: 0
 
-    property Item dragItem
+    property Widgets.DragItem dragItem: null
     property bool acceptDrop: false
 
     // Private
@@ -232,9 +237,9 @@ FocusScope {
 
         Navigation.parentItem: root
 
-        onActionAtIndex: root.actionForSelection( selectionModel.selectedIndexes )
+        onActionAtIndex: (index) => { root.actionForSelection( selectionModel.selectedIndexes ) }
 
-        onShowContextMenu: {
+        onShowContextMenu: (globalPos) => {
             if (selectionModel.hasSelection)
                 root.rightClick(null, null, globalPos);
         }
@@ -297,6 +302,10 @@ FocusScope {
                     Repeater {
                         model: sortModel
                         MouseArea {
+                            id: headerCell
+
+                            required property var modelData
+                            property TableHeaderDelegate _item: null
 
                             height: VLCStyle.tableHeaderText_height
                             width: VLCStyle.colWidth(modelData.size) || 1
@@ -304,14 +313,15 @@ FocusScope {
                             Accessible.role: Accessible.ColumnHeader
                             Accessible.name: modelData.model.text
 
-                            Loader {
-                                anchors.top: parent.top
-                                anchors.bottom: parent.bottom
-
-                                property var model: modelData.model
-                                readonly property ColorContext colorContext: view.colorContext
-
-                                sourceComponent: model.headerDelegate || root.tableHeaderDelegate
+                            //Using a Loader is unable to pass the initial/required properties
+                            Component.onCompleted: {
+                                const comp = modelData.model.headerDelegate || root.tableHeaderDelegate
+                                headerCell._item = comp.createObject(headerCell, {
+                                    width:  Qt.binding(() => headerCell.width),
+                                    height:  Qt.binding(() => headerCell.height),
+                                    colorContext:  Qt.binding(() => view.colorContext),
+                                    colModel: Qt.binding(() => modelData.model)
+                                })
                             }
 
                             Text {
@@ -329,7 +339,9 @@ FocusScope {
                                 }
                             }
                             onClicked: {
-                                if (root.model.sortCriteria !== modelData.model.criteria)
+                                if (!(modelData.model.isSortable ?? true))
+                                    return
+                                else if (root.model.sortCriteria !== modelData.model.criteria)
                                     root.model.sortCriteria = modelData.model.criteria
                                 else
                                     root.model.sortOrder = (root.model.sortOrder === Qt.AscendingOrder) ? Qt.DescendingOrder : Qt.AscendingOrder
@@ -361,6 +373,8 @@ FocusScope {
         delegate: TableViewDelegate {
             id: tableDelegate
 
+            required property var model
+
             width: view.width
             height: root.rowHeight
 
@@ -376,16 +390,30 @@ FocusScope {
 
             acceptDrop: root.acceptDrop
 
-            onContextMenuButtonClicked: root.contextMenuButtonClicked(menuParent, menuModel, globalMousePos)
-            onRightClick: root.rightClick(menuParent, menuModel, globalMousePos)
-            onItemDoubleClicked: root.itemDoubleClicked(index, model)
+            onContextMenuButtonClicked: (menuParent, menuModel, globalMousePos) => {
+                root.contextMenuButtonClicked(menuParent, menuModel, globalMousePos)
+            }
+            onRightClick: (menuParent, menuModel, globalMousePos) => {
+                root.rightClick(menuParent, menuModel, globalMousePos)
+            }
+            onItemDoubleClicked: (index, model) => {
+                root.itemDoubleClicked(index, model)
+            }
 
-            onDropEntered: root.dropEntered(tableDelegate, index, drag, before)
-            onDropUpdatePosition: root.dropUpdatePosition(tableDelegate, index, drag, before)
-            onDropExited: root.dropExited(tableDelegate, index, drag, before)
-            onDropEvent: root.dropEvent(tableDelegate, index, drag, drop, before)
+            onDropEntered: (drag, before) => {
+                root.dropEntered(tableDelegate, index, drag, before)
+            }
+            onDropUpdatePosition:  (drag, before) => {
+                root.dropUpdatePosition(tableDelegate, index, drag, before)
+            }
+            onDropExited:  (drag, before) => {
+                root.dropExited(tableDelegate, index, drag, before)
+            }
+            onDropEvent:  (drag, drop, before) => {
+                root.dropEvent(tableDelegate, index, drag, drop, before)
+            }
 
-            onSelectAndFocus:  {
+            onSelectAndFocus: (modifiers, focusReason) => {
                 selectionModel.updateSelection(modifiers, view.currentIndex, index)
 
                 view.currentIndex = index
@@ -397,7 +425,7 @@ FocusScope {
             Connections {
                 target: selectionModel
 
-                onSelectionChanged: {
+                function onSelectionChanged() {
                     tableDelegate.selected = Qt.binding(function() {
                       return root.selectionModel.selectedIndexesFlat.includes(index)
                     })

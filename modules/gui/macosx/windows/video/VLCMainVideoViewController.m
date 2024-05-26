@@ -24,9 +24,12 @@
 
 #import "extensions/NSWindow+VLCAdditions.h"
 
+#import "library/VLCInputItem.h"
 #import "library/VLCLibraryDataTypes.h"
-#import "library/VLCLibraryWindow.h"
 #import "library/VLCLibraryUIUnits.h"
+#import "library/VLCLibraryWindow.h"
+#import "library/VLCLibraryWindowPlaylistSidebarViewController.h"
+#import "library/VLCLibraryWindowSplitViewController.h"
 
 #import "main/VLCMain.h"
 
@@ -34,6 +37,8 @@
 #import "playlist/VLCPlayerController.h"
 
 #import "views/VLCBottomBarView.h"
+
+#import "windows/controlsbar/VLCMainVideoViewControlsBar.h"
 
 #import "windows/video/VLCMainVideoViewAudioMediaDecorativeView.h"
 #import "windows/video/VLCMainVideoViewOverlayView.h"
@@ -63,6 +68,14 @@
         [notificationCenter addObserver:self
                                selector:@selector(playerCurrentMediaItemChanged:)
                                    name:VLCPlayerCurrentMediaItemChanged
+                                 object:nil];
+        [notificationCenter addObserver:self
+                               selector:@selector(playerCurrentItemTrackListChanged:)
+                                   name:VLCPlayerTrackListChanged
+                                 object:nil];
+        [notificationCenter addObserver:self
+                                   selector:@selector(playerBufferChanged:)
+                                   name:VLCPlayerBufferChanged
                                  object:nil];
     }
     return self;
@@ -113,8 +126,8 @@
 
 - (void)viewDidLoad
 {
+    self.loadingIndicator.hidden = YES;
     _autohideControls = YES;
-    _controlsBar.bottomBarView.blendingMode = NSVisualEffectBlendingModeWithinWindow;
 
     [self setDisplayLibraryControls:NO];
     [self updatePlaylistToggleState];
@@ -148,21 +161,58 @@
     [self.controlsBar update];
 }
 
-- (void)playerCurrentMediaItemChanged:(NSNotification *)notification
+- (void)updateDecorativeViewVisibilityOnControllerChange:(VLCPlayerController *)controller
 {
-    NSParameterAssert(notification);
-    VLCPlayerController * const controller = notification.object;
-    NSAssert(controller != nil, @"Player current media item changed notification should carry a valid player controller");
-
     VLCMediaLibraryMediaItem * const mediaItem = [VLCMediaLibraryMediaItem mediaItemForURL:controller.URLOfCurrentMediaItem];
 
-    const BOOL decorativeViewVisible = mediaItem != nil && mediaItem.mediaType == VLC_ML_MEDIA_TYPE_AUDIO;
+    BOOL decorativeViewVisible = NO;
+    if (mediaItem != nil) {
+        decorativeViewVisible = mediaItem.mediaType == VLC_ML_MEDIA_TYPE_AUDIO;
+    } else {
+        VLCInputItem * const inputItem = controller.currentMedia;
+        decorativeViewVisible = inputItem != nil && controller.videoTracks.count == 0;
+    }
     _audioDecorativeView.hidden = !decorativeViewVisible;
 
     if (decorativeViewVisible) {
         [self setAutohideControls:NO];
     } else {
         [self setAutohideControls:YES];
+    }
+}
+
+- (void)playerCurrentMediaItemChanged:(NSNotification *)notification
+{
+    NSParameterAssert(notification);
+    VLCPlayerController * const controller = notification.object;
+    NSAssert(controller != nil, 
+             @"Player current media item changed notification should have valid player controller");
+    [self updateDecorativeViewVisibilityOnControllerChange:controller];
+}
+
+- (void)playerCurrentItemTrackListChanged:(NSNotification *)notification
+{
+    NSParameterAssert(notification);
+    VLCPlayerController * const controller = notification.object;
+    NSAssert(controller != nil, 
+             @"Player current item track list changed notification should have valid player controller");
+    [self updateDecorativeViewVisibilityOnControllerChange:controller];
+}
+
+- (void)playerBufferChanged:(NSNotification *)notification
+{
+    NSParameterAssert(notification);
+    NSParameterAssert(notification.userInfo != nil);
+
+    NSNumber * const bufferFillNumber = notification.userInfo[VLCPlayerBufferFill];
+    NSAssert(bufferFillNumber != nil, @"Buffer fill number should not be nil");
+
+    const float bufferFill = bufferFillNumber.floatValue;
+    self.loadingIndicator.hidden = bufferFill == 1.0;
+    if (self.loadingIndicator.hidden) {
+        [self.loadingIndicator stopAnimation:self];
+    } else {
+        [self.loadingIndicator startAnimation:self];
     }
 }
 
@@ -272,9 +322,11 @@
 
 - (void)updatePlaylistToggleState
 {
-    VLCLibraryWindow *libraryWindow = (VLCLibraryWindow*)self.view.window;
+    VLCLibraryWindow * const libraryWindow = (VLCLibraryWindow*)self.view.window;
     if (libraryWindow != nil && _displayLibraryControls) {
-        _playlistButton.state = [libraryWindow.mainSplitView isSubviewCollapsed:libraryWindow.playlistView] ?
+        NSView * const playlistView =
+            libraryWindow.splitViewController.playlistSidebarViewController.view;
+        self.playlistButton.state = [libraryWindow.mainSplitView isSubviewCollapsed:playlistView] ?
             NSControlStateValueOff : NSControlStateValueOn;
     }
 }
@@ -365,9 +417,9 @@
 
 - (IBAction)togglePlaylist:(id)sender
 {
-    VLCLibraryWindow *libraryWindow = (VLCLibraryWindow*)self.view.window;
+    VLCLibraryWindow * const libraryWindow = (VLCLibraryWindow*)self.view.window;
     if (libraryWindow != nil) {
-        [libraryWindow togglePlaylist];
+        [libraryWindow.splitViewController togglePlaylistSidebar:self];
     }
 }
 

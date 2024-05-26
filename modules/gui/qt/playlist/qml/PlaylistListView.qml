@@ -15,14 +15,13 @@
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
-import QtQuick 2.12
-import QtQuick.Controls 2.12
-import QtQuick.Templates 2.12 as T
-import QtQuick.Layouts 1.12
-import QtQml.Models 2.12
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Templates as T
+import QtQuick.Layouts
+import QtQml.Models
 
 import org.videolan.vlc 0.1
-import org.videolan.compat 0.1
 
 import "qrc:///widgets/" as Widgets
 import "qrc:///util" as Util
@@ -35,7 +34,7 @@ T.Pane {
     property var model: PlaylistListModel {
         playlist: MainPlaylistController.playlist
     }
-    readonly property ListSelectionModel selectionModel: listView ? listView.selectionModel : null
+    readonly property ListSelectionModel selectionModel: listView?.selectionModel ?? null
 
     property bool useAcrylic: true
 
@@ -57,7 +56,7 @@ T.Pane {
 
     verticalPadding: VLCStyle.margin_normal
 
-    Accessible.name: I18n.qtr("Playqueue")
+    Accessible.name: qsTr("Playqueue")
 
     readonly property ColorContext colorContext: ColorContext {
         id: theme
@@ -85,19 +84,16 @@ T.Pane {
         // NOTE: Move implementation.
         if (dragItem === item) {
             model.moveItemsPre(root.selectionModel.sortedSelectedIndexesFlat, index);
-
+            listView.forceActiveFocus();
         // NOTE: Dropping medialibrary content into the queue.
         } else if (Helpers.isValidInstanceOf(item, Widgets.DragItem)) {
-
-            item.getSelectedInputItem()
-                .then((inputItems) => {
-                    if (!Array.isArray(inputItems) || inputItems.length === 0) {
+            return item.getSelectedInputItem().then((inputItems) => {
+                    if (!Helpers.isArray(inputItems) || inputItems.length === 0) {
                         console.warn("can't convert items to input items");
                         return
                     }
                     MainPlaylistController.insert(index, inputItems, false)
-                })
-
+                }).then(() => { listView.forceActiveFocus(); })
         // NOTE: Dropping an external item (i.e. filesystem) into the queue.
         } else if (drop.hasUrls) {
             const urlList = [];
@@ -109,15 +105,16 @@ T.Pane {
 
             // NOTE This is required otherwise backend may handle the drop as well yielding double addition.
             drop.accept(Qt.IgnoreAction);
+            listView.forceActiveFocus();
         }
 
-        listView.forceActiveFocus();
+        return Promise.resolve()
     }
 
     Widgets.DragItem {
         id: dragItem
 
-        onRequestData: {
+        onRequestData: (indexes, resolve, reject) => {
             resolve(indexes.map((index) => {
                 const item = root.model.itemAt(index)
                 return {
@@ -127,7 +124,7 @@ T.Pane {
             }))
         }
 
-        onRequestInputItems: {
+        onRequestInputItems: (indexes, data, resolve, reject) => {
             resolve(root.model.getItemsForIndexes(root.selectionModel.selectedIndexesFlat))
         }
     }
@@ -137,6 +134,8 @@ T.Pane {
         model: root.model
         selectionModel: root.selectionModel
         controler: MainPlaylistController
+
+        onJumpToCurrentPlaying: listView.positionViewAtIndex( MainPlaylistController.currentIndex, ItemView.Center)
     }
 
     background: Widgets.AcrylicBackground {
@@ -159,7 +158,7 @@ T.Pane {
             spacing: VLCStyle.margin_xxxsmall
 
             Widgets.SubtitleLabel {
-                text: I18n.qtr("Playqueue")
+                text: qsTr("Playqueue")
                 color: theme.fg.primary
                 font.weight: Font.Bold
                 font.pixelSize: VLCStyle.dp(24, VLCStyle.scale)
@@ -168,7 +167,7 @@ T.Pane {
             Widgets.CaptionLabel {
                 color: theme.fg.secondary
                 visible: model.count !== 0
-                text: I18n.qtr("%1 elements, %2").arg(model.count).arg(model.duration.formatLong())
+                text: qsTr("%1 elements, %2").arg(model.count).arg(model.duration.formatLong())
             }
         }
 
@@ -199,7 +198,7 @@ T.Pane {
                 color: theme.fg.secondary
 
                 Accessible.role: Accessible.ColumnHeader
-                Accessible.name: I18n.qtr("Cover")
+                Accessible.name: qsTr("Cover")
                 Accessible.ignored: false
             }
 
@@ -212,7 +211,7 @@ T.Pane {
                 textFormat: Text.PlainText
 
                 verticalAlignment: Text.AlignVCenter
-                text: I18n.qtr("Title")
+                text: qsTr("Title")
                 color: theme.fg.secondary
 
                 Accessible.role: Accessible.ColumnHeader
@@ -229,7 +228,7 @@ T.Pane {
                 font.pixelSize: VLCStyle.icon_playlistHeader
 
                 Accessible.role: Accessible.ColumnHeader
-                Accessible.name: I18n.qtr("Duration")
+                Accessible.name: qsTr("Duration")
                 Accessible.ignored: false
 
                 TextMetrics {
@@ -254,12 +253,12 @@ T.Pane {
 
             model: root.model
 
-            BindingCompat on fadingEdge.enableBeginningFade {
+            Binding on fadingEdge.enableBeginningFade {
                 when: (autoScroller.scrollingDirection === Util.ViewDragAutoScrollHandler.Direction.Backward)
                 value: false
             }
 
-            BindingCompat on fadingEdge.enableEndFade {
+            Binding on fadingEdge.enableEndFade {
                 when: (autoScroller.scrollingDirection === Util.ViewDragAutoScrollHandler.Direction.Forward)
                 value: false
             }
@@ -272,19 +271,19 @@ T.Pane {
             property int shiftIndex: -1
             property Item itemContainsDrag: null
 
-            onShowContextMenu: {
+            onShowContextMenu: (globalPos) => {
                 contextMenu.popup(-1, globalPos)
             }
 
             Connections {
                 target: listView.model
 
-                onRowsInserted: {
+                function onRowsInserted() {
                     if (listView.currentIndex === -1)
                         listView.currentIndex = 0
                 }
 
-                onModelReset: {
+                function onModelReset() {
                     if (listView.currentIndex === -1 && root.model.count > 0)
                         listView.currentIndex = 0
                 }
@@ -305,7 +304,7 @@ T.Pane {
             footer: Item {
                 implicitWidth: parent.width
 
-                BindingCompat on implicitHeight {
+                Binding on implicitHeight {
                     delayed: true
                     value: Math.max(VLCStyle.icon_normal, listView.height - y)
                 }
@@ -337,7 +336,7 @@ T.Pane {
 
                     color: "transparent"
 
-                    visible: (root.model.count === 0 && dropArea.containsDrag)
+                    visible: (root.model.count === 0 && (dropArea.containsDrag || dropArea.dropOperationOngoing))
 
                     opacity: 0.8
 
@@ -357,15 +356,19 @@ T.Pane {
 
                     anchors.fill: parent
 
-                    onEntered: {
+                    property bool dropOperationOngoing: false
+
+                    onEntered: (drag) => {
                         if(!root.isDropAcceptable(drag, root.model.count)) {
                             drag.accepted = false
                             return
                         }
                     }
 
-                    onDropped: {
+                    onDropped: (drop) => {
+                        dropOperationOngoing = true
                         root.acceptDrop(root.model.count, drop)
+                            .then(() => { dropOperationOngoing = false })
                     }
                 }
             }
@@ -424,19 +427,11 @@ T.Pane {
             }
 
             add: Transition {
-                SequentialAnimation {
-                    PropertyAction {
-                        // TODO: Remove this >= Qt 5.15
-                        property: "opacity"
-                        value: 0.0
-                    }
-
-                    OpacityAnimator {
-                        from: 0.0 // QTBUG-66475
-                        to: 1.0
-                        duration: VLCStyle.duration_long
-                        easing.type: Easing.OutSine
-                    }
+                OpacityAnimator {
+                    from: 0.0
+                    to: 1.0
+                    duration: VLCStyle.duration_long
+                    easing.type: Easing.OutSine
                 }
             }
 
@@ -453,7 +448,7 @@ T.Pane {
 
             Navigation.parentItem: root
 
-            onActionAtIndex: {
+            onActionAtIndex: (index) => {
                 if (index < 0)
                     return
 
@@ -470,7 +465,7 @@ T.Pane {
 
                 opacity: (listView.activeFocus) ? 1.0 : 0.4
 
-                BindingCompat on visible {
+                Binding on visible {
                     delayed: true
                     value: (listView.model.count === 0 && !listView.footerItem.firstItemIndicatorVisible)
                 }
@@ -498,7 +493,7 @@ T.Pane {
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
 
-                    text: I18n.qtr("No content yet")
+                    text: qsTr("No content yet")
 
                     color: label.color
 
@@ -511,7 +506,7 @@ T.Pane {
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
 
-                    text: I18n.qtr("Drag & Drop some content here!")
+                    text: qsTr("Drag & Drop some content here!")
 
                     color: label.color
 
@@ -533,5 +528,5 @@ T.Pane {
 
     Keys.priority: Keys.AfterItem
     Keys.forwardTo: listView
-    Keys.onPressed: root.Navigation.defaultKeyAction(event)
+    Keys.onPressed: (event) => root.Navigation.defaultKeyAction(event)
 }

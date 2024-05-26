@@ -15,10 +15,10 @@
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
-import QtQuick 2.12
-import QtQuick.Controls 2.12
-import QtQuick.Templates 2.12 as T
-import QtQuick.Layouts 1.12
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Templates as T
+import QtQuick.Layouts
 import org.videolan.vlc 0.1
 
 import "."
@@ -72,7 +72,7 @@ FocusScope {
         focus = false
     }
 
-    Keys.onPressed: {
+    Keys.onPressed: (event) => {
         if (KeyHelper.matchCancel(event)) {
             close()
             event.accepted = true
@@ -177,7 +177,7 @@ FocusScope {
                 listView.currentModel = _model
             }
 
-            Keys.onPressed: {
+            Keys.onPressed: (event) => {
                 if (root.isRight ? KeyHelper.matchLeft(event)
                                  : KeyHelper.matchRight(event)) {
                     goBack()
@@ -198,6 +198,8 @@ FocusScope {
 
             delegate: T.AbstractButton {
                 id: button
+
+                required property var modelData
 
                 implicitWidth: Math.max(implicitBackgroundWidth + leftInset + rightInset,
                                         implicitContentWidth + leftPadding + rightPadding)
@@ -232,7 +234,7 @@ FocusScope {
 
                 onClicked: trigger(true)
 
-                Keys.onPressed: {
+                Keys.onPressed: (event) => {
                     if (root.isRight ? KeyHelper.matchRight(event)
                                      : KeyHelper.matchLeft(event)) {
                         trigger(false)

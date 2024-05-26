@@ -77,7 +77,17 @@ static void Close( vlc_object_t * );
 
 #define LEVEL_TEXT N_("Presentation Level")
 
-static const int pi_pos_values[] = { 0, 1, 2, 4, 8, 5, 6, 9, 10 };
+static const int pi_pos_values[] = {
+    0,
+    SUBPICTURE_ALIGN_LEFT,
+    SUBPICTURE_ALIGN_RIGHT,
+    SUBPICTURE_ALIGN_TOP,
+    SUBPICTURE_ALIGN_BOTTOM,
+    SUBPICTURE_ALIGN_TOP | SUBPICTURE_ALIGN_LEFT,
+    SUBPICTURE_ALIGN_TOP | SUBPICTURE_ALIGN_RIGHT,
+    SUBPICTURE_ALIGN_BOTTOM | SUBPICTURE_ALIGN_LEFT,
+    SUBPICTURE_ALIGN_BOTTOM | SUBPICTURE_ALIGN_RIGHT,
+};
 static const char *const ppsz_pos_descriptions[] =
 { N_("Center"), N_("Left"), N_("Right"), N_("Top"), N_("Bottom"),
   N_("Top-Left"), N_("Top-Right"), N_("Bottom-Left"), N_("Bottom-Right") };
@@ -101,7 +111,7 @@ vlc_module_begin ()
                  PAGE_TEXT, PAGE_LONGTEXT )
     add_bool( "vbi-opaque", true,
                  OPAQUE_TEXT, OPAQUE_LONGTEXT )
-    add_integer( "vbi-position", 8, POS_TEXT, POS_LONGTEXT )
+    add_integer( "vbi-position", SUBPICTURE_ALIGN_BOTTOM, POS_TEXT, POS_LONGTEXT )
         change_integer_list( pi_pos_values, ppsz_pos_descriptions )
     add_bool( "vbi-text", false,
               TELX_TEXT, TELX_LONGTEXT )
@@ -181,7 +191,7 @@ static subpicture_t *Subpicture( decoder_t *p_dec,
 
 static void EventHandler( vbi_event *ev, void *user_data );
 static int OpaquePage( picture_t *p_src, const vbi_page *p_page,
-                       const video_format_t *p_fmt, bool b_opaque, const int text_offset );
+                       bool b_opaque, const int text_offset );
 static int get_first_visible_row( vbi_char *p_text, int rows, int columns);
 static int get_last_visible_row( vbi_char *p_text, int rows, int columns);
 
@@ -469,6 +479,7 @@ static int Decode( decoder_t *p_dec, block_t *p_block )
             }
         }
 
+        p_spu_sys->region.b_absolute = false;
         p_spu_sys->region.inner_align = i_align;
         p_spu_sys->region.flags = UPDT_REGION_IGNORE_BACKGROUND;
 
@@ -483,7 +494,7 @@ static int Decode( decoder_t *p_dec, block_t *p_block )
         picture_t *p_pic = p_region->p_picture;
 
         /* ZVBI is stupid enough to assume pitch == width */
-        p_pic->p->i_pitch = 4 * p_region->fmt.i_width;
+        p_pic->p->i_pitch = 4 * p_region->p_picture->format.i_width;
 
         /* Maintain subtitle position */
         p_region->i_y = i_first_row*10;
@@ -502,7 +513,7 @@ static int Decode( decoder_t *p_dec, block_t *p_block )
         memcpy( p_sys->nav_link, &p_page.nav_link, sizeof( p_sys->nav_link )) ;
         vlc_mutex_unlock( &p_sys->lock );
 
-        OpaquePage( p_pic, &p_page, &p_region->fmt, b_opaque, i_first_row * p_page.columns );
+        OpaquePage( p_pic, &p_page, b_opaque, i_first_row * p_page.columns );
     }
 
 exit:
@@ -546,6 +557,9 @@ static subpicture_t *Subpicture( decoder_t *p_dec,
         fmt.i_height = fmt.i_visible_height = i_rows * 10;
         fmt.i_sar_num = fmt.i_sar_den = 0; /* let the vout set the correct AR */
         p_region = subpicture_region_New( &fmt );
+
+        p_spu->i_original_picture_width = fmt.i_visible_width;
+        p_spu->i_original_picture_height = fmt.i_visible_height;
     }
     else
     {
@@ -561,14 +575,22 @@ static subpicture_t *Subpicture( decoder_t *p_dec,
     vlc_spu_regions_push(&p_spu->regions, p_region);
 
     p_spu->i_start = i_pts;
-    p_spu->i_stop = b_text ? i_pts + VLC_TICK_FROM_SEC(10): 0;
-    p_spu->b_ephemer = true;
-    p_spu->b_absolute = b_text ? false : true;
-
-    if( !b_text )
+    if ( b_text )
+    {
+        p_spu->i_stop = i_pts + VLC_TICK_FROM_SEC(10);
+        p_region->b_absolute = false;
+    }
+    else
+    {
+        p_spu->i_stop = 0;
+        p_region->b_absolute = true;
         p_region->i_align = i_align;
-    p_spu->i_original_picture_width = p_region->fmt.i_width;
-    p_spu->i_original_picture_height = p_region->fmt.i_height;
+        // bottom center based on "vbi-position"
+        p_region->i_x = 0;
+        p_region->i_y = 0;
+    }
+
+    p_spu->b_ephemer = true;
 
     return p_spu;
 }
@@ -641,16 +663,16 @@ static int get_last_visible_row( vbi_char *p_text, int rows, int columns)
 }
 
 static int OpaquePage( picture_t *p_src, const vbi_page *p_page,
-                       const video_format_t *p_fmt, bool b_opaque, const int text_offset )
+                       bool b_opaque, const int text_offset )
 {
     unsigned int    x, y;
 
-    assert( p_fmt->i_chroma == VLC_CODEC_RGBA );
+    assert( p_src->format.i_chroma == VLC_CODEC_RGBA );
 
     /* Kludge since zvbi doesn't provide an option to specify opacity. */
-    for( y = 0; y < p_fmt->i_height; y++ )
+    for( y = 0; y < p_src->format.i_height; y++ )
     {
-        for( x = 0; x < p_fmt->i_width; x++ )
+        for( x = 0; x < p_src->format.i_width; x++ )
         {
             const vbi_opacity opacity = p_page->text[ text_offset + y/10 * p_page->columns + x/12 ].opacity;
             const int background = p_page->text[ text_offset + y/10 * p_page->columns + x/12 ].background;

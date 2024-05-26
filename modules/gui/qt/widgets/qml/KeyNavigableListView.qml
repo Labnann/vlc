@@ -15,12 +15,10 @@
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
-
-import QtQuick 2.12
-import QtQuick.Window 2.12
-import QtQuick.Controls 2.12
-
-import QtGraphicalEffects 1.12
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Window
+import Qt5Compat.GraphicalEffects
 
 import org.videolan.vlc 0.1
 
@@ -85,6 +83,8 @@ ListView {
 
     boundsBehavior: Flickable.StopAtBounds
 
+    reuseItems: true
+
     section.property: ""
     section.criteria: ViewSection.FullString
     section.delegate: sectionHeading
@@ -92,13 +92,6 @@ ListView {
     Accessible.role: Accessible.List
 
     // Events
-
-    Component.onCompleted: {
-        if (typeof root.reuseItems === "boolean") {
-            // Qt 5.15 feature, on by default here:
-            root.reuseItems = true
-        }
-    }
 
     // NOTE: We always want a valid 'currentIndex' by default.
     onCountChanged: if (count && currentIndex === -1) currentIndex = 0
@@ -173,7 +166,7 @@ ListView {
             selectionModel.updateSelection(modifiers, oldIndex, newIndex)
     }
 
-    Keys.onPressed: {
+    Keys.onPressed: (event) => {
         let newIndex = -1
 
         if (orientation === ListView.Vertical)
@@ -242,7 +235,7 @@ ListView {
         }
     }
 
-    Keys.onReleased: {
+    Keys.onReleased: (event) => {
         if (_keyPressed === false)
             return
 
@@ -298,7 +291,7 @@ ListView {
     // FIXME: This is probably not useful anymore.
     Connections {
         target: root.headerItem
-        onFocusChanged: {
+        function onFocusChanged() {
             if (!headerItem.focus) {
                 currentItem.focus = true
             }
@@ -314,7 +307,7 @@ ListView {
 
         acceptedButtons: Qt.LeftButton | Qt.RightButton
 
-        onPressed: {
+        onPressed: (mouse) => {
             focus = true // Grab the focus from delegate
             root.forceActiveFocus(Qt.MouseFocusReason) // Re-focus the list
 
@@ -326,7 +319,7 @@ ListView {
             mouse.accepted = true
         }
 
-        onReleased: {
+        onReleased: (mouse) => {
             if (mouse.button & Qt.RightButton) {
                 root.showContextMenu(mapToGlobal(mouse.x, mouse.y))
             }

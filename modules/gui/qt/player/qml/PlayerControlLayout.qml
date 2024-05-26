@@ -16,11 +16,10 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
 
-import QtQuick 2.12
-import QtQuick.Layouts 1.12
+import QtQuick
+import QtQuick.Layouts
 
 import org.videolan.vlc 0.1
-import org.videolan.compat 0.1
 
 import "qrc:///style/"
 import "qrc:///widgets/" as Widgets
@@ -30,8 +29,6 @@ FocusScope {
     id: playerControlLayout
 
     // Properties
-
-    property real defaultSize: VLCStyle.icon_normal // default size for IconToolButton based controls
 
     property real spacing: VLCStyle.margin_normal // spacing between controls
 
@@ -179,7 +176,7 @@ FocusScope {
             rightMargin: layoutSpacing - spacing
         }
 
-        active: !!playerControlLayout.model && !!playerControlLayout.model.left && (playerControlLayout.model.left.count > 0) &&
+        active: !!playerControlLayout.model?.left && (playerControlLayout.model.left.count > 0) &&
                 !loaderLeftRight.active
 
         focus: active
@@ -198,7 +195,7 @@ FocusScope {
 
             focus: true
 
-            altFocusAction: Navigation.defaultNavigationRight
+            altFocusAction: () => Navigation.defaultNavigationRight()
 
             Navigation.parentItem: playerControlLayout
             Navigation.rightItem: loaderCenter.item
@@ -222,7 +219,7 @@ FocusScope {
         // TODO: "ControlListFilter"'s count......
         active: !!playerControlLayout.model && !!playerControlLayout.model.center && (playerControlLayout.model.center.count > 0)
 
-        BindingCompat on width {
+        Binding on width {
             delayed: true
             when: loaderCenter._componentCompleted
             value: {
@@ -257,7 +254,7 @@ FocusScope {
 
             spacing: playerControlLayout.spacing
 
-            altFocusAction: Navigation.defaultNavigationUp
+            altFocusAction: () => Navigation.defaultNavigationUp()
 
             Navigation.parentItem: playerControlLayout
             Navigation.leftItem: loaderLeft.item
@@ -300,14 +297,14 @@ FocusScope {
 
             focus: true
 
-            altFocusAction: Navigation.defaultNavigationLeft
+            altFocusAction: () => Navigation.defaultNavigationLeft()
 
             Navigation.parentItem: playerControlLayout
             Navigation.leftItem: loaderCenter.item
 
-            onRequestLockUnlockAutoHide: playerControlLayout.requestLockUnlockAutoHide(lock)
+            onRequestLockUnlockAutoHide: (lock) => playerControlLayout.requestLockUnlockAutoHide(lock)
 
-            onMenuOpened: playerControlLayout.menuOpened(menu)
+            onMenuOpened: (menu) => playerControlLayout.menuOpened(menu)
         }
     }
 }

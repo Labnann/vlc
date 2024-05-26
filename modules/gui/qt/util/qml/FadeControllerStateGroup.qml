@@ -18,14 +18,14 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
 
-import QtQuick 2.12
+import QtQuick
 
 import "qrc:///style/"
 
 StateGroup {
     id: root
 
-    state: target ? target.state : ""
+    state: target?.state ?? ""
 
     property Item target
 

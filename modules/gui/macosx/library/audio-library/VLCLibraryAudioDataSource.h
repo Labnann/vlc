@@ -22,8 +22,10 @@
 
 #import <Cocoa/Cocoa.h>
 
-#import "library/VLCLibraryTableView.h"
 #import "library/VLCLibraryCollectionViewDataSource.h"
+#import "library/VLCLibraryTableViewDataSource.h"
+
+#include "views/iCarousel/iCarousel.h"
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -31,11 +33,13 @@ NS_ASSUME_NONNULL_BEGIN
 @class VLCLibraryAudioGroupDataSource;
 @class VLCMediaLibraryAlbum;
 
-typedef NS_ENUM(NSUInteger, VLCAudioLibrarySegment) {
-    VLCAudioLibraryArtistsSegment = 0,
+typedef NS_ENUM(NSInteger, VLCAudioLibrarySegment) {
+    VLCAudioLibraryUnknownSegment = -1,
+    VLCAudioLibraryArtistsSegment,
     VLCAudioLibraryAlbumsSegment,
     VLCAudioLibrarySongsSegment,
-    VLCAudioLibraryGenresSegment
+    VLCAudioLibraryGenresSegment,
+    VLCAudioLibraryRecentsSegment
 };
 
 extern NSString * const VLCLibrarySongsTableViewSongPlayingColumnIdentifier;
@@ -56,13 +60,14 @@ extern NSString * const VLCLibraryYearSortDescriptorKey;
 
 extern NSString * const VLCLibraryAudioDataSourceDisplayedCollectionChangedNotification;
 
-@interface VLCLibraryAudioDataSource : NSObject <VLCLibraryTableViewDataSource, VLCLibraryCollectionViewDataSource>
+@interface VLCLibraryAudioDataSource : NSObject <VLCLibraryTableViewDataSource, VLCLibraryCollectionViewDataSource, iCarouselDataSource>
 
 @property (readwrite, assign) VLCLibraryModel *libraryModel;
 @property (readwrite, assign) VLCLibraryAudioGroupDataSource *audioGroupDataSource;
 @property (readwrite, assign) NSTableView *collectionSelectionTableView;
 @property (readwrite, assign) NSTableView *songsTableView;
 @property (readwrite, assign) NSCollectionView *collectionView;
+@property (readwrite, assign) iCarousel *carouselView;
 @property (readwrite, assign) NSTableView *gridModeListTableView;
 
 @property (nonatomic, readwrite, assign) VLCAudioLibrarySegment audioLibrarySegment;
@@ -71,10 +76,8 @@ extern NSString * const VLCLibraryAudioDataSourceDisplayedCollectionChangedNotif
 
 + (void)setupCollectionView:(NSCollectionView *)collectionView;
 - (void)setup;
-
 - (void)reloadData;
 - (void)tableView:(NSTableView * const)tableView selectRow:(NSInteger)row;
-
 
 @end
 

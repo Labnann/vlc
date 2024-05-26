@@ -17,12 +17,11 @@
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
+import QtQuick
+import QtQuick.Templates as T
+import QtQml.Models
 
-import QtQuick 2.12
-import QtQuick.Templates 2.12 as T
-import QtQml.Models 2.12
-
-import QtGraphicalEffects 1.12
+import Qt5Compat.GraphicalEffects
 
 import org.videolan.vlc 0.1
 import org.videolan.controls 0.1
@@ -51,7 +50,7 @@ Item {
 
     property string defaultCover: VLCStyle.noArtAlbumCover
 
-    property string defaultText: I18n.qtr("Unknown")
+    property string defaultText: qsTr("Unknown")
 
     // function(index, data) - returns cover for the index in the model in the form {artwork: <string> (file-name), cover: <component>}
     property var coverProvider: null
@@ -119,14 +118,7 @@ Item {
     // Implementation
     //---------------------------------------------------------------------------------------------
 
-    // always keep drag item out of view
-    z: -1
-
     parent: T.Overlay.overlay
-
-    x: parent.width + VLCStyle.margin_large
-
-    y: parent.height + VLCStyle.margin_large
 
     visible: false
 
@@ -143,6 +135,10 @@ Item {
     height: coverSize + padding * 2
 
     enabled: false
+
+    // Offscreen render:
+    layer.enabled: true
+    layer.effect: Item { }
 
     function _setData(data) {
         console.assert(data.length === indexes.length)
@@ -168,7 +164,7 @@ Item {
     }
 
     function _setInputItems(inputItems) {
-        if (!Array.isArray(inputItems) || inputItems.length === 0) {
+        if (!Helpers.isArray(inputItems) || inputItems.length === 0) {
             console.warn("can't convert items to input items");
             dragItem._inputItems = null
             return
@@ -218,7 +214,7 @@ Item {
     //NoRole because I'm not sure we need this to be accessible
     //can drag items be considered Tooltip ? or is another class better suited
     Accessible.role: Accessible.NoRole
-    Accessible.name: I18n.qtr("drag item")
+    Accessible.name: qsTr("drag item")
 
     Drag.onActiveChanged: {
         if (Drag.active) {
@@ -397,6 +393,9 @@ Item {
         model: dragItem._covers
 
         Item {
+            required property var modelData
+            required property int index
+
             x: dragItem.coversXPos(index)
             anchors.verticalCenter: parent.verticalCenter
             width: dragItem.coverSize
@@ -410,10 +409,9 @@ Item {
                 color: theme.bg.primary
 
                 DefaultShadow {
-                    anchors.fill: parent
+                    anchors.centerIn: parent
 
-                    xRadius: bg.radius
-                    yRadius: bg.radius
+                    sourceItem: bg
                 }
             }
 
@@ -493,10 +491,9 @@ Item {
         }
 
         DefaultShadow {
-            anchors.fill: parent
+            anchors.centerIn: parent
 
-            xRadius: extraCovers.radius
-            yRadius: extraCovers.radius
+            sourceItem: extraCovers
         }
     }
 
@@ -508,7 +505,7 @@ Item {
         x: dragItem.coversXPos(_displayedCoversCount - 1) + dragItem.coverSize + VLCStyle.margin_small
 
         visible: text && text !== ""
-        text: I18n.qtr("%1 selected").arg(dragItem._indexesSize)
+        text: qsTr("%1 selected").arg(dragItem._indexesSize)
         color: theme.fg.secondary
     }
 

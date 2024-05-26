@@ -70,6 +70,8 @@ static void             End     ( input_thread_t *p_input );
 static void             MainLoop( input_thread_t *p_input, bool b_interactive );
 
 static inline int ControlPop( input_thread_t *, int *, input_control_param_t *, vlc_tick_t i_deadline, bool b_postpone_seek );
+static int ControlPopEarly(input_thread_t *input, int *type,
+                           input_control_param_t *param);
 static void       ControlRelease( int i_type, const input_control_param_t *p_param );
 static bool       ControlIsSeekRequest( int i_type );
 static bool       Control( input_thread_t *, int, input_control_param_t );
@@ -353,8 +355,8 @@ input_thread_t *input_Create( vlc_object_t *p_parent,
     else
         priv->stats = NULL;
 
-    priv->p_es_out_display = input_EsOutNew( p_input, priv->master, priv->rate,
-                                             priv->type );
+    priv->p_es_out_display = input_EsOutNew(p_input, priv->master, priv->rate,
+                                            priv->type);
     if( !priv->p_es_out_display )
     {
         Destroy( p_input );
@@ -378,7 +380,7 @@ static void Destroy(input_thread_t *input)
     if (priv->p_renderer != NULL)
         vlc_renderer_item_release(priv->p_renderer);
     if (priv->p_es_out_display != NULL)
-        es_out_Delete(priv->p_es_out_display);
+        vlc_input_es_out_Delete(priv->p_es_out_display);
 
     if (priv->p_resource != NULL)
         input_resource_Release(priv->p_resource);
@@ -572,8 +574,8 @@ static vlc_tick_t InputSourceGetLength( input_source_t *source, input_item_t *it
     return length;
 }
 
-static void InputSourceStatistics( input_source_t *source, input_item_t *item,
-                                   es_out_t *out )
+static void InputSourceStatistics(input_source_t *source, input_item_t *item,
+                                  struct vlc_input_es_out *out )
 {
     double f_position = 0.0;
     vlc_tick_t i_time;
@@ -606,7 +608,7 @@ static void MainLoopStatistics( input_thread_t *p_input )
 
     InputSourceStatistics( priv->master, priv->p_item, priv->p_es_out );
 
-    for( int i = 0; i < priv->i_slave; i++ )
+    for (size_t i = 0; i < priv->i_slave; i++)
     {
         input_source_t *in = priv->slave[i];
         InputSourceStatistics( in, NULL, in->p_slave_es_out );
@@ -739,9 +741,6 @@ static void MainLoop( input_thread_t *p_input, bool b_interactive )
                 break; /* Wake-up time reached */
             }
 
-#ifndef NDEBUG
-            msg_Dbg( p_input, "control type=%d", i_type );
-#endif
             if( Control( p_input, i_type, param ) )
             {
                 if( ControlIsSeekRequest( i_type ) )
@@ -1204,7 +1203,7 @@ static void UpdatePtsDelay( input_thread_t *p_input )
 
     /* Get max pts delay from input source */
     vlc_tick_t i_pts_delay = p_sys->master->i_pts_delay;
-    for( int i = 0; i < p_sys->i_slave; i++ )
+    for (size_t i = 0; i < p_sys->i_slave; i++)
         i_pts_delay = __MAX( i_pts_delay, p_sys->slave[i]->i_pts_delay );
 
     if( i_pts_delay < 0 )
@@ -1306,9 +1305,19 @@ static int Init( input_thread_t * p_input )
         goto error;
 
     /* Create es out */
-    priv->p_es_out = input_EsOutTimeshiftNew( p_input, priv->p_es_out_display, priv->rate );
-    if( priv->p_es_out == NULL )
+    priv->p_es_out = input_EsOutTimeshiftNew(p_input, priv->p_es_out_display, priv->rate);
+    if (priv->p_es_out == NULL)
         goto error;
+
+    /* Handle all early controls */
+    for (;;)
+    {
+        int type;
+        input_control_param_t param;
+        if (ControlPopEarly(p_input, &type, &param))
+            break;
+        Control(p_input, type, param);
+    }
 
     /* */
     master = priv->master;
@@ -1365,10 +1374,10 @@ static int Init( input_thread_t * p_input )
             InputSourceMeta( p_input, master, p_meta );
 
             /* And from slave */
-            for( int i = 0; i < priv->i_slave; i++ )
+            for (size_t i = 0; i < priv->i_slave; i++)
                 InputSourceMeta( p_input, priv->slave[i], p_meta );
 
-            es_out_ControlSetMeta( priv->p_es_out, p_meta );
+            es_out_ControlSetMeta(&priv->p_es_out->out, p_meta);
             vlc_meta_Delete( p_meta );
         }
     }
@@ -1385,8 +1394,8 @@ error:
     input_ChangeState( p_input, ERROR_S, VLC_TICK_INVALID );
 
     if( input_priv(p_input)->p_es_out )
-        es_out_Delete( input_priv(p_input)->p_es_out );
-    es_out_SetMode( input_priv(p_input)->p_es_out_display, ES_OUT_MODE_END );
+        vlc_input_es_out_Delete(input_priv(p_input)->p_es_out);
+    es_out_SetMode(input_priv(p_input)->p_es_out_display, ES_OUT_MODE_END );
     if( input_priv(p_input)->p_resource )
     {
         if( input_priv(p_input)->p_sout )
@@ -1421,7 +1430,7 @@ static void End( input_thread_t * p_input )
     es_out_SetMode( priv->p_es_out, ES_OUT_MODE_NONE );
 
     /* Delete slave */
-    for( int i = 0; i < priv->i_slave; i++ )
+    for (size_t i = 0; i < priv->i_slave; i++)
     {
         InputSourceDestroy( priv->slave[i] );
         input_source_Release( priv->slave[i] );
@@ -1435,7 +1444,10 @@ static void End( input_thread_t * p_input )
 
     /* Unload all modules */
     if( priv->p_es_out )
-        es_out_Delete( priv->p_es_out );
+    {
+        vlc_input_es_out_Delete(priv->p_es_out);
+        priv->p_es_out = NULL;
+    }
     es_out_SetMode( priv->p_es_out_display, ES_OUT_MODE_END );
 
     if( priv->stats != NULL )
@@ -1491,16 +1503,6 @@ static size_t ControlGetReducedIndexLocked( input_thread_t *p_input,
              i_ct == INPUT_CONTROL_SET_SEEKPOINT ||
              i_ct == INPUT_CONTROL_SET_VIEWPOINT )
         {
-            return sys->i_control - 1;
-        }
-        else if ( i_ct == INPUT_CONTROL_JUMP_TIME )
-        {
-            c->param.time.i_val += prev_control->param.time.i_val;
-            return sys->i_control - 1;
-        }
-        else if ( i_ct == INPUT_CONTROL_JUMP_POSITION )
-        {
-            c->param.pos.f_val += prev_control->param.pos.f_val;
             return sys->i_control - 1;
         }
         else if ( i_ct == INPUT_CONTROL_UPDATE_VIEWPOINT )
@@ -1601,9 +1603,7 @@ static bool ControlIsSeekRequest( int i_type )
     switch( i_type )
     {
     case INPUT_CONTROL_SET_POSITION:
-    case INPUT_CONTROL_JUMP_POSITION:
     case INPUT_CONTROL_SET_TIME:
-    case INPUT_CONTROL_JUMP_TIME:
     case INPUT_CONTROL_SET_TITLE:
     case INPUT_CONTROL_SET_TITLE_NEXT:
     case INPUT_CONTROL_SET_TITLE_PREV:
@@ -1621,6 +1621,50 @@ static bool ControlIsSeekRequest( int i_type )
     default:
         return false;
     }
+}
+
+static bool ControlTypeIsEarly(int type)
+{
+    /* These controls can and should be processed before the access/demux
+     * is created for optimization purpose. */
+    switch (type)
+    {
+        /* \warning Make sure the control implementation is not referencing the
+         * demux before adding it here. */
+        case INPUT_CONTROL_SET_PROGRAM:
+        case INPUT_CONTROL_SET_CATEGORY_DELAY:
+        case INPUT_CONTROL_SET_ES_CAT_IDS:
+            return true;
+        default:
+            return false;
+    }
+}
+
+static int ControlPopEarly(input_thread_t *input, int *type,
+                           input_control_param_t *param)
+{
+    input_thread_private_t *sys = input_priv(input);
+
+    vlc_mutex_lock(&sys->lock_control);
+
+    for (size_t i = 0; i < sys->i_control; ++i)
+    {
+        if (ControlTypeIsEarly(sys->control[i].i_type))
+        {
+            *type = sys->control[i].i_type;
+            *param = sys->control[i].param;
+
+            sys->i_control--;
+            if (sys->i_control > i)
+                memmove(&sys->control[i], &sys->control[i+1],
+                        sizeof(*sys->control) * sys->i_control - i);
+            vlc_mutex_unlock(&sys->lock_control);
+            return VLC_SUCCESS;
+        }
+    }
+
+    vlc_mutex_unlock(&sys->lock_control);
+    return VLC_EGENERIC;
 }
 
 static void ControlRelease( int i_type, const input_control_param_t *p_param )
@@ -1792,64 +1836,27 @@ static void ControlInsertDemuxFilter( input_thread_t* p_input, const char* psz_d
 void input_SetProgramId(input_thread_t *input, int group_id)
 
 {
-    input_thread_private_t *sys = input_priv(input);
-
-    if (!sys->is_running && !sys->is_stopped)
-    {
-        /* Not running, send the control synchronously since we are sure that
-         * it won't block */
-        es_out_Control(sys->p_es_out_display, ES_OUT_SET_GROUP, group_id);
-    }
-    else
-    {
-        input_ControlPushHelper(input, INPUT_CONTROL_SET_PROGRAM,
-                                &(vlc_value_t) { .i_int = group_id });
-    }
+    input_ControlPushHelper(input, INPUT_CONTROL_SET_PROGRAM,
+                            &(vlc_value_t) { .i_int = group_id });
 }
 
 int input_SetEsCatDelay(input_thread_t *input, enum es_format_category_e cat,
                         vlc_tick_t delay)
 {
-    input_thread_private_t *sys = input_priv(input);
-    /* A failure can only happen in the input_ControlPush section. */
-    int ret = VLC_SUCCESS;
-
-    if (!sys->is_running && !sys->is_stopped)
-    {
-        /* Not running, send the control synchronously since we are sure that
-         * it won't block */
-        es_out_SetDelay(sys->p_es_out_display, cat, delay);
-    }
-    else
-    {
-        const input_control_param_t param = {
-            .cat_delay = { cat, delay }
-        };
-        ret = input_ControlPush(input, INPUT_CONTROL_SET_CATEGORY_DELAY,
-                                &param);
-    }
-
-    return ret;
+    const input_control_param_t param = {
+        .cat_delay = { cat, delay }
+    };
+    return input_ControlPush(input, INPUT_CONTROL_SET_CATEGORY_DELAY,
+                             &param);
 }
 
 void input_SetEsCatIds(input_thread_t *input, enum es_format_category_e cat,
                        const char *str_ids)
 {
-    input_thread_private_t *sys = input_priv(input);
-
-    if (!sys->is_running && !sys->is_stopped)
-    {
-        /* Not running, send the control synchronously since we are sure that
-         * it won't block */
-        es_out_SetEsCatIds(sys->p_es_out_display, cat, str_ids);
-    }
-    else
-    {
-        const input_control_param_t param = {
-            .cat_ids = { cat, str_ids ? strdup(str_ids) : NULL }
-        };
-        input_ControlPush(input, INPUT_CONTROL_SET_ES_CAT_IDS, &param);
-    }
+    const input_control_param_t param = {
+        .cat_ids = { cat, str_ids ? strdup(str_ids) : NULL }
+    };
+    input_ControlPush(input, INPUT_CONTROL_SET_ES_CAT_IDS, &param);
 }
 
 static void ControlSetEsList(input_thread_t *input,
@@ -1878,7 +1885,7 @@ static void ControlSetEsList(input_thread_t *input,
     if (!array)
         return;
 
-    for (int i = 0; i < priv->i_slave + 1; ++ i)
+    for (size_t i = 0; i < priv->i_slave + 1; ++ i)
     {
         /* For master and all slaves */
         input_source_t *source = i == 0 ? priv->master : priv->slave[i - 1];
@@ -1914,12 +1921,14 @@ static bool Control( input_thread_t *p_input,
     /* FIXME b_force_update is abused, it should be carefully checked */
     bool b_force_update = false;
 
+#ifndef NDEBUG
+    msg_Dbg( p_input, "control type=%d", i_type );
+#endif
+
     switch( i_type )
     {
         case INPUT_CONTROL_SET_POSITION:
-        case INPUT_CONTROL_JUMP_POSITION:
         {
-            const bool absolute = i_type == INPUT_CONTROL_SET_POSITION;
             if( priv->b_recording )
             {
                 msg_Err( p_input, "INPUT_CONTROL_SET_POSITION ignored while recording" );
@@ -1927,14 +1936,12 @@ static bool Control( input_thread_t *p_input,
             }
 
             /* Reset the decoders states and clock sync (before calling the demuxer */
-            es_out_Control( priv->p_es_out, ES_OUT_RESET_PCR );
+            es_out_Control(&priv->p_es_out->out, ES_OUT_RESET_PCR);
             if( demux_SetPosition( priv->master->p_demux, param.pos.f_val,
-                                   !param.pos.b_fast_seek, absolute ) )
+                                   !param.pos.b_fast_seek ) )
             {
                 msg_Err( p_input, "INPUT_CONTROL_SET_POSITION "
-                         "%s%2.1f%% failed",
-                         absolute ? "@" : param.pos.f_val >= 0 ? "+" : "",
-                         param.pos.f_val * 100.f );
+                         "%2.1f%% failed", param.pos.f_val * 100.f );
             }
             else
             {
@@ -1948,9 +1955,7 @@ static bool Control( input_thread_t *p_input,
         }
 
         case INPUT_CONTROL_SET_TIME:
-        case INPUT_CONTROL_JUMP_TIME:
         {
-            const bool absolute = i_type == INPUT_CONTROL_SET_TIME;
             int i_ret;
 
             if( priv->b_recording )
@@ -1960,10 +1965,10 @@ static bool Control( input_thread_t *p_input,
             }
 
             /* Reset the decoders states and clock sync (before calling the demuxer */
-            es_out_Control( priv->p_es_out, ES_OUT_RESET_PCR );
+            es_out_Control(&priv->p_es_out->out, ES_OUT_RESET_PCR);
 
             i_ret = demux_SetTime( priv->master->p_demux, param.time.i_val,
-                                   !param.time.b_fast_seek, absolute );
+                                   !param.time.b_fast_seek );
             if( i_ret )
             {
                 vlc_tick_t i_length = InputSourceGetLength( priv->master, priv->p_item );
@@ -1972,16 +1977,13 @@ static bool Control( input_thread_t *p_input,
                 {
                     double f_pos = (double)param.time.i_val / (double)i_length;
                     i_ret = demux_SetPosition( priv->master->p_demux, f_pos,
-                                               !param.time.b_fast_seek,
-                                               absolute );
+                                               !param.time.b_fast_seek );
                 }
             }
             if( i_ret )
             {
-                msg_Warn( p_input, "INPUT_CONTROL_SET_TIME %s%"PRId64
-                         " failed or not possible",
-                         absolute ? "@" : param.time.i_val >= 0 ? "+" : "",
-                         param.time.i_val );
+                msg_Warn( p_input, "INPUT_CONTROL_SET_TIME @%"PRId64
+                         " failed or not possible", param.time.i_val );
             }
             else
             {
@@ -2060,7 +2062,7 @@ static bool Control( input_thread_t *p_input,
                 !priv->master->b_can_pace_control && priv->master->b_can_rate_control )
             {
                 if( !priv->master->b_rescale_ts )
-                    es_out_Control( priv->p_es_out, ES_OUT_RESET_PCR );
+                    es_out_Control(&priv->p_es_out->out, ES_OUT_RESET_PCR);
 
                 if( demux_Control( priv->master->p_demux, DEMUX_SET_RATE,
                                    &rate ) )
@@ -2090,8 +2092,12 @@ static bool Control( input_thread_t *p_input,
 
         case INPUT_CONTROL_SET_PROGRAM:
             /* No need to force update, es_out does it if needed */
-            es_out_Control( priv->p_es_out,
-                            ES_OUT_SET_GROUP, (int)param.val.i_int );
+            es_out_Control(&priv->p_es_out->out,
+                           ES_OUT_SET_GROUP, (int)param.val.i_int);
+
+            if( priv->master->p_demux == NULL )
+                break; /* Possible when called early, the group will be set on
+                        * the demux from InitPrograms() */
 
             if( param.val.i_int == 0 )
                 demux_Control( priv->master->p_demux,
@@ -2189,9 +2195,9 @@ static bool Control( input_thread_t *p_input,
             if( i_title < 0 || i_title >= priv->master->i_title )
                 break;
 
-            es_out_Control( priv->p_es_out, ES_OUT_RESET_PCR );
-            demux_Control( priv->master->p_demux,
-                           DEMUX_SET_TITLE, i_title );
+            es_out_Control(&priv->p_es_out->out, ES_OUT_RESET_PCR);
+            demux_Control(priv->master->p_demux,
+                          DEMUX_SET_TITLE, i_title);
             break;
         }
         case INPUT_CONTROL_SET_SEEKPOINT:
@@ -2231,7 +2237,7 @@ static bool Control( input_thread_t *p_input,
              || i_seekpoint >= priv->master->title[i_title]->i_seekpoint )
                 break;
 
-            es_out_Control( priv->p_es_out, ES_OUT_RESET_PCR );
+            es_out_Control(&priv->p_es_out->out, ES_OUT_RESET_PCR);
             demux_Control( priv->master->p_demux,
                            DEMUX_SET_SEEKPOINT, i_seekpoint );
             input_SendEventSeekpoint( p_input, i_title, i_seekpoint );
@@ -2658,15 +2664,18 @@ static int InputSourceInit( input_source_t *in, input_thread_t *p_input,
     char *url;
     if( likely(asprintf( &url, "%s://%s", psz_access, psz_path ) >= 0) )
     {
-        es_out_t *es_out;
-        if (!master )
-            es_out = in->p_slave_es_out =
-                input_EsOutSourceNew( priv->p_es_out, in );
+        struct vlc_input_es_out *es_out;
+        if (!master)
+        {
+            in->p_slave_es_out
+                = es_out
+                = input_EsOutSourceNew(priv->p_es_out, in);
+        }
         else
             es_out = priv->p_es_out;
 
         if( es_out )
-            in->p_demux = InputDemuxNew( p_input, es_out, in, url,
+            in->p_demux = InputDemuxNew( p_input, &es_out->out, in, url,
                                          psz_demux, psz_newanchor ? psz_newanchor : psz_anchor );
         free( url );
     }
@@ -2685,7 +2694,7 @@ static int InputSourceInit( input_source_t *in, input_thread_t *p_input,
                                       " Check the log for details."), psz_mrl );
         if( in->p_slave_es_out )
         {
-            es_out_Delete( in->p_slave_es_out );
+            vlc_input_es_out_Delete(in->p_slave_es_out);
             in->p_slave_es_out = NULL;
         }
         return VLC_EGENERIC;
@@ -2711,7 +2720,7 @@ static int InputSourceInit( input_source_t *in, input_thread_t *p_input,
             msg_Err(p_input, "Failed to create demux filter");
             if( in->p_slave_es_out )
             {
-                es_out_Delete( in->p_slave_es_out );
+                vlc_input_es_out_Delete(in->p_slave_es_out);
                 in->p_slave_es_out = NULL;
             }
             return VLC_EGENERIC;
@@ -2787,36 +2796,6 @@ static int InputSourceInit( input_source_t *in, input_thread_t *p_input,
     return VLC_SUCCESS;
 }
 
-input_source_t *input_source_Hold( input_source_t *in )
-{
-    vlc_atomic_rc_inc( &in->rc );
-    return in;
-}
-
-void input_source_Release( input_source_t *in )
-{
-    if( vlc_atomic_rc_dec( &in->rc ) )
-    {
-        free( in->str_id );
-        free( in );
-    }
-}
-
-const char *input_source_GetStrId( input_source_t *in )
-{
-    return in->str_id;
-}
-
-int input_source_GetNewAutoId( input_source_t *in )
-{
-    return in->auto_id++;
-}
-
-bool input_source_IsAutoSelected( input_source_t *in )
-{
-    return in->autoselected;
-}
-
 /*****************************************************************************
  * InputSourceDestroy:
  *****************************************************************************/
@@ -2827,7 +2806,7 @@ static void InputSourceDestroy( input_source_t *in )
     if( in->p_demux )
         demux_Delete( in->p_demux );
     if( in->p_slave_es_out )
-        es_out_Delete( in->p_slave_es_out );
+        vlc_input_es_out_Delete(in->p_slave_es_out);
 
     if( in->i_title > 0 )
     {
@@ -2895,7 +2874,6 @@ static void SlaveDemux( input_thread_t *p_input )
 {
     input_thread_private_t *priv = input_priv(p_input);
     vlc_tick_t i_time;
-    int i;
 
     if( demux_Control( input_priv(p_input)->master->p_demux, DEMUX_GET_TIME, &i_time ) )
     {
@@ -2903,7 +2881,7 @@ static void SlaveDemux( input_thread_t *p_input )
         return;
     }
 
-    for( i = 0; i < input_priv(p_input)->i_slave; i++ )
+    for (size_t i = 0; i < input_priv(p_input)->i_slave; i++)
     {
         input_source_t *in = input_priv(p_input)->slave[i];
         int i_ret;
@@ -2916,7 +2894,7 @@ static void SlaveDemux( input_thread_t *p_input )
             if( in->b_slave_sub && in->b_can_rate_control )
             {
                 if( in->sub_rate != 0 ) /* Don't reset when it's the first time */
-                    es_out_Control( priv->p_es_out, ES_OUT_RESET_PCR );
+                    es_out_Control(&priv->p_es_out->out, ES_OUT_RESET_PCR);
                 float new_rate = priv->slave_subs_rate;
                 demux_Control( in->p_demux, DEMUX_SET_RATE, &new_rate );
             }
@@ -2932,8 +2910,8 @@ static void SlaveDemux( input_thread_t *p_input )
                 vlc_tick_t i_stime;
                 if( demux_Control( in->p_demux, DEMUX_GET_TIME, &i_stime ) )
                 {
-                    msg_Err( p_input, "slave[%d] doesn't like "
-                             "DEMUX_GET_TIME -> EOF", i );
+                    msg_Err(p_input, "slave[%zu] doesn't like "
+                            "DEMUX_GET_TIME -> EOF", i);
                     i_ret = 0;
                     break;
                 }
@@ -2955,7 +2933,7 @@ static void SlaveDemux( input_thread_t *p_input )
 
         if( i_ret <= 0 )
         {
-            msg_Dbg( p_input, "slave %d EOF", i );
+            msg_Dbg(p_input, "slave %zu EOF", i);
             in->b_eof = true;
         }
     }
@@ -2964,7 +2942,6 @@ static void SlaveDemux( input_thread_t *p_input )
 static void SlaveSeek( input_thread_t *p_input )
 {
     vlc_tick_t i_time;
-    int i;
 
     if( demux_Control( input_priv(p_input)->master->p_demux, DEMUX_GET_TIME, &i_time ) )
     {
@@ -2972,14 +2949,14 @@ static void SlaveSeek( input_thread_t *p_input )
         return;
     }
 
-    for( i = 0; i < input_priv(p_input)->i_slave; i++ )
+    for (size_t i = 0; i < input_priv(p_input)->i_slave; i++)
     {
         input_source_t *in = input_priv(p_input)->slave[i];
 
         if( demux_Control( in->p_demux, DEMUX_SET_TIME, i_time, true ) )
         {
             if( !in->b_eof )
-                msg_Err( p_input, "seek failed for slave %d -> EOF", i );
+                msg_Err(p_input, "seek failed for slave %zu -> EOF", i);
             in->b_eof = true;
         }
         else
@@ -3100,7 +3077,7 @@ static void InputUpdateMeta( input_thread_t *p_input, demux_t *p_demux )
         vlc_mutex_unlock( &priv->p_item->lock );
     }
 
-    es_out_ControlSetMeta( input_priv(p_input)->p_es_out, p_meta );
+    es_out_ControlSetMeta(&input_priv(p_input)->p_es_out->out, p_meta);
     vlc_meta_Delete( p_meta );
 }
 

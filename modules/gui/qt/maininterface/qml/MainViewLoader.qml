@@ -18,8 +18,8 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
 
-import QtQuick 2.12
-import QtQml.Models 2.12
+import QtQuick
+import QtQml.Models
 
 import org.videolan.vlc 0.1
 
@@ -40,20 +40,24 @@ Widgets.StackViewExt {
     */
 
     // components to load depending on MainCtx.gridView
-    /* required */ property Component grid
-    /* required */ property Component list
+    required property Component grid
+    required property Component list
 
     // component to load when provided model is empty
-    /* required */ property Component emptyLabel
+    required property Component emptyLabel
 
     // view's model
-    /* required */ property var model
+    required property BaseModel model
+
+    // behave like a Page
+    property var pagePrefix: []
 
     // optional, loaded when isLoading is true
+    // only loaded on initial load, when count is less then 1
     property Component loadingComponent: null
 
     // NOTE: Sometimes the model has no 'loading' property.
-    readonly property bool isLoading: (model.loading) ? model.loading : false
+    readonly property bool isLoading: model.loading ?? false
 
     readonly property int count: model.count
 
@@ -77,16 +81,15 @@ Widgets.StackViewExt {
     property int initialIndex: -1
 
     // used in custom focus management for explicit "focusReason" transfer
-    readonly property var setCurrentItemFocus: {
-        return Helpers.get(currentItem, "setCurrentItemFocus", setCurrentItemFocusDefault)
-    }
+    property var setCurrentItemFocus: currentItem?.setCurrentItemFocus ?? setCurrentItemFocusDefault
 
     // NOTE: We have to use a Component here. When using a var the onCurrentComponentChanged event
     //       gets called multiple times even when the currentComponent stays the same.
     property Component currentComponent: {
-        if (isLoading) {
+        if (isLoading && count < 1) {
             if (loadingComponent)
                 return loadingComponent
+            // fall through to load 'grid' or 'list' view
         } else if (count === 0)
             return emptyLabel
 
@@ -118,7 +121,7 @@ Widgets.StackViewExt {
         _updateView()
 
         // NOTE: This call is useful to avoid a binding loop on currentComponent.
-        currentComponentChanged.connect(function() { _updateView() })
+        currentComponentChanged.connect(_updateView)
     }
 
     onModelChanged: resetFocus()
@@ -128,7 +131,7 @@ Widgets.StackViewExt {
     Connections {
         target: model
 
-        onCountChanged: {
+        function onCountChanged() {
             if (selectionModel.hasSelection)
                 return
 
@@ -168,16 +171,17 @@ Widgets.StackViewExt {
     function _updateView() {
         // NOTE: When the currentItem is null we default to the StackView focusReason.
         if (currentItem && currentItem.activeFocus)
-            _applyView(currentItem.focusReason)
+            _loadView(currentItem.focusReason)
         else if (activeFocus)
-            _applyView(focusReason)
+            _loadView(focusReason)
         else
-            replace(null, currentComponent)
+            _loadView()
     }
 
-    function _applyView(reason) {
+    function _loadView(reason) {
         replace(null, currentComponent)
 
-        setCurrentItemFocus(reason)
+        if (typeof reason !== "undefined")
+            setCurrentItemFocus(reason)
     }
 }

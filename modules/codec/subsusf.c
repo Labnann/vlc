@@ -263,7 +263,6 @@ static subpicture_t *ParseText( decoder_t *p_dec, block_t *p_block )
     p_spu->i_start = p_block->i_pts;
     p_spu->i_stop = p_block->i_pts + p_block->i_length;
     p_spu->b_ephemer = (p_block->i_length == VLC_TICK_INVALID);
-    p_spu->b_absolute = false;
     if (p_sys->i_original_width > 0 && p_sys->i_original_height > 0)
     {
         p_spu->i_original_picture_width = p_sys->i_original_width;
@@ -392,6 +391,7 @@ static void SetupPositions( subpicture_region_t *p_region, char *psz_subtitle )
 
     i_mask = ParsePositionAttributeList( psz_subtitle, &i_align, &i_x, &i_y );
 
+    p_region->b_absolute = false;
     if( i_mask & ATTRIBUTE_ALIGNMENT )
         p_region->i_align = i_align;
 
@@ -1092,6 +1092,8 @@ static subpicture_region_t *LoadEmbeddedImage( decoder_t *p_dec,
         msg_Err( p_dec, "cannot allocate SPU region" );
         return NULL;
     }
+    p_region->i_x = 0;
+    p_region->i_y = 0;
     assert( p_pic->format.i_chroma == VLC_CODEC_YUVA );
     /* FIXME the copy is probably not needed anymore */
     picture_CopyPixels( p_region->p_picture, p_pic );

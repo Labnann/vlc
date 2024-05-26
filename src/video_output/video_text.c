@@ -51,10 +51,8 @@ static void OSDTextUpdate(subpicture_t *subpic,
 
     vlc_spu_regions_Clear( &subpic->regions );
 
-    if( fmt_dst->i_sar_num <= 0 || fmt_dst->i_sar_den <= 0 )
-        return;
+    assert(fmt_dst->i_sar_den && fmt_dst->i_sar_num);
 
-    subpic->b_absolute = false;
     subpic->i_original_picture_width  = fmt_dst->i_visible_width * fmt_dst->i_sar_num / fmt_dst->i_sar_den;
     subpic->i_original_picture_height = fmt_dst->i_visible_height;
 
@@ -71,19 +69,22 @@ static void OSDTextUpdate(subpicture_t *subpic,
     const int   margin_h     = margin_ratio * fmt_dst->i_visible_width;
     const int   margin_v     = margin_ratio * fmt_dst->i_visible_height;
 
-    r->text_flags |= sys->position & SUBPICTURE_ALIGN_MASK;
+    r->text_flags |= sys->position;
+    r->b_absolute = false;
     r->i_align = sys->position;
-    r->i_x = 0;
     if (r->i_align & SUBPICTURE_ALIGN_LEFT)
-        r->i_x += margin_h + fmt_dst->i_x_offset;
+        r->i_x = margin_h + fmt_dst->i_x_offset;
     else if (r->i_align & SUBPICTURE_ALIGN_RIGHT)
-        r->i_x += margin_h - fmt_dst->i_x_offset;
+        r->i_x = margin_h - fmt_dst->i_x_offset;
+    else
+        r->i_x = 0;
 
-    r->i_y = 0;
     if (r->i_align & SUBPICTURE_ALIGN_TOP )
-        r->i_y += margin_v + fmt_dst->i_y_offset;
+        r->i_y = margin_v + fmt_dst->i_y_offset;
     else if (r->i_align & SUBPICTURE_ALIGN_BOTTOM )
-        r->i_y += margin_v - fmt_dst->i_y_offset;
+        r->i_y = margin_v - fmt_dst->i_y_offset;
+    else
+        r->i_y = 0;
 }
 
 static void OSDTextDestroy(subpicture_t *subpic)
@@ -128,7 +129,6 @@ void vout_OSDText(vout_thread_t *vout, int channel,
     subpic->i_start    = vlc_tick_now();
     subpic->i_stop     = subpic->i_start + duration;
     subpic->b_ephemer  = true;
-    subpic->b_absolute = false;
     subpic->b_fade     = true;
 
     vout_PutSubpicture(vout, subpic);

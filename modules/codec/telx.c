@@ -738,6 +738,7 @@ static int Decode( decoder_t *p_dec, block_t *p_block )
     vlc_spu_regions_push( &p_spu->regions, p_region );
 
     /* Normal text subs, easy markup */
+    p_region->b_absolute = false;
     p_region->i_align = SUBPICTURE_ALIGN_BOTTOM | p_sys->i_align;
     p_region->i_x = p_sys->i_align ? 20 : 0;
     p_region->i_y = 10;
@@ -746,7 +747,6 @@ static int Decode( decoder_t *p_dec, block_t *p_block )
     p_spu->i_start = p_block->i_pts;
     p_spu->i_stop = p_block->i_pts + p_block->i_length;
     p_spu->b_ephemer = (p_block->i_length == 0);
-    p_spu->b_absolute = false;
     dbg((p_dec, "%ld --> %ld", (long int) p_block->i_pts/100000, (long int)p_block->i_length/100000));
 
     block_Release( p_block );

@@ -138,6 +138,17 @@ static EGLSurface CreateSurface(vlc_gl_t* gl, unsigned int width, unsigned int h
         width, height,
         sys->gbm.format,
         GBM_BO_USE_RENDERING | GBM_BO_USE_SCANOUT);
+
+    if (!sys->gbm.surface)
+    {
+        // Nvidia proprietary driver doesn't support creation flags
+        sys->gbm.surface =  gbm_surface_create(
+           sys->gbm.device,
+           width, height,
+           sys->gbm.format,
+           0);
+    }
+
     if (!sys->gbm.surface)
     {
         msg_Err(gl, "can't create gbm surface");
@@ -392,13 +403,14 @@ static bool OpenDrmDevice(vlc_gl_t* gl, drmDevice* device)
 
     msg_Dbg(gl, "open drm device %s", render_node);
     int fd = vlc_open(render_node, O_RDWR);
-    free(render_node);
 
     if (fd < 0)
     {
         msg_Err(gl, "can't open drm device %s", render_node);
+        free(render_node);
         return false;
     }
+    free(render_node);
 
     sys->gbm.device = gbm_create_device(fd);
     return sys->gbm.device != NULL;
@@ -598,6 +610,12 @@ static EGLDisplay OpenDisplay(vlc_gl_t* gl)
 static void ReleaseDisplay(vlc_gl_t* gl)
 {
     vlc_gl_sys_t* sys = gl->sys;
+
+    if (sys->wayland.feedback != NULL)
+        zwp_linux_dmabuf_feedback_v1_destroy(sys->wayland.feedback);
+
+    if (sys->wayland.dmabuf != NULL)
+        zwp_linux_dmabuf_v1_destroy(sys->wayland.dmabuf);
 
     if (sys->gbm.device)
     {

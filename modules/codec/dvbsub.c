@@ -99,7 +99,17 @@
 #define ENC_POSY_TEXT N_("Encoding Y coordinate")
 #define ENC_POSY_LONGTEXT N_("Y coordinate of the encoded subtitle" )
 
-static const int pi_pos_values[] = { 0, 1, 2, 4, 8, 5, 6, 9, 10 };
+static const int pi_pos_values[] = {
+    0,
+    SUBPICTURE_ALIGN_LEFT,
+    SUBPICTURE_ALIGN_RIGHT,
+    SUBPICTURE_ALIGN_TOP,
+    SUBPICTURE_ALIGN_BOTTOM,
+    SUBPICTURE_ALIGN_TOP | SUBPICTURE_ALIGN_LEFT,
+    SUBPICTURE_ALIGN_TOP | SUBPICTURE_ALIGN_RIGHT,
+    SUBPICTURE_ALIGN_BOTTOM | SUBPICTURE_ALIGN_LEFT,
+    SUBPICTURE_ALIGN_BOTTOM | SUBPICTURE_ALIGN_RIGHT,
+};
 static const char *const ppsz_pos_descriptions[] =
 { N_("Center"), N_("Left"), N_("Right"), N_("Top"), N_("Bottom"),
   N_("Top-Left"), N_("Top-Right"), N_("Bottom-Left"), N_("Bottom-Right") };
@@ -1480,7 +1490,6 @@ static subpicture_t *render( decoder_t *p_dec )
     if( !p_spu )
         return NULL;
 
-    p_spu->b_absolute = p_sys->b_absolute;
     /* Set the pf_render callback */
     p_spu->i_start = p_sys->i_pts;
     //p_spu->i_stop = (vlc_tick_t) 0;
@@ -1605,6 +1614,7 @@ static subpicture_t *render( decoder_t *p_dec )
             msg_Err( p_dec, "cannot allocate SPU region" );
             continue;
         }
+        p_spu_region->b_absolute = p_sys->b_absolute;
         p_spu_region->i_x = i_base_x + p_regiondef->i_x;
         p_spu_region->i_y = i_base_y + p_regiondef->i_y;
         p_spu_region->i_align = p_sys->i_spu_position;
@@ -1645,6 +1655,7 @@ static subpicture_t *render( decoder_t *p_dec )
             p_spu_region->fmt.i_height = p_spu_region->fmt.i_visible_height = p_region->i_height;
 
             p_spu_region->p_text = text_segment_New( p_object_def->psz_text );
+            p_spu_region->b_absolute = p_sys->b_absolute;
             p_spu_region->i_x = i_base_x + p_regiondef->i_x + p_object_def->i_x;
             p_spu_region->i_y = i_base_y + p_regiondef->i_y + p_object_def->i_y;
             p_spu_region->i_align = p_sys->i_spu_position;
@@ -1682,10 +1693,10 @@ typedef struct
 } encoder_sys_t;
 
 #ifdef ENABLE_SOUT
-static void encode_page_composition( encoder_t *, bs_t *, subpicture_t * );
+static void encode_page_composition( encoder_t *, bs_t *, const subpicture_t * );
 static void encode_clut( encoder_t *, bs_t *, subpicture_region_t * );
-static void encode_region_composition( encoder_t *, bs_t *, subpicture_t * );
-static void encode_object( encoder_t *, bs_t *, subpicture_t * );
+static void encode_region_composition( encoder_t *, bs_t *, const subpicture_t * );
+static void encode_object( encoder_t *, bs_t *, const subpicture_t * );
 
 /*****************************************************************************
  * OpenEncoder: probe the encoder and return score
@@ -1736,11 +1747,11 @@ static int OpenEncoder( vlc_object_t *p_this )
  */
 static void YuvaYuvp( subpicture_t *p_subpic )
 {
-    subpicture_region_t *p_region = NULL;
+    const subpicture_region_t *p_region;
 
-    vlc_spu_regions_foreach(p_region, &p_subpic->regions)
+    vlc_spu_regions_foreach_const(p_region, &p_subpic->regions)
     {
-        video_format_t *p_fmt = &p_region->fmt;
+        video_format_t *p_fmt = &p_region->p_picture->format;
         int i = 0, j = 0, n = 0, p = 0;
         int i_max_entries = 256;
 
@@ -1943,34 +1954,36 @@ static block_t *Encode( encoder_t *p_enc, subpicture_t *p_subpic )
      *  VLC_CODEC_YUVP
      */
     p_region = vlc_spu_regions_first_or_null(&p_subpic->regions);
-    if( p_region->fmt.i_chroma == VLC_CODEC_YUVA )
-    {
-        YuvaYuvp( p_subpic );
-    }
-
     /* Sanity check */
     if( !p_region ) return NULL;
 
-    if( (!subpicture_region_IsText( p_region )) &&
-        ( p_region->fmt.i_chroma != VLC_CODEC_YUVP ) )
+    if( !subpicture_region_IsText( p_region ) )
     {
-        msg_Err( p_enc, "chroma %4.4s not supported", (char *)&p_region->fmt.i_chroma );
-        return NULL;
-    }
-
-    if( p_region->fmt.p_palette )
-    {
-        switch( p_region->fmt.p_palette->i_entries )
+        if( p_region->p_picture->format.i_chroma == VLC_CODEC_YUVA )
         {
-            case 0:
-            case 4:
-            case 16:
-            case 256:
-                break;
-            default:
-                msg_Err( p_enc, "subpicture palette (%d) not handled",
-                            p_region->fmt.p_palette->i_entries );
-                return NULL;
+            YuvaYuvp( p_subpic );
+        }
+
+        if( p_region->p_picture->format.i_chroma != VLC_CODEC_YUVP )
+        {
+            msg_Err( p_enc, "chroma %4.4s not supported", (char *)&p_region->p_picture->format.i_chroma );
+            return NULL;
+        }
+
+        if( p_region->p_picture->format.p_palette )
+        {
+            switch( p_region->p_picture->format.p_palette->i_entries )
+            {
+                case 0:
+                case 4:
+                case 16:
+                case 256:
+                    break;
+                default:
+                    msg_Err( p_enc, "subpicture palette (%d) not handled",
+                                p_region->p_picture->format.p_palette->i_entries );
+                    return NULL;
+            }
         }
     }
     /* End of hack */
@@ -2041,10 +2054,10 @@ static void CloseEncoder( encoder_t *p_enc )
 }
 
 static void encode_page_composition( encoder_t *p_enc, bs_t *s,
-                                     subpicture_t *p_subpic )
+                                     const subpicture_t *p_subpic )
 {
     encoder_sys_t *p_sys = p_enc->p_sys;
-    subpicture_region_t *p_region;
+    const subpicture_region_t *p_region;
     bool b_mode_change = false;
     unsigned int i_regions;
     int i_timeout;
@@ -2055,7 +2068,7 @@ static void encode_page_composition( encoder_t *p_enc, bs_t *s,
 
     i_regions = 0;
     if (p_subpic)
-    vlc_spu_regions_foreach(p_region, &p_subpic->regions)
+    vlc_spu_regions_foreach_const(p_region, &p_subpic->regions)
     {
         if( i_regions >= p_sys->i_regions )
         {
@@ -2108,7 +2121,7 @@ static void encode_page_composition( encoder_t *p_enc, bs_t *s,
 
     i_regions = 0;
     if (p_subpic)
-    vlc_spu_regions_foreach(p_region, &p_subpic->regions)
+    vlc_spu_regions_foreach_const(p_region, &p_subpic->regions)
     {
         bs_write( s, 8, i_regions );
         bs_write( s, 8, 0 ); /* Reserved */
@@ -2134,9 +2147,9 @@ static void encode_clut( encoder_t *p_enc, bs_t *s, subpicture_region_t *p_regio
     /* Sanity check */
     if( !p_region ) return;
 
-    if( p_region->fmt.i_chroma == VLC_CODEC_YUVP )
+    if( !subpicture_region_IsText( p_region ) && p_region->p_picture->format.i_chroma == VLC_CODEC_YUVP )
     {
-        p_pal = p_region->fmt.p_palette;
+        p_pal = p_region->p_picture->format.p_palette;
     }
     else
         p_pal = &empty_palette;
@@ -2167,21 +2180,21 @@ static void encode_clut( encoder_t *p_enc, bs_t *s, subpicture_region_t *p_regio
 }
 
 static void encode_region_composition( encoder_t *p_enc, bs_t *s,
-                                       subpicture_t *p_subpic )
+                                       const subpicture_t *p_subpic )
 {
     encoder_sys_t *p_sys = p_enc->p_sys;
-    subpicture_region_t *p_region;
+    const subpicture_region_t *p_region;
     unsigned int i_region;
 
     i_region = 0;
-    vlc_spu_regions_foreach(p_region, &p_subpic->regions)
+    vlc_spu_regions_foreach_const(p_region, &p_subpic->regions)
     {
         int i_entries = 4, i_depth = 0x1, i_bg = 0;
         bool b_text = subpicture_region_IsText( p_region );
 
         if( !b_text )
         {
-            video_palette_t *p_pal = p_region->fmt.p_palette;
+            video_palette_t *p_pal = p_region->p_picture->format.p_palette;
 
             if( !p_pal )
             {
@@ -2238,19 +2251,19 @@ static void encode_region_composition( encoder_t *p_enc, bs_t *s,
 }
 
 static void encode_pixel_data( encoder_t *p_enc, bs_t *s,
-                               subpicture_region_t *p_region,
+                               const subpicture_region_t *p_region,
                                bool b_top );
 
-static void encode_object( encoder_t *p_enc, bs_t *s, subpicture_t *p_subpic )
+static void encode_object( encoder_t *p_enc, bs_t *s, const subpicture_t *p_subpic )
 {
     encoder_sys_t *p_sys = p_enc->p_sys;
-    subpicture_region_t *p_region;
+    const subpicture_region_t *p_region;
     int i_region;
 
     int i_length_pos, i_update_pos, i_pixel_data_pos;
 
     i_region = 0;
-    vlc_spu_regions_foreach(p_region, &p_subpic->regions)
+    vlc_spu_regions_foreach_const(p_region, &p_subpic->regions)
     {
         bs_write( s, 8, 0x0f ); /* Sync byte */
         bs_write( s, 8, DVBSUB_ST_OBJECT_DATA ); /* Segment type */
@@ -2264,12 +2277,12 @@ static void encode_object( encoder_t *p_enc, bs_t *s, subpicture_t *p_subpic )
         /* object coding method */
         if (subpicture_region_IsText( p_region ))
             bs_write( s, 2, 1 );
-        else if ( p_region->fmt.i_chroma == VLC_CODEC_YUVP )
+        else if ( p_region->p_picture->format.i_chroma == VLC_CODEC_YUVP )
             bs_write( s, 2, 0 );
         else
         {
             msg_Err( p_enc, "FOURCC %4.4s not supported by encoder.",
-                     (const char*)&p_region->fmt.i_chroma );
+                     (const char*)&p_region->p_picture->format.i_chroma );
             i_region++;
             continue;
         }
@@ -2329,26 +2342,23 @@ static void encode_object( encoder_t *p_enc, bs_t *s, subpicture_t *p_subpic )
     }
 }
 
-static void encode_pixel_line_2bp( bs_t *s, subpicture_region_t *p_region,
+static void encode_pixel_line_2bp( bs_t *s, const subpicture_region_t *p_region,
                                    int i_line );
-static void encode_pixel_line_4bp( bs_t *s, subpicture_region_t *p_region,
+static void encode_pixel_line_4bp( bs_t *s, const subpicture_region_t *p_region,
                                    int i_line );
-static void encode_pixel_line_8bp( bs_t *s, subpicture_region_t *p_region,
+static void encode_pixel_line_8bp( bs_t *s, const subpicture_region_t *p_region,
                                    int i_line );
 static void encode_pixel_data( encoder_t *p_enc, bs_t *s,
-                               subpicture_region_t *p_region,
+                               const subpicture_region_t *p_region,
                                bool b_top )
 {
     unsigned int i_line;
-
-    /* Sanity check */
-    if( p_region->fmt.i_chroma != VLC_CODEC_YUVP ) return;
 
     /* Encode line by line */
     for( i_line = !b_top; i_line < p_region->fmt.i_visible_height;
          i_line += 2 )
     {
-        switch( p_region->fmt.p_palette->i_entries )
+        switch( p_region->p_picture->format.p_palette->i_entries )
         {
         case 0:
             break;
@@ -2370,7 +2380,7 @@ static void encode_pixel_data( encoder_t *p_enc, bs_t *s,
 
         default:
             msg_Err( p_enc, "subpicture palette (%i) not handled",
-                     p_region->fmt.p_palette->i_entries );
+                     p_region->p_picture->format.p_palette->i_entries );
             break;
         }
 
@@ -2378,7 +2388,7 @@ static void encode_pixel_data( encoder_t *p_enc, bs_t *s,
     }
 }
 
-static void encode_pixel_line_2bp( bs_t *s, subpicture_region_t *p_region,
+static void encode_pixel_line_2bp( bs_t *s, const subpicture_region_t *p_region,
                                    int i_line )
 {
     unsigned int i, i_length = 0;
@@ -2469,7 +2479,7 @@ static void encode_pixel_line_2bp( bs_t *s, subpicture_region_t *p_region,
     bs_align_0( s );
 }
 
-static void encode_pixel_line_4bp( bs_t *s, subpicture_region_t *p_region,
+static void encode_pixel_line_4bp( bs_t *s, const subpicture_region_t *p_region,
                                    int i_line )
 {
     unsigned int i, i_length = 0;
@@ -2567,7 +2577,7 @@ static void encode_pixel_line_4bp( bs_t *s, subpicture_region_t *p_region,
     bs_align_0( s );
 }
 
-static void encode_pixel_line_8bp( bs_t *s, subpicture_region_t *p_region,
+static void encode_pixel_line_8bp( bs_t *s, const subpicture_region_t *p_region,
                                    int i_line )
 {
     unsigned int i, i_length = 0;

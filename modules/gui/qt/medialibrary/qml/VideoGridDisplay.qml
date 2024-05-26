@@ -17,9 +17,9 @@
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
-import QtQuick 2.12
-import QtQuick.Controls 2.12
-import QtQml.Models 2.12
+import QtQuick
+import QtQuick.Controls
+import QtQml.Models
 
 import org.videolan.vlc 0.1
 import org.videolan.medialib 0.1
@@ -73,7 +73,7 @@ MainInterface.MainGridView {
     Connections {
         target: gridView.contextMenu
 
-        onShowMediaInformation: {
+        function onShowMediaInformation(index) {
             gridView.switchExpandItem(index)
 
             if (gridView.focus)
@@ -88,8 +88,8 @@ MainInterface.MainGridView {
 
         // Properties
 
-        /* required */ property var model: ({})
-        /* required */ property int index: -1
+        required property var model
+        required property int index
 
         // Settings
 
@@ -106,11 +106,11 @@ MainInterface.MainGridView {
 
         // Events
 
-        onItemClicked: gridView.leftClickOnItem(modifier, index)
+        onItemClicked: (_,_, modifier) => { gridView.leftClickOnItem(modifier, index) }
 
-        onItemDoubleClicked: gridView.itemDoubleClicked(model)
+        onItemDoubleClicked: model => gridView.itemDoubleClicked(model)
 
-        onContextMenuButtonClicked: {
+        onContextMenuButtonClicked: (_, globalMousePos) => {
             gridView.rightClickOnItem(index);
 
             const options = {}

@@ -45,7 +45,9 @@ NS_ASSUME_NONNULL_BEGIN
 @property (class, readonly) const CGFloat mediumTableViewRowHeight;
 @property (class, readonly) const CGFloat smallTableViewRowHeight;
 
+@property (class, readonly) const CGFloat mediumDetailSupplementaryViewCollectionViewWidth;
 @property (class, readonly) const CGFloat mediumDetailSupplementaryViewCollectionViewHeight;
+@property (class, readonly) const CGFloat largeDetailSupplementaryViewCollectionViewWidth;
 @property (class, readonly) const CGFloat largeDetailSupplementaryViewCollectionViewHeight;
 
 @property (class, readonly) const CGFloat dynamicCollectionViewItemMinimumWidth;
@@ -54,15 +56,19 @@ NS_ASSUME_NONNULL_BEGIN
 @property (class, readonly) const CGFloat collectionViewItemSpacing;
 @property (class, readonly) const NSEdgeInsets collectionViewSectionInsets;
 
-@property (class, readonly) const CGFloat carouselViewItemViewWidth;
-@property (class, readonly) const CGFloat carouselViewVideoItemViewHeight;
+@property (class, readonly) const CGFloat carouselViewVideoItemViewWidth;
+@property (class, readonly) const CGFloat carouselViewItemViewHeight;
 
 @property (class, readonly) const NSEdgeInsets libraryViewScrollViewContentInsets;
 @property (class, readonly) const NSEdgeInsets libraryViewScrollViewScrollerInsets;
 
 @property (class, readonly) const CGFloat controlsFadeAnimationDuration;
 
+@property (class, readonly) const CGFloat libraryWindowControlsBarHeight;
+
 @property (class, readonly) const CGFloat librarySplitViewMainViewMinimumWidth;
+@property (class, readonly) const CGFloat libraryWindowNavSidebarMaxWidth;
+@property (class, readonly) const CGFloat libraryWindowPlaylistSidebarMaxWidth;
 
 + (const NSSize)adjustedCollectionViewItemSizeForCollectionView:(NSCollectionView *)collectionView
                                                      withLayout:(VLCLibraryCollectionViewFlowLayout *)collectionViewLayout

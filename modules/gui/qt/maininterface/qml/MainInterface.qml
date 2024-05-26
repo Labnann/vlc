@@ -16,14 +16,18 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston MA 02110-1301, USA.
  *****************************************************************************/
 
-import QtQuick 2.12
-import QtQuick.Layouts 1.12
-import QtQuick.Controls 2.12
-import QtQuick.Window 2.12
-import QtGraphicalEffects 1.12
+// NOTE: All imports used throughout the interface
+//       must be imported here as well:
+import QtQml
+import QtQml.Models
+import QtQuick
+import QtQuick.Layouts
+import QtQuick.Templates
+import QtQuick.Controls
+import QtQuick.Window
+import Qt5Compat.GraphicalEffects
 
 import org.videolan.vlc 0.1
-import org.videolan.compat 0.1
 
 import "qrc:///widgets/" as Widgets
 import "qrc:///style/"
@@ -91,19 +95,19 @@ Item {
         anchors.rightMargin: MainCtx.windowExtendedMargin
         anchors.bottomMargin: MainCtx.windowExtendedMargin
 
-        BindingCompat {
+        Binding {
             target: VLCStyle
             property: "appWidth"
             value: g_mainInterface.width
         }
 
-        BindingCompat {
+        Binding {
             target: VLCStyle
             property: "appHeight"
             value: g_mainInterface.height
         }
 
-        BindingCompat {
+        Binding {
             target: MainCtx
             property: "windowExtendedMargin"
             value: _extendedFrameVisible ? VLCStyle.dp(20, VLCStyle.scale) : 0
@@ -137,18 +141,14 @@ Item {
         Loader {
             id: playlistWindowLoader
             asynchronous: true
-            active: !MainCtx.playlistDocked && MainCtx.playlistVisible
+            active: !MainCtx.playlistDocked
             source: "qrc:///playlist/PlaylistDetachedWindow.qml"
-        }
-        Connections {
-            target: playlistWindowLoader.item
-            onClosing: MainCtx.playlistVisible = false
         }
 
         Connections {
             target: MainPlaylistController
 
-            onPlaylistInitialized: {
+            function onPlaylistInitialized() {
                 _playlistReady = true
                 if (_interfaceReady)
                     setInitialView()
@@ -157,7 +157,7 @@ Item {
 
         Connections {
             target: History
-            onNavigate: (focusReason) => {
+            function onNavigate(focusReason) {
                 loadCurrentHistoryView(focusReason)
                 MainCtx.mediaLibraryVisible = !History.match(History.viewPath, ["player"])
             }
@@ -166,7 +166,7 @@ Item {
         Connections {
             target: MainCtx
 
-            onMediaLibraryVisibleChanged: {
+            function onMediaLibraryVisibleChanged() {
                 if (MainCtx.mediaLibraryVisible) {
                     if (History.match(History.viewPath, ["mc"]))
                         return
@@ -203,7 +203,7 @@ Item {
 
         DropArea {
             anchors.fill: parent
-            onDropped: {
+            onDropped: (drop) => {
                 let urls = []
                 if (drop.hasUrls) {
 
@@ -247,7 +247,7 @@ Item {
 
                 Connections {
                     target: Player
-                    onPlayingStateChanged: {
+                    function onPlayingStateChanged() {
                         if (Player.playingState === Player.PLAYING_STATE_STOPPED
                                 && History.match(History.viewPath, ["player"]) ) {
                             if (History.previousEmpty)
@@ -281,12 +281,12 @@ Item {
                         && (windowVisibility !== Window.FullScreen)
 
             }
-
-            source: "qrc:///widgets/CSDMouseStealer.qml"
-
-            onLoaded: {
-                item.target = g_mainInterface
-                item.anchorInside = Qt.binding(() => !_extendedFrameVisible)
+            Component.onCompleted: {
+                setSource(
+                    "qrc:///widgets/CSDMouseStealer.qml", {
+                        target: g_mainInterface,
+                        anchorInside: Qt.binding(() => !_extendedFrameVisible)
+                    })
             }
         }
     }

@@ -70,6 +70,8 @@ struct vlc_clock_event_cbs
     void (*on_discontinuity)(void *data);
 };
 
+typedef struct vlc_clock_listener_id vlc_clock_listener_id;
+
 /**
  * This function creates the vlc_clock_main_t of the program
  */
@@ -77,16 +79,48 @@ vlc_clock_main_t *vlc_clock_main_New(struct vlc_logger *parent_logger, struct vl
 
 /**
  * Destroy the clock main
+ *
+ * @param main_clock the unlocked main_clock
  */
 void vlc_clock_main_Delete(vlc_clock_main_t *main_clock);
 
 /**
+ * Lock the main_clock mutex
+ *
+ * All vlc_clock_main_t functions must be called with the lock held, except
+ * vlc_clock_main_Delete()
+ *
+ * @param main_clock the unlocked main_clock
+ */
+void vlc_clock_main_Lock(vlc_clock_main_t *main_clock);
+
+/**
+ * Unlock the main_clock mutex
+ *
+ * @param main_clock the locked main_clock
+ */
+void vlc_clock_main_Unlock(vlc_clock_main_t *main_clock);
+
+/**
  * Reset the vlc_clock_main_t
+ *
+ * @param main_clock the locked main_clock
  */
 void vlc_clock_main_Reset(vlc_clock_main_t *main_clock);
 
+/**
+ * Set the first PCR point
+ *
+ * @param main_clock the locked main_clock
+ */
 void vlc_clock_main_SetFirstPcr(vlc_clock_main_t *main_clock,
                                 vlc_tick_t system_now, vlc_tick_t ts);
+
+/**
+ * Set the input dejitter
+ *
+ * @param main_clock the locked main_clock
+ */
 void vlc_clock_main_SetInputDejitter(vlc_clock_main_t *main_clock,
                                      vlc_tick_t delay);
 
@@ -94,12 +128,16 @@ void vlc_clock_main_SetInputDejitter(vlc_clock_main_t *main_clock,
  * This function sets the dejitter delay to absorb the clock jitter
  *
  * Also used as the maximum delay before the synchro is considered to kick in.
+ *
+ * @param main_clock the locked main_clock
  */
 void vlc_clock_main_SetDejitter(vlc_clock_main_t *main_clock, vlc_tick_t dejitter);
 
 
 /**
  * This function allows changing the pause status.
+ *
+ * @param main_clock the locked main_clock
  */
 void vlc_clock_main_ChangePause(vlc_clock_main_t *clock, vlc_tick_t system_now,
                                 bool paused);
@@ -110,6 +148,8 @@ void vlc_clock_main_ChangePause(vlc_clock_main_t *clock, vlc_tick_t system_now,
  * @warning There can be only one master at a given time.
  *
  * You must use vlc_clock_Delete to free it.
+ *
+ * @param main_clock the locked main_clock
  */
 vlc_clock_t *vlc_clock_main_CreateMaster(vlc_clock_main_t *main_clock,
                                          const char *track_str_id,
@@ -125,6 +165,8 @@ vlc_clock_t *vlc_clock_main_CreateMaster(vlc_clock_main_t *main_clock,
  * @warning There can be only one input master at a given time.
  *
  * You must use vlc_clock_Delete to free it.
+ *
+ * @param main_clock the locked main_clock
  */
 vlc_clock_t *vlc_clock_main_CreateInputMaster(vlc_clock_main_t *main_clock);
 
@@ -132,6 +174,8 @@ vlc_clock_t *vlc_clock_main_CreateInputMaster(vlc_clock_main_t *main_clock);
  * This function creates a new slave vlc_clock_t interface
  *
  * You must use vlc_clock_Delete to free it.
+ *
+ * @param main_clock the locked main_clock
  */
 vlc_clock_t *vlc_clock_main_CreateSlave(vlc_clock_main_t *main_clock,
                                         const char *track_str_id,
@@ -143,19 +187,23 @@ vlc_clock_t *vlc_clock_main_CreateSlave(vlc_clock_main_t *main_clock,
  * This function creates a new slave vlc_clock_t interface
  *
  * You must use vlc_clock_Delete to free it.
+ *
+ * @param main_clock the locked main_clock
  */
 vlc_clock_t *vlc_clock_CreateSlave(const vlc_clock_t *clock,
                                    enum es_format_category_e cat);
 
 /**
  * This function free the resources allocated by vlc_clock*Create*()
+ *
+ * @param clock the unlocked clock used by the source
  */
 void vlc_clock_Delete(vlc_clock_t *clock);
 
 /**
  * This function will update the clock drift and returns the drift
  *
- * @param clock the clock setter to update
+ * @param clock the locked clock used by the source
  * @param system_now valid system time or VLC_TICK_MAX is the updated point is
  *        forced (when paused for example)
  * @param ts the timestamp in media time for the updated point
@@ -179,6 +227,8 @@ vlc_tick_t vlc_clock_UpdateVideo(vlc_clock_t *clock, vlc_tick_t system_now,
 
 /**
  * This function resets the clock drift
+ *
+ * @param clock the locked clock used by the source
  */
 void vlc_clock_Reset(vlc_clock_t *clock);
 
@@ -187,16 +237,22 @@ void vlc_clock_Reset(vlc_clock_t *clock);
  *
  * It returns the amount of time the clock owner need to wait in order to reach
  * the time introduced by the new positive delay.
+ *
+ * @param clock the locked clock used by the source
  */
 vlc_tick_t vlc_clock_SetDelay(vlc_clock_t *clock, vlc_tick_t ts_delay);
 
 /**
  * Lock the clock mutex
+ *
+ * @param clock the unlocked clock used by the source
  */
 void vlc_clock_Lock(vlc_clock_t *clock);
 
 /**
  * Unlock the clock mutex
+ *
+ * @param clock the locked clock used by the source
  */
 void vlc_clock_Unlock(vlc_clock_t *clock);
 
@@ -205,6 +261,7 @@ void vlc_clock_Unlock(vlc_clock_t *clock);
  *
  * The clock mutex must be locked.
  *
+ * @param clock the locked clock used by the source
  * @retval true if the clock is paused
  * @retval false if the clock is not paused
  */
@@ -217,8 +274,7 @@ bool vlc_clock_IsPaused(vlc_clock_t *clock);
  * invalidate the computed deadline. In that case, the caller must recompute
  * the new deadline and call it again.
  *
- * The clock mutex must be locked.
- *
+ * @param clock the locked clock used by the source
  * @return 0 if the condition was signaled, an error code in case of timeout
  */
 int vlc_clock_Wait(vlc_clock_t *clock, vlc_tick_t system_deadline);
@@ -226,42 +282,40 @@ int vlc_clock_Wait(vlc_clock_t *clock, vlc_tick_t system_deadline);
 /**
  * Wake up any vlc_clock_Wait()
  *
- * The clock mutex must be locked.
+ * @param clock the locked clock used by the source
  */
 void vlc_clock_Wake(vlc_clock_t *clock);
 
 /**
- * Register for events
+ * Add a listener for events
  *
- * @param clock the clock used by the source
- * @param cbs valid pointer to register events or NULL to unregister
+ * @param clock the locked clock used by the source
+ * @param cbs valid pointer to register events
  * @param data opaque data used by cbs
- * @return 0 in case of success
+ * @return a valid listener id, or NULL in case of allocation error
  */
-int vlc_clock_RegisterEvents(vlc_clock_t *clock,
-                             const struct vlc_clock_event_cbs *cbs,
-                             void *data);
+vlc_clock_listener_id *
+vlc_clock_AddListener(vlc_clock_t *clock,
+                      const struct vlc_clock_event_cbs *cbs,
+                      void *data);
+
+/**
+ * Remove a event listener callback
+ *
+ * @param clock the locked clock used by the source
+ * @param listener_id listener id returned by vlc_clock_AddListener()
+ */
+void
+vlc_clock_RemoveListener(vlc_clock_t *clock, vlc_clock_listener_id *listener_id);
 
 /**
  * This function converts a timestamp from stream to system
  *
- * The clock mutex must be locked.
- *
+ * @param clock the locked clock used by the source
  * @return the valid system time
  */
-vlc_tick_t vlc_clock_ConvertToSystemLocked(vlc_clock_t *clock,
-                                           vlc_tick_t system_now, vlc_tick_t ts,
-                                           double rate);
-
-static inline vlc_tick_t
-vlc_clock_ConvertToSystem(vlc_clock_t *clock, vlc_tick_t system_now,
-                          vlc_tick_t ts, double rate)
-{
-    vlc_clock_Lock(clock);
-    vlc_tick_t system =
-        vlc_clock_ConvertToSystemLocked(clock, system_now, ts, rate);
-    vlc_clock_Unlock(clock);
-    return system;
-}
+vlc_tick_t vlc_clock_ConvertToSystem(vlc_clock_t *clock,
+                                     vlc_tick_t system_now, vlc_tick_t ts,
+                                     double rate);
 
 #endif /*CLOCK_H*/

@@ -285,6 +285,7 @@ static subpicture_region_t *ConvertRegionRGBA(AVSubtitleRect *ffregion)
     if (!region)
         return NULL;
 
+    region->b_absolute = true; /* We have offset and size for subtitle */
     region->i_x = ffregion->x;
     region->i_y = ffregion->y;
     region->i_align = SUBPICTURE_ALIGN_TOP | SUBPICTURE_ALIGN_LEFT;
@@ -326,7 +327,6 @@ static subpicture_t *ConvertSubtitle(decoder_t *dec, AVSubtitle *ffsub, vlc_tick
     //        pts, ffsub->start_display_time, ffsub->end_display_time);
     spu->i_start    = pts + VLC_TICK_FROM_MS(ffsub->start_display_time);
     spu->i_stop     = pts + VLC_TICK_FROM_MS(ffsub->end_display_time);
-    spu->b_absolute = true; /* We have offset and size for subtitle */
     spu->b_ephemer  = p_sys->b_need_ephemer;
                     /* We only show subtitle for i_stop time only */
 
@@ -363,4 +363,3 @@ static subpicture_t *ConvertSubtitle(decoder_t *dec, AVSubtitle *ffsub, vlc_tick
 
     return spu;
 }
-

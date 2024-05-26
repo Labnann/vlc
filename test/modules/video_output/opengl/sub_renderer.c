@@ -173,14 +173,18 @@ static void test_opengl_offscreen(
     memcpy(&picture->p[0].p_pixels[0 * 4 + picture->p[0].i_pitch], blue, sizeof(blue));
     memcpy(&picture->p[0].p_pixels[1 * 4 + picture->p[0].i_pitch], white, sizeof(white));
 
+    vlc_gl_sub_renderer_SetOutputSize(sr, 4, 4);
+
     vlc_render_subpicture *subpicture = vlc_render_subpicture_New();
     assert(subpicture != NULL);
-    subpicture->i_original_picture_width = 4;
-    subpicture->i_original_picture_height = 4;
 
-    subpicture_region_t *p_region = subpicture_region_ForPicture(&fmt, picture);
+    struct subpicture_region_rendered *p_region = calloc(1, sizeof(*p_region));
     assert(p_region != NULL);
-    vlc_spu_regions_push( &subpicture->regions, p_region );
+    p_region->p_picture = picture_Hold(picture);
+    p_region->place.width  = picture->format.i_visible_width;
+    p_region->place.height = picture->format.i_visible_height;
+    p_region->i_alpha = 255;
+    vlc_vector_push( &subpicture->regions, p_region );
 
     ret = vlc_gl_sub_renderer_Prepare(sr, subpicture);
     assert(ret == VLC_SUCCESS);

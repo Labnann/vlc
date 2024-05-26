@@ -538,6 +538,7 @@ static const vlc_fourcc_t p_list_YUV[] = {
     VLC_CODEC_D3D9_OPAQUE_10B,
     VLC_CODEC_D3D11_OPAQUE,
     VLC_CODEC_D3D11_OPAQUE_10B,
+    VLC_CODEC_D3D11_OPAQUE_ALPHA,
     VLC_CODEC_NVDEC_OPAQUE,
     VLC_CODEC_NVDEC_OPAQUE_10B,
     VLC_CODEC_NVDEC_OPAQUE_16B,
@@ -804,7 +805,8 @@ static const vlc_chroma_description_t p_list_chroma_description[] = {
     { VLC_CODEC_Y410,                  PACKED_FMT(4, 32) },
 
     { VLC_CODEC_Y211,                 1, { {{1,4}, {1,1}} }, 4, 32 },
-    { VLC_CODEC_XYZ12,                 PACKED_FMT(6, 48) },
+    { VLC_CODEC_XYZ_12L,               PACKED_FMT(6, 48) },
+    { VLC_CODEC_XYZ_12B,               PACKED_FMT(6, 48) },
 
     { VLC_CODEC_VDPAU_VIDEO,           FAKE_FMT() },
     { VLC_CODEC_VDPAU_OUTPUT,          FAKE_FMT() },
@@ -816,6 +818,7 @@ static const vlc_chroma_description_t p_list_chroma_description[] = {
     { VLC_CODEC_D3D11_OPAQUE_10B,      FAKE_FMT() },
     { VLC_CODEC_D3D11_OPAQUE_RGBA,     FAKE_FMT() },
     { VLC_CODEC_D3D11_OPAQUE_BGRA,     FAKE_FMT() },
+    { VLC_CODEC_D3D11_OPAQUE_ALPHA,    FAKE_FMT() },
 
     { VLC_CODEC_NVDEC_OPAQUE_16B,      FAKE_FMT() },
     { VLC_CODEC_NVDEC_OPAQUE_10B,      FAKE_FMT() },

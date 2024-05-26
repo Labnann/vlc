@@ -10,9 +10,9 @@ It also handles a case where F_FSTYPENAME field is not present in statfs struct.
  src/Makefile.am            | 1 +
  src/fcint.h                | 5 +++++
  src/fcstat.c               | 2 +-
+ src/config.sub             | 2 +-
  src/uuid_generate_random.c | 9 +++++++++
- test/test-hash.c           | 5 ++++-
- 6 files changed, 21 insertions(+), 2 deletions(-)
+ 6 files changed, 18 insertions(+), 2 deletions(-)
  create mode 100644 src/uuid_generate_random.c
 
 diff --git a/configure.ac b/configure.ac
@@ -54,20 +54,7 @@ index a9d075a..d8fdbfd 100644
 +
  FcPrivate FcCache *
  FcDirCacheBuild (FcFontSet *set, const FcChar8 *dir, struct stat *dir_stat, FcStrSet *dirs);
- 
-diff --git a/src/fcstat.c b/src/fcstat.c
-index 5aa1643..d1240c5 100644
---- a/src/fcstat.c
-+++ b/src/fcstat.c
-@@ -384,7 +384,7 @@ FcFStatFs (int fd, FcStatFS *statb)
- #  endif
- #  if defined(HAVE_STRUCT_STATFS_F_FSTYPENAME)
- 	p = buf.f_fstypename;
--#  elif defined(__linux__)
-+#  elif defined(__linux__) || defined(__EMSCRIPTEN__)
- 	switch (buf.f_type)
- 	{
- 	case 0x6969: /* nfs */
+
 diff --git a/src/uuid_generate_random.c b/src/uuid_generate_random.c
 new file mode 100644
 index 0000000..c17a58d
@@ -83,23 +70,17 @@ index 0000000..c17a58d
 +    uuid_generate(out);
 +}
 +#endif
-diff --git a/test/test-hash.c b/test/test-hash.c
-index 7530e82..221029d 100644
---- a/test/test-hash.c
-+++ b/test/test-hash.c
-@@ -51,8 +51,11 @@ test_add (Test *test, FcChar8 *key, FcBool replace)
-     void *u;
-     FcBool (*hash_add) (FcHashTable *, void *, void *);
-     FcBool ret = FcFalse;
--
-+#ifdef HAVE_UUID_GENERATE_RANDOM
-     uuid_generate_random (uuid);
-+#else
-+    uuid_generate(uuid);
-+#endif
-     if (replace)
- 	hash_add = FcHashTableReplace;
-     else
+--- a/config.sub
++++ b/config.sub
+@@ -1360,7 +1360,7 @@
+	     | powermax* | dnix* | nx6 | nx7 | sei* | dragonfly* \
+	     | skyos* | haiku* | rdos* | toppers* | drops* | es* \
+	     | onefs* | tirtos* | phoenix* | fuchsia* | redox* | bme* \
+-	     | midnightbsd*)
++	     | midnightbsd* | emscripten*)
+	# Remember, each alternative MUST END IN *, to match a version number.
+		;;
+	qnx*)
 -- 
 2.32.0
 

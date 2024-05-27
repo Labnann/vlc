@@ -268,6 +268,7 @@ class matroska_script_interpretor_c
 private:
     bool _interpret_by_command(const std::string &sz_command, const std::string &compare_command);
     std::string _extract_command_name(const std::string &sz_command);
+    bool _interpret_one_command(const std::string &sz_command);
 
     bool _execute_GotoAndPlay(const std::string &arg);
     bool _execute_LogMsg(const std::string &arg);

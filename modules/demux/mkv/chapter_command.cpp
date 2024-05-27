@@ -24,6 +24,7 @@
 #include "chapter_command.hpp"
 #include "demux.hpp"
 #include <algorithm>
+#include <regex>
 
 namespace mkv {
 
@@ -782,8 +783,20 @@ bool matroska_script_interpretor_c::_interpret_one_command(std::string sz_comman
 
 bool matroska_script_interpretor_c::Interpret( const binary * p_command, size_t i_size )
 {
+    bool b_result = false;
     std::string sz_command( reinterpret_cast<const char*> (p_command), i_size );
-    bool b_result = _interpret_one_command(sz_command);
+
+    msg_Dbg( &sys.demuxer, "command input : %s", sz_command.c_str() );
+    std::regex pattern(R"(\w+\s*\([^)]*\))");
+
+    auto words_begin = std::sregex_iterator(sz_command.begin(), sz_command.end(), pattern);
+    auto words_end = std::sregex_iterator();
+
+    for (std::sregex_iterator i = words_begin; i != words_end; ++i) {
+        std::smatch match = *i;
+        std::string match_str = match.str();
+        b_result |= _interpret_one_command(match_str);
+    }
 
     return b_result;
 }

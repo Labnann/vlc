@@ -772,12 +772,18 @@ std::string matroska_script_interpretor_c::_extract_command_name(std::string sz_
     return "";
 }
 
+bool matroska_script_interpretor_c::_interpret_one_command(std::string sz_command)
+{
+    std::string command_name = _extract_command_name(sz_command);
+    bool b_result = _interpret_by_command(sz_command, command_name);
+    return b_result;
+
+}
 
 bool matroska_script_interpretor_c::Interpret( const binary * p_command, size_t i_size )
 {
     std::string sz_command( reinterpret_cast<const char*> (p_command), i_size );
-    std::string command_name = _extract_command_name(sz_command);
-    bool b_result = _interpret_by_command(sz_command, command_name);
+    bool b_result = _interpret_one_command(sz_command);
 
     return b_result;
 }

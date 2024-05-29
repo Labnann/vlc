@@ -266,22 +266,40 @@ protected:
 class matroska_script_interpretor_c
 {
 private:
+   struct chapter_choice{
+            id_t choice_id;
+            std::string choice_string;
+            std::string choice_language;
+            int64_t chosen_chapter_uuid;
+    };
+
     bool _interpret_by_command(const std::string &sz_command, const std::string &compare_command);
     std::string _extract_command_name(const std::string &sz_command);
     bool _interpret_one_command(const std::string &sz_command);
+    bool gotoChapter(int64_t uuid);
+    std::vector<std::string> extractParameters(const std::string &arg);
 
     bool _execute_GotoAndPlay(const std::string &arg);
     bool _execute_LogMsg(const std::string &arg);
+    bool _execute_AddChoice(const std::string &arg);
+    bool _execute_ProcessChoice();
+
+
+    std::vector<chapter_choice> choice_list;
 
 public:
     matroska_script_interpretor_c( demux_sys_t & demuxer )
     :sys( demuxer )
     {}
 
+
+
     bool Interpret( const binary * p_command, size_t i_size );
 
     // DVD command IDs
     static const std::string CMD_MS_GOTO_AND_PLAY;
+    static const std::string CMD_MS_ADD_CHOICE;
+    static const std::string CMD_MS_PROCESS_CHOICE;
     static const std::string CMD_MS_LOG_MSG;
 
 protected:

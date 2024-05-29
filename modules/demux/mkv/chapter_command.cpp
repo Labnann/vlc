@@ -691,6 +691,17 @@ const std::string matroska_script_interpretor_c::CMD_MS_LOG_MSG = "LogMsg";
 // see http://www.matroska.org/technical/specs/chapters/index.html#mscript
 //  for a description of existing commands
 
+/**
+ * _execute_LogMsg:
+ * Handles Matroska Script LogMsg command by logging the passed
+ * parameter.
+ *
+ * Takes an arguement string containing,
+ * LogMsg Command Parameter:
+ *
+ * arg      string: The string to be logged.
+ *
+ */
 bool matroska_script_interpretor_c::_execute_LogMsg(const std::string &arg)
 {
     msg_Info(&sys.demuxer, "%s\n", arg.c_str());
@@ -714,6 +725,11 @@ std::vector <std::string> matroska_script_interpretor_c::extractParameters(const
     return parameters;
 }
 
+/**
+ * _execute_ProcessChoice():
+ * Handles Matroska Script ProcessChoice command. Which is to instruct
+ * the MKV player to handle input/output after all the choices are added.
+ */
 bool matroska_script_interpretor_c::_execute_ProcessChoice()
 {
     id_t choice = 0;
@@ -737,7 +753,19 @@ bool matroska_script_interpretor_c::_execute_ProcessChoice()
 
 }
 
-
+/**
+ * _execute_AddChoice:
+ * Handles Matroska Script AddChoice command. Which is to instruct
+ * the MKV player to add choices to the choises list that will be
+ * shown to the user later.
+ *
+ * Takes an arguement string containing,
+ * AddChoice command parameters:
+ *
+ * choice_string        string: The string to be displayed to the user
+ * language             string: Language of the provided choice
+ * chapter_uid          int64:  The goto chapter once the choice is selected.
+ */
 bool matroska_script_interpretor_c::_execute_AddChoice(const std::string &arg)
 {
     std::vector<std::string> parameters = extractParameters(arg);
@@ -756,7 +784,6 @@ bool matroska_script_interpretor_c::_execute_AddChoice(const std::string &arg)
     };
 
     choice_list.push_back(choice);
-
 
     return true;
 }
@@ -780,6 +807,18 @@ bool matroska_script_interpretor_c:: gotoChapter(int64_t i_chapter_uid)
     return false;
 }
 
+
+/**
+ * _execute_GotoAndPlay:
+ * Handles Matroska Script GotoAndPlay command by jumping to the
+ * designated chapter.
+ *
+ * Takes an arguement string containing,
+ * GotoAndPlay Command Parameter:
+ *
+ * chapter_uid      int64: The goto chapter uid.
+ *
+ */
 bool matroska_script_interpretor_c::_execute_GotoAndPlay(const std::string &arg)
 {
     int64_t i_chapter_uid = atoll( arg.c_str() );

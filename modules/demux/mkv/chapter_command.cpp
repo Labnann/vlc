@@ -684,6 +684,8 @@ bool dvd_command_interpretor_c::MatchCellNumber( const chapter_codec_cmds_c &dat
 }
 
 const std::string matroska_script_interpretor_c::CMD_MS_GOTO_AND_PLAY = "GotoAndPlay";
+const std::string matroska_script_interpretor_c::CMD_MS_ADD_CHOICE = "AddChoice";
+const std::string matroska_script_interpretor_c::CMD_MS_PROCESS_CHOICE = "ProcessChoice";
 const std::string matroska_script_interpretor_c::CMD_MS_LOG_MSG = "LogMsg";
 
 // see http://www.matroska.org/technical/specs/chapters/index.html#mscript
@@ -695,11 +697,72 @@ bool matroska_script_interpretor_c::_execute_LogMsg(const std::string &arg)
     return true;
 }
 
-bool matroska_script_interpretor_c::_execute_GotoAndPlay(const std::string &arg)
+std::vector <std::string> matroska_script_interpretor_c::extractParameters(const std::string &arg)
 {
-    bool b_result =  false;
-    int64_t i_chapter_uid = atoll( arg.c_str() );
+    std::regex pattern(R"([^,\s][^,]*[^,\s]*)");
 
+    std::vector <std::string> parameters;
+    auto words_begin = std::sregex_iterator(arg.begin(), arg.end(), pattern);
+    auto words_end = std::sregex_iterator();
+
+    for (std::sregex_iterator i = words_begin; i != words_end; ++i) {
+        std::smatch match = *i;
+        std::string match_str = match.str();
+        parameters.push_back(match_str);
+    }
+
+    return parameters;
+}
+
+bool matroska_script_interpretor_c::_execute_ProcessChoice()
+{
+    id_t choice = 0;
+    /*
+    sendToCore(choice_list); // Send the choice list to the core for outputting Menu
+    choice = readChoice();   // Get the user choice input and save it inside choice.
+    */
+
+    if (choice_list.empty()){
+        msg_Dbg(&sys.demuxer, "No choices to process");
+        return false;
+    }
+
+    struct chapter_choice chosen_chapter = choice_list[choice];
+    msg_Dbg(&sys.demuxer, "Processing choice: %" PRIu64 " with chapter_id:: %" PRId64 "\n", choice, chosen_chapter.chosen_chapter_uuid);
+    bool b_result =  gotoChapter(chosen_chapter.chosen_chapter_uuid);
+
+    choice_list.clear();
+
+    return b_result;
+
+}
+
+
+bool matroska_script_interpretor_c::_execute_AddChoice(const std::string &arg)
+{
+    std::vector<std::string> parameters = extractParameters(arg);
+
+    if (parameters.size() != 3)
+    {
+        msg_Dbg(&sys.demuxer, "%zu parameters provided to AddChoice instead of 3\n", parameters.size());
+        return false;
+    }
+
+    chapter_choice choice = {
+        (id_t) choice_list.size(),
+        parameters[0],
+        parameters[1],
+        atoll(parameters[2].c_str())
+    };
+
+    choice_list.push_back(choice);
+
+
+    return true;
+}
+
+bool matroska_script_interpretor_c:: gotoChapter(int64_t i_chapter_uid)
+{
     virtual_segment_c *p_vsegment;
     virtual_chapter_c *p_vchapter = sys.FindChapter( i_chapter_uid, p_vsegment );
 
@@ -708,12 +771,22 @@ bool matroska_script_interpretor_c::_execute_GotoAndPlay(const std::string &arg)
     else
     {
         if ( !p_vchapter->EnterAndLeave( sys.p_current_vsegment->CurrentChapter() ) )
+        {
             p_vsegment->Seek( sys.demuxer, p_vchapter->i_mk_virtual_start_time, p_vchapter );
-        b_result = true;
+        }
+        return true;
     }
-    return b_result;
+
+    return false;
 }
 
+bool matroska_script_interpretor_c::_execute_GotoAndPlay(const std::string &arg)
+{
+    int64_t i_chapter_uid = atoll( arg.c_str() );
+    bool b_result = gotoChapter(i_chapter_uid);
+
+    return b_result;
+}
 
 bool matroska_script_interpretor_c::_interpret_by_command(const std::string &sz_command, const std::string &compare_command ){
     bool b_result = false;
@@ -747,9 +820,12 @@ bool matroska_script_interpretor_c::_interpret_by_command(const std::string &sz_
 
         if (compare_command.compare(CMD_MS_GOTO_AND_PLAY) == 0)
             b_result = _execute_GotoAndPlay(st);
+        else if (compare_command.compare(CMD_MS_ADD_CHOICE) == 0)
+            b_result = _execute_AddChoice(st);
+        else if (compare_command.compare(CMD_MS_PROCESS_CHOICE) == 0)
+            b_result = _execute_ProcessChoice();
         else if (compare_command.compare(CMD_MS_LOG_MSG) == 0)
             b_result = _execute_LogMsg(st);
-
     }
 
     return b_result;

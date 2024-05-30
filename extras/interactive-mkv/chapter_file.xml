@@ -1,0 +1,238 @@
+﻿<?xml version="1.0"?>
+<!-- <!DOCTYPE Chapters SYSTEM "matroskachapters.dtd"> -->
+<Chapters>
+  <EditionEntry>
+    <EditionFlagOrdered>1</EditionFlagOrdered>
+    <EditionUID>10557460986751345252</EditionUID>
+    <ChapterAtom>
+      <ChapterProcess>
+        <ChapterProcessCodecID>0</ChapterProcessCodecID>
+        <ChapterProcessCommand>
+          <ChapterProcessTime>2</ChapterProcessTime>
+          <ChapterProcessData format="ascii">LogMsg("HelloWorld1");
+            LogMsg("HelloWorld2");
+            LogMsg("HelloWorld3");
+            LogMsg("HelloWorld4");
+            AddChoice("Choice String 1", "EN", 3381520875822683357);
+            AddChoice("Choice String 2", "EN", 14925502364269421373);
+            AddChoice("Choice String 3", "EN", 8931792216749359896);
+            ProcessChoice();
+            </ChapterProcessData>
+        </ChapterProcessCommand>
+      </ChapterProcess>
+      
+      <ChapterTimeStart>00:00:00.000000000</ChapterTimeStart>
+      <ChapterTimeEnd>00:00:02.000000000</ChapterTimeEnd>
+      <ChapterUID>5194952154627880090</ChapterUID>
+      <ChapterDisplay>
+        <ChapterString>Chapter 01</ChapterString>
+        <ChapterLanguage>eng</ChapterLanguage>
+      </ChapterDisplay>
+    </ChapterAtom>
+    <ChapterAtom>
+      <ChapterTimeStart>00:00:02.000000000</ChapterTimeStart>
+      <ChapterTimeEnd>00:00:04.000000000</ChapterTimeEnd>
+      <ChapterUID>3537150726504939576</ChapterUID>
+      <ChapterDisplay>
+        <ChapterString>Chapter 02</ChapterString>
+        <ChapterLanguage>eng</ChapterLanguage>
+      </ChapterDisplay>
+    </ChapterAtom>
+    <ChapterAtom>
+      <ChapterTimeStart>00:02:10.000000000</ChapterTimeStart>
+      <ChapterTimeEnd>00:02:17.000000000</ChapterTimeEnd>
+      <ChapterUID>3381520875822683357</ChapterUID>
+      <ChapterDisplay>
+        <ChapterString>Chapter 03</ChapterString>
+        <ChapterLanguage>eng</ChapterLanguage>
+      </ChapterDisplay>
+
+      <ChapterProcess>
+        <ChapterProcessCodecID>0</ChapterProcessCodecID>
+        <ChapterProcessCommand>
+          <ChapterProcessTime>2</ChapterProcessTime>
+          <ChapterProcessData format="ascii">GotoAndPlay(999999999999915);</ChapterProcessData>
+        </ChapterProcessCommand>
+      </ChapterProcess>
+
+    </ChapterAtom>
+    <ChapterAtom>
+      <ChapterTimeStart>00:02:17.000000000</ChapterTimeStart>
+      <ChapterTimeEnd>00:04:20.000000000</ChapterTimeEnd>
+      <ChapterUID>8931792216749359896</ChapterUID>
+      <ChapterDisplay>
+        <ChapterString>Chapter 04</ChapterString>
+        <ChapterLanguage>eng</ChapterLanguage>
+      </ChapterDisplay>
+    </ChapterAtom>
+    <ChapterAtom>
+      <ChapterTimeStart>00:04:20.000000000</ChapterTimeStart>
+      <ChapterTimeEnd>00:05:25.000000000</ChapterTimeEnd>
+      <ChapterUID>14925502364269421373</ChapterUID>
+      <ChapterDisplay>
+        <ChapterString>Chapter 05</ChapterString>
+        <ChapterLanguage>eng</ChapterLanguage>
+      </ChapterDisplay>
+    </ChapterAtom>
+    <ChapterAtom>
+      <ChapterTimeStart>00:05:25.000000000</ChapterTimeStart>
+      <ChapterTimeEnd>00:05:33.000000000</ChapterTimeEnd>
+      <ChapterUID>999999999999915</ChapterUID>
+      <ChapterDisplay>
+        <ChapterString>Chapter 06</ChapterString>
+        <ChapterLanguage>eng</ChapterLanguage>
+      </ChapterDisplay>
+
+      <ChapterProcess>
+        <ChapterProcessCodecID>0</ChapterProcessCodecID>
+        <ChapterProcessCommand>
+          <ChapterProcessTime>2</ChapterProcessTime>
+          <ChapterProcessData format="ascii">LogMsg("Leaving Chapter 6");</ChapterProcessData>
+        </ChapterProcessCommand>
+      </ChapterProcess>
+
+    </ChapterAtom>
+
+    <ChapterAtom>
+      <ChapterTimeStart>00:05:33.000000000</ChapterTimeStart>
+      <ChapterTimeEnd>00:05:40.000000000</ChapterTimeEnd>
+      <ChapterUID>999999999999999918</ChapterUID>
+      <ChapterDisplay>
+        <ChapterString>Chapter 07</ChapterString>
+        <ChapterLanguage>eng</ChapterLanguage>
+      </ChapterDisplay>
+
+      <ChapterProcess>
+        <ChapterProcessCodecID>0</ChapterProcessCodecID>
+        <ChapterProcessCommand>
+          <ChapterProcessTime>2</ChapterProcessTime>
+          <ChapterProcessData format="ascii">LogMsg(Enter Chapter 7)</ChapterProcessData>
+        </ChapterProcessCommand>
+      </ChapterProcess>
+
+
+      <ChapterProcess>
+        <ChapterProcessCodecID>0</ChapterProcessCodecID>
+        <ChapterProcessCommand>
+          <ChapterProcessTime>2</ChapterProcessTime>
+          <ChapterProcessData format="ascii">
+            LogMsg(Leave Chapter 7: This GotoAndPlay leading to chapter 9 will be faulty  because of the next GotoAndPlay of Chapter 8 );
+            GotoAndPlay(999999999);</ChapterProcessData>
+        </ChapterProcessCommand>
+      </ChapterProcess>
+
+    </ChapterAtom>
+
+    <ChapterAtom>
+      <ChapterTimeStart>00:05:40.000000000</ChapterTimeStart>
+      <ChapterTimeEnd>00:05:41.000000000</ChapterTimeEnd>
+      <ChapterUID>9999999999999999919</ChapterUID>
+      <ChapterDisplay>
+        <ChapterString>Chapter 08</ChapterString>
+        <ChapterLanguage>eng</ChapterLanguage>
+      </ChapterDisplay>
+
+      <ChapterProcess>
+        <ChapterProcessCodecID>0</ChapterProcessCodecID>
+        <ChapterProcessCommand>
+          <ChapterProcessTime>1</ChapterProcessTime>
+          <ChapterProcessData format="ascii">
+            LogMsg( Entering chapter 8 )
+            GotoAndPlay(9999999910);</ChapterProcessData>
+        </ChapterProcessCommand>
+      </ChapterProcess>
+
+      <ChapterProcess>
+        <ChapterProcessCodecID>0</ChapterProcessCodecID>
+        <ChapterProcessCommand>
+          <ChapterProcessTime>2</ChapterProcessTime>
+          <ChapterProcessData format="ascii">
+            LogMsg( Leaving chapter 8: Goto Chapter 10 )
+            GotoAndPlay(9999999910);</ChapterProcessData>
+        </ChapterProcessCommand>
+      </ChapterProcess>
+    </ChapterAtom>
+
+    <ChapterAtom>
+      <ChapterTimeStart>00:05:41.000000000</ChapterTimeStart>
+      <ChapterTimeEnd>00:06:05.000000000</ChapterTimeEnd>
+      <ChapterUID>999999999</ChapterUID>
+      <ChapterDisplay>
+        <ChapterString>Chapter 09</ChapterString>
+        <ChapterLanguage>eng</ChapterLanguage>
+      </ChapterDisplay>
+
+      <ChapterProcess>
+        <ChapterProcessCodecID>0</ChapterProcessCodecID>
+        <ChapterProcessCommand>
+          <ChapterProcessTime>1</ChapterProcessTime>
+          <ChapterProcessData format="ascii">LogMsg("Entering Chapter 9");</ChapterProcessData>
+        </ChapterProcessCommand>
+      </ChapterProcess>
+
+
+      <ChapterProcess>
+        <ChapterProcessCodecID>0</ChapterProcessCodecID>
+        <ChapterProcessCommand>
+          <ChapterProcessTime>2</ChapterProcessTime>
+          <ChapterProcessData format="ascii">LogMsg("Leaving Chapter 9");</ChapterProcessData>
+        </ChapterProcessCommand>
+      </ChapterProcess>
+
+    </ChapterAtom>
+
+
+    <ChapterAtom>
+      <ChapterTimeStart>00:06:05.000000000</ChapterTimeStart>
+      <ChapterTimeEnd>00:06:15.000000000</ChapterTimeEnd>
+      <ChapterUID>9999999910</ChapterUID>
+      <ChapterDisplay>
+        <ChapterString>Chapter 10</ChapterString>
+        <ChapterLanguage>eng</ChapterLanguage>
+      </ChapterDisplay>
+
+
+      <ChapterProcess>
+        <ChapterProcessCodecID>0</ChapterProcessCodecID>
+        <ChapterProcessCommand>
+          <ChapterProcessTime>2</ChapterProcessTime>
+          <ChapterProcessData format="ascii">LogMsg("Leaving Chapter 10");</ChapterProcessData>
+        </ChapterProcessCommand>
+      </ChapterProcess>
+
+    </ChapterAtom>
+
+
+    <ChapterAtom>
+      <ChapterTimeStart>00:06:15.000000000</ChapterTimeStart>
+      <ChapterTimeEnd>00:06:25.000000000</ChapterTimeEnd>
+      <ChapterUID>9999999999999916</ChapterUID>
+      <ChapterDisplay>
+        <ChapterString>Chapter 11</ChapterString>
+        <ChapterLanguage>eng</ChapterLanguage>
+      </ChapterDisplay>
+    
+      <ChapterProcess>
+        <ChapterProcessCodecID>0</ChapterProcessCodecID>
+        <ChapterProcessCommand>
+          <ChapterProcessTime>1</ChapterProcessTime>
+          <ChapterProcessData format="ascii">LogMsg("Enter 11: Demonstrating last chapter command ENTRY is IGNORED.");</ChapterProcessData>
+        </ChapterProcessCommand>
+      </ChapterProcess>
+
+      <ChapterProcess>
+        <ChapterProcessCodecID>0</ChapterProcessCodecID>
+        <ChapterProcessCommand>
+          <ChapterProcessTime>2</ChapterProcessTime>
+            <ChapterProcessData format="ascii">LogMsg("Leave 11: Demonstrating: if there is ProcessCommand at the end of the video, a looping issue will be created at the beginning of the chapter. `he chapter will be stuck at the beginning and this message will keep looping. Had this command not be here, VLC would exit properly");</ChapterProcessData>
+        </ChapterProcessCommand>
+      </ChapterProcess>
+
+
+      
+    </ChapterAtom>
+
+
+
+  </EditionEntry>
+</Chapters>

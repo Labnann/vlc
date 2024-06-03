@@ -24,8 +24,11 @@
 #ifndef VLC_MKV_CHAPTER_COMMAND_HPP_
 #define VLC_MKV_CHAPTER_COMMAND_HPP_
 
+#include <string>
 #include <vlc_arrays.h>
+#include <quickjs/quickjs.h>
 #include "mkv.hpp"
+#include "vlc_messages.h"
 
 namespace mkv {
 
@@ -272,6 +275,11 @@ private:
             std::string choice_language;
             int64_t chosen_chapter_uuid;
     };
+ 
+    JSRuntime *rt;
+    JSContext *ctx;
+    JSValue matroska_obj;
+
 
     bool _interpret_by_command(const std::string &sz_command, const std::string &compare_command);
     std::string _extract_command_name(const std::string &sz_command);
@@ -284,13 +292,22 @@ private:
     bool _execute_AddChoice(const std::string &arg);
     bool _execute_ProcessChoice();
 
+    bool _execute_MatroskaScript(const std::string &script);
 
+    void setupMatroskaScript();
+
+   
     std::vector<chapter_choice> choice_list;
 
+    static JSValue js_execute_LogMsg(JSContext *ctx, JSValueConst this_val, int arg, JSValueConst *argv);
+
 public:
+
     matroska_script_interpretor_c( demux_sys_t & demuxer )
     :sys( demuxer )
-    {}
+    {
+      setupMatroskaScript();
+    }
 
 
 

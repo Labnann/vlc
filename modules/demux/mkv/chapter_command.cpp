@@ -24,7 +24,9 @@
 #include "chapter_command.hpp"
 #include "demux.hpp"
 #include <algorithm>
+#include <quickjs/quickjs.h>
 #include <regex>
+#include <string>
 
 namespace mkv {
 
@@ -896,23 +898,66 @@ bool matroska_script_interpretor_c::_interpret_one_command(const std::string &sz
 
 }
 
+JSValue matroska_script_interpretor_c::js_execute_LogMsg(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    for (int i = 0; i < argc; i++)
+    {
+     const char* str = JS_ToCString(ctx ,argv[i]);
+    _execute_LogMsg(str);
+    }
+}
+
+
+void matroska_script_interpretor_c::setupMatroskaScript()
+{
+        JSRuntime *rt = this->rt;
+        JSContext *ctx = this->ctx;
+        JSValue   matroska_obj = this->matroska_obj;
+
+        msg_Info(&sys.demuxer, "Constructor testing matroska_script_interpretor_c\n");
+        rt  = JS_NewRuntime();
+        if (!rt){
+            msg_Dbg(&sys.demuxer, "QJS: runtime init failed\n");
+        }
+
+        ctx = JS_NewContext(rt);
+
+        if (!ctx) {
+            msg_Dbg(&sys.demuxer, "QJS: context init failed\n");
+        }
+
+        matroska_obj = JS_NewObject(ctx);
+        JSValue global_obj = JS_GetGlobalObject(ctx);
+
+        JS_SetPropertyStr(ctx, global_obj, "ms", matroska_obj);
+        JS_SetPropertyStr(ctx, matroska_obj, "logMsg", 
+                          JS_NewCFunction(ctx, matroska_script_interpretor_c::js_execute_LogMsg, "logMsg", 1));
+
+}
+
+
+
 bool matroska_script_interpretor_c::Interpret( const binary * p_command, size_t i_size )
 {
     bool b_result = false;
     std::string sz_command( reinterpret_cast<const char*> (p_command), i_size );
 
     msg_Dbg( &sys.demuxer, "command input : %s", sz_command.c_str() );
-    std::regex pattern(R"(\w+\s*\([^)]*\))");
 
-    auto words_begin = std::sregex_iterator(sz_command.begin(), sz_command.end(), pattern);
-    auto words_end = std::sregex_iterator();
+    JS_Eval(this->ctx, sz_command.c_str(), sz_command.size(), "<input>", JS_EVAL_TYPE_GLOBAL);
+    return true;
 
-    for (std::sregex_iterator i = words_begin; i != words_end; ++i) {
-        std::smatch match = *i;
-        std::string match_str = match.str();
-        b_result |= _interpret_one_command(match_str);
-    }
-
+//    std::regex pattern(R"(\w+\s*\([^)]*\))");
+//
+//    auto words_begin = std::sregex_iterator(sz_command.begin(), sz_command.end(), pattern);
+//    auto words_end = std::sregex_iterator();
+//
+//    for (std::sregex_iterator i = words_begin; i != words_end; ++i) {
+//        std::smatch match = *i;
+//        std::string match_str = match.str();
+//        b_result |= _interpret_one_command(match_str);
+//    }
+//
     return b_result;
 }
 

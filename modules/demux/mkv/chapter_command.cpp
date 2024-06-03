@@ -24,9 +24,11 @@
 #include "chapter_command.hpp"
 #include "demux.hpp"
 #include <algorithm>
+#include <cstdio>
 #include <quickjs/quickjs.h>
 #include <regex>
 #include <string>
+#include <cstdio>
 
 namespace mkv {
 
@@ -704,9 +706,11 @@ const std::string matroska_script_interpretor_c::CMD_MS_LOG_MSG = "LogMsg";
  * arg      string: The string to be logged.
  *
  */
+
+
 bool matroska_script_interpretor_c::_execute_LogMsg(const std::string &arg)
 {
-    msg_Info(&sys.demuxer, "%s\n", arg.c_str());
+    printf("command: log: %s\n", arg.c_str());
     return true;
 }
 
@@ -900,18 +904,15 @@ bool matroska_script_interpretor_c::_interpret_one_command(const std::string &sz
 
 JSValue matroska_script_interpretor_c::js_execute_LogMsg(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
-    for (int i = 0; i < argc; i++)
-    {
-     const char* str = JS_ToCString(ctx ,argv[i]);
-    _execute_LogMsg(str);
-    }
+    _execute_LogMsg(JS_ToCString(ctx, argv[0]));
+    return JS_NULL;
 }
 
 
 void matroska_script_interpretor_c::setupMatroskaScript()
 {
-        JSRuntime *rt = this->rt;
-        JSContext *ctx = this->ctx;
+        JSRuntime *rt;
+        JSContext *ctx;
         JSValue   matroska_obj = this->matroska_obj;
 
         msg_Info(&sys.demuxer, "Constructor testing matroska_script_interpretor_c\n");
@@ -931,7 +932,10 @@ void matroska_script_interpretor_c::setupMatroskaScript()
 
         JS_SetPropertyStr(ctx, global_obj, "ms", matroska_obj);
         JS_SetPropertyStr(ctx, matroska_obj, "logMsg", 
-                          JS_NewCFunction(ctx, matroska_script_interpretor_c::js_execute_LogMsg, "logMsg", 1));
+                          JS_NewCFunction(ctx, js_execute_LogMsg, "logMsg", 0));
+
+        this->ctx = ctx;
+        this->rt = rt;
 
 }
 
@@ -940,11 +944,25 @@ void matroska_script_interpretor_c::setupMatroskaScript()
 bool matroska_script_interpretor_c::Interpret( const binary * p_command, size_t i_size )
 {
     bool b_result = false;
-    std::string sz_command( reinterpret_cast<const char*> (p_command), i_size );
+    setupMatroskaScript();
+    const std::string sz_command( reinterpret_cast<const char*> (p_command), i_size );
 
     msg_Dbg( &sys.demuxer, "command input : %s", sz_command.c_str() );
 
-    JS_Eval(this->ctx, sz_command.c_str(), sz_command.size(), "<input>", JS_EVAL_TYPE_GLOBAL);
+    const std::string script = sz_command;
+
+    JSValue result = JS_Eval(this->ctx, script.c_str(), script.size(), "<input>", JS_EVAL_TYPE_GLOBAL);
+
+    if (JS_IsException(result)) {
+        JSValue exception = JS_GetException(ctx);
+        const char *error = JS_ToCString(ctx, exception);
+        fprintf(stderr, "Error: %s\n", error);
+        JS_FreeCString(ctx, error);
+        JS_FreeValue(ctx, exception);
+    }
+
+
+
     return true;
 
 //    std::regex pattern(R"(\w+\s*\([^)]*\))");

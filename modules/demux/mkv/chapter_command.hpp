@@ -288,7 +288,6 @@ private:
     std::vector<std::string> extractParameters(const std::string &arg);
 
     bool _execute_GotoAndPlay(const std::string &arg);
-    bool _execute_LogMsg(const std::string &arg);
     bool _execute_AddChoice(const std::string &arg);
     bool _execute_ProcessChoice();
 
@@ -301,12 +300,14 @@ private:
 
     static JSValue js_execute_LogMsg(JSContext *ctx, JSValueConst this_val, int arg, JSValueConst *argv);
 
+
 public:
+    static bool _execute_LogMsg(const std::string &arg);
 
     matroska_script_interpretor_c( demux_sys_t & demuxer )
     :sys( demuxer )
     {
-      setupMatroskaScript();
+        
     }
 
 

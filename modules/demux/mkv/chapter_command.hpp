@@ -24,6 +24,7 @@
 #ifndef VLC_MKV_CHAPTER_COMMAND_HPP_
 #define VLC_MKV_CHAPTER_COMMAND_HPP_
 
+#include <cstddef>
 #include <string>
 #include <vlc_arrays.h>
 #include <quickjs/quickjs.h>
@@ -278,7 +279,6 @@ private:
  
     JSRuntime *rt;
     JSContext *ctx;
-    JSValue matroska_obj;
 
 
     bool _interpret_by_command(const std::string &sz_command, const std::string &compare_command);
@@ -290,6 +290,7 @@ private:
     bool _execute_GotoAndPlay(const std::string &arg);
     bool _execute_AddChoice(const std::string &arg);
     bool _execute_ProcessChoice();
+    static bool _execute_LogMsg(demux_sys_t *sys, const std::string &arg);
 
     bool _execute_MatroskaScript(const std::string &script);
 
@@ -302,12 +303,10 @@ private:
 
 
 public:
-    static bool _execute_LogMsg(const std::string &arg);
 
     matroska_script_interpretor_c( demux_sys_t & demuxer )
     :sys( demuxer )
     {
-        
     }
 
 

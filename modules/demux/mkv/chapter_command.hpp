@@ -284,13 +284,14 @@ private:
     bool _interpret_by_command(const std::string &sz_command, const std::string &compare_command);
     std::string _extract_command_name(const std::string &sz_command);
     bool _interpret_one_command(const std::string &sz_command);
-    bool gotoChapter(int64_t uuid);
+    static bool gotoChapter(demux_sys_t *sys, int64_t uuid);
     std::vector<std::string> extractParameters(const std::string &arg);
 
-    bool _execute_GotoAndPlay(const std::string &arg);
     bool _execute_AddChoice(const std::string &arg);
     bool _execute_ProcessChoice();
-    static bool _execute_LogMsg(demux_sys_t *sys, const std::string &arg);
+
+    static bool _execute_LogMsg(const demux_sys_t *sys, const std::string &arg);
+    static bool _execute_GotoAndPlay(demux_sys_t *sys, const std::string &arg);
 
     bool _execute_MatroskaScript(const std::string &script);
 
@@ -300,6 +301,7 @@ private:
     std::vector<chapter_choice> choice_list;
 
     static JSValue js_execute_LogMsg(JSContext *ctx, JSValueConst this_val, int arg, JSValueConst *argv);
+    static JSValue js_execute_GotoAndPlay(JSContext *ctx, JSValueConst this_val, int arg, JSValueConst *argv);
 
 
 public:

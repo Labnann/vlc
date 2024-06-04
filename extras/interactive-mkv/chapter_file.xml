@@ -5,16 +5,6 @@
     <EditionFlagOrdered>1</EditionFlagOrdered>
     <EditionUID>10557460986751345252</EditionUID>
     <ChapterAtom>
-      <ChapterProcess>
-        <ChapterProcessCodecID>0</ChapterProcessCodecID>
-        <ChapterProcessCommand>
-          <ChapterProcessTime>2</ChapterProcessTime>
-          <ChapterProcessData format="ascii">
-            ms.logMsg("Test");
-            </ChapterProcessData>
-        </ChapterProcessCommand>
-      </ChapterProcess>
-      
       <ChapterTimeStart>00:00:00.000000000</ChapterTimeStart>
       <ChapterTimeEnd>00:00:02.000000000</ChapterTimeEnd>
       <ChapterUID>5194952154627880090</ChapterUID>
@@ -24,6 +14,14 @@
       </ChapterDisplay>
     </ChapterAtom>
     <ChapterAtom>
+      <ChapterProcess>
+        <ChapterProcessCodecID>0</ChapterProcessCodecID>
+        <ChapterProcessCommand>
+          <ChapterProcessTime>2</ChapterProcessTime>
+          <ChapterProcessData format="ascii">ms.gotoAndPlay(18014398509481984);</ChapterProcessData>
+        </ChapterProcessCommand>
+      </ChapterProcess>
+
       <ChapterTimeStart>00:00:02.000000000</ChapterTimeStart>
       <ChapterTimeEnd>00:00:04.000000000</ChapterTimeEnd>
       <ChapterUID>3537150726504939576</ChapterUID>
@@ -34,19 +32,26 @@
     </ChapterAtom>
     <ChapterAtom>
       <ChapterTimeStart>00:02:10.000000000</ChapterTimeStart>
-      <ChapterTimeEnd>00:02:17.000000000</ChapterTimeEnd>
+      <ChapterTimeEnd>00:03:15.000000000</ChapterTimeEnd>
       <ChapterUID>3381520875822683357</ChapterUID>
       <ChapterDisplay>
         <ChapterString>Chapter 03</ChapterString>
         <ChapterLanguage>eng</ChapterLanguage>
       </ChapterDisplay>
-
-      
     </ChapterAtom>
     <ChapterAtom>
-      <ChapterTimeStart>00:02:17.000000000</ChapterTimeStart>
+      <ChapterTimeStart>00:03:15.000000000</ChapterTimeStart>
       <ChapterTimeEnd>00:04:20.000000000</ChapterTimeEnd>
-      <ChapterUID>8931792216749359896</ChapterUID>
+      <ChapterUID>18014398509481984</ChapterUID>
+
+      <ChapterProcess>
+        <ChapterProcessCodecID>0</ChapterProcessCodecID>
+        <ChapterProcessCommand>
+          <ChapterProcessTime>2</ChapterProcessTime>
+          <ChapterProcessData format="ascii">ms.logMsg("hello world!");</ChapterProcessData>
+        </ChapterProcessCommand>
+      </ChapterProcess>
+
       <ChapterDisplay>
         <ChapterString>Chapter 04</ChapterString>
         <ChapterLanguage>eng</ChapterLanguage>
@@ -61,72 +66,5 @@
         <ChapterLanguage>eng</ChapterLanguage>
       </ChapterDisplay>
     </ChapterAtom>
-    <ChapterAtom>
-      <ChapterTimeStart>00:05:25.000000000</ChapterTimeStart>
-      <ChapterTimeEnd>00:05:33.000000000</ChapterTimeEnd>
-      <ChapterUID>999999999999915</ChapterUID>
-      <ChapterDisplay>
-        <ChapterString>Chapter 06</ChapterString>
-        <ChapterLanguage>eng</ChapterLanguage>
-      </ChapterDisplay>
-    </ChapterAtom>
-
-    <ChapterAtom>
-      <ChapterTimeStart>00:05:33.000000000</ChapterTimeStart>
-      <ChapterTimeEnd>00:05:40.000000000</ChapterTimeEnd>
-      <ChapterUID>999999999999999918</ChapterUID>
-      <ChapterDisplay>
-        <ChapterString>Chapter 07</ChapterString>
-        <ChapterLanguage>eng</ChapterLanguage>
-      </ChapterDisplay>
-    </ChapterAtom>
-
-    <ChapterAtom>
-      <ChapterTimeStart>00:05:40.000000000</ChapterTimeStart>
-      <ChapterTimeEnd>00:05:41.000000000</ChapterTimeEnd>
-      <ChapterUID>9999999999999999919</ChapterUID>
-      <ChapterDisplay>
-        <ChapterString>Chapter 08</ChapterString>
-        <ChapterLanguage>eng</ChapterLanguage>
-      </ChapterDisplay>
-   </ChapterAtom>
-
-    <ChapterAtom>
-      <ChapterTimeStart>00:05:41.000000000</ChapterTimeStart>
-      <ChapterTimeEnd>00:06:05.000000000</ChapterTimeEnd>
-      <ChapterUID>999999999</ChapterUID>
-      <ChapterDisplay>
-        <ChapterString>Chapter 09</ChapterString>
-        <ChapterLanguage>eng</ChapterLanguage>
-      </ChapterDisplay>
-
-    </ChapterAtom>
-
-
-    <ChapterAtom>
-      <ChapterTimeStart>00:06:05.000000000</ChapterTimeStart>
-      <ChapterTimeEnd>00:06:15.000000000</ChapterTimeEnd>
-      <ChapterUID>9999999910</ChapterUID>
-      <ChapterDisplay>
-        <ChapterString>Chapter 10</ChapterString>
-        <ChapterLanguage>eng</ChapterLanguage>
-      </ChapterDisplay>
-
-   </ChapterAtom>
-
-
-    <ChapterAtom>
-      <ChapterTimeStart>00:06:15.000000000</ChapterTimeStart>
-      <ChapterTimeEnd>00:06:25.000000000</ChapterTimeEnd>
-      <ChapterUID>9999999999999916</ChapterUID>
-      <ChapterDisplay>
-        <ChapterString>Chapter 11</ChapterString>
-        <ChapterLanguage>eng</ChapterLanguage>
-      </ChapterDisplay>
-      
-    </ChapterAtom>
-
-
-
   </EditionEntry>
 </Chapters>

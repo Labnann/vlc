@@ -24,8 +24,6 @@
 #ifndef VLC_MKV_CHAPTER_COMMAND_HPP_
 #define VLC_MKV_CHAPTER_COMMAND_HPP_
 
-#include <cstddef>
-#include <string>
 #include <vlc_arrays.h>
 #include <quickjs/quickjs.h>
 #include "mkv.hpp"
@@ -291,7 +289,7 @@ private:
     bool _execute_ProcessChoice();
 
     static bool _execute_LogMsg(const demux_sys_t *sys, const std::string &arg);
-    static bool _execute_GotoAndPlay(demux_sys_t *sys, const std::string &arg);
+    static bool _execute_GotoAndPlay(demux_sys_t *sys, const int64_t chapter_uuid);
 
     bool _execute_MatroskaScript(const std::string &script);
 

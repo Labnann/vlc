@@ -23,8 +23,6 @@
 
 #include "chapter_command.hpp"
 #include "demux.hpp"
-#include <algorithm>
-#include <cstdio>
 #include <quickjs/quickjs.h>
 #include <regex>
 #include <string>
@@ -738,7 +736,9 @@ JSValue matroska_script_interpretor_c::js_execute_LogMsg(JSContext *ctx, JSValue
 JSValue matroska_script_interpretor_c::js_execute_GotoAndPlay(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
     demux_sys_t *sys = receive_demux_sys_t_from_js(ctx);
-    _execute_GotoAndPlay(sys, JS_ToCString(ctx, argv[0]));
+    int64_t uuid = 0;
+    JS_ToInt64(ctx, &uuid, argv[0]);
+    _execute_GotoAndPlay(sys, uuid);
     return JS_NULL;
 }
 
@@ -853,14 +853,10 @@ bool matroska_script_interpretor_c:: gotoChapter(demux_sys_t *sys, int64_t i_cha
  * chapter_uid      int64: The goto chapter uid.
  *
  */
-bool matroska_script_interpretor_c::_execute_GotoAndPlay(demux_sys_t *sys ,const std::string &arg)
+bool matroska_script_interpretor_c::_execute_GotoAndPlay(demux_sys_t *sys, const int64_t i_chapter_uid)
 {
-    int64_t i_chapter_uid = atoll( arg.c_str() );
-
-    msg_Info( &sys->demuxer, "Looking for chapter: %s ", arg.c_str() );
-
+    msg_Info( &sys->demuxer, "Looking for chapter: %" PRId64 "", i_chapter_uid);
     bool b_result = gotoChapter(sys, i_chapter_uid);
-
     return b_result;
 }
 
@@ -894,14 +890,6 @@ bool matroska_script_interpretor_c::_interpret_by_command(const std::string &sz_
 
         const std::string st = sz_command.substr( i+1, j-i-1 );
 
-        if (compare_command.compare(CMD_MS_GOTO_AND_PLAY) == 0)
-            b_result = _execute_GotoAndPlay(&sys ,st);
-        else if (compare_command.compare(CMD_MS_ADD_CHOICE) == 0)
-            b_result = _execute_AddChoice(st);
-        else if (compare_command.compare(CMD_MS_PROCESS_CHOICE) == 0)
-            b_result = _execute_ProcessChoice();
-        else if (compare_command.compare(CMD_MS_LOG_MSG) == 0)
-            b_result = _execute_LogMsg(&sys ,st);
     }
 
     return b_result;

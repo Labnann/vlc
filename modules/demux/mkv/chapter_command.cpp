@@ -708,11 +708,25 @@ const std::string matroska_script_interpretor_c::CMD_MS_LOG_MSG = "LogMsg";
  */
 
 
-bool matroska_script_interpretor_c::_execute_LogMsg(const std::string &arg)
+bool matroska_script_interpretor_c::_execute_LogMsg(demux_sys_t *sys, const std::string &arg)
 {
-    printf("command: log: %s\n", arg.c_str());
+    msg_Info(&sys->demuxer, "MS: Log: %s",arg.c_str());
     return true;
 }
+
+JSValue matroska_script_interpretor_c::js_execute_LogMsg(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    JSValue globalObj = JS_GetGlobalObject(ctx);
+    JSValue matroskaObj = JS_GetPropertyStr(ctx, globalObj, "ms");
+    JSValue sysObj = JS_GetPropertyStr(ctx, matroskaObj, "sys");
+
+    demux_sys_t *sys = static_cast<demux_sys_t*>(JS_GetOpaque(sysObj, 0));
+    
+
+    _execute_LogMsg(sys, JS_ToCString(ctx, argv[0]));
+    return JS_NULL;
+}
+
 
 std::vector <std::string> matroska_script_interpretor_c::extractParameters(const std::string &arg)
 {
@@ -870,7 +884,7 @@ bool matroska_script_interpretor_c::_interpret_by_command(const std::string &sz_
         else if (compare_command.compare(CMD_MS_PROCESS_CHOICE) == 0)
             b_result = _execute_ProcessChoice();
         else if (compare_command.compare(CMD_MS_LOG_MSG) == 0)
-            b_result = _execute_LogMsg(st);
+            b_result = _execute_LogMsg(&sys ,st);
     }
 
     return b_result;
@@ -902,18 +916,12 @@ bool matroska_script_interpretor_c::_interpret_one_command(const std::string &sz
 
 }
 
-JSValue matroska_script_interpretor_c::js_execute_LogMsg(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
-{
-    _execute_LogMsg(JS_ToCString(ctx, argv[0]));
-    return JS_NULL;
-}
-
 
 void matroska_script_interpretor_c::setupMatroskaScript()
 {
         JSRuntime *rt;
         JSContext *ctx;
-        JSValue   matroska_obj = this->matroska_obj;
+        JSValue   matroska_obj;
 
         msg_Info(&sys.demuxer, "Constructor testing matroska_script_interpretor_c\n");
         rt  = JS_NewRuntime();
@@ -929,10 +937,20 @@ void matroska_script_interpretor_c::setupMatroskaScript()
 
         matroska_obj = JS_NewObject(ctx);
         JSValue global_obj = JS_GetGlobalObject(ctx);
+        
+        
+
+        
 
         JS_SetPropertyStr(ctx, global_obj, "ms", matroska_obj);
         JS_SetPropertyStr(ctx, matroska_obj, "logMsg", 
                           JS_NewCFunction(ctx, js_execute_LogMsg, "logMsg", 0));
+
+        
+        JSValue sysObj = JS_NewObjectClass(ctx, 0);
+        
+        JS_SetOpaque(sysObj, &sys);
+        JS_SetPropertyStr(ctx, matroska_obj, "sys", sysObj);
 
         this->ctx = ctx;
         this->rt = rt;

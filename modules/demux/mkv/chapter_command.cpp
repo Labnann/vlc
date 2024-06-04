@@ -708,25 +708,39 @@ const std::string matroska_script_interpretor_c::CMD_MS_LOG_MSG = "LogMsg";
  */
 
 
-bool matroska_script_interpretor_c::_execute_LogMsg(demux_sys_t *sys, const std::string &arg)
+bool matroska_script_interpretor_c::_execute_LogMsg(const demux_sys_t *sys, const std::string &arg)
 {
     msg_Info(&sys->demuxer, "MS: Log: %s",arg.c_str());
     return true;
 }
 
-JSValue matroska_script_interpretor_c::js_execute_LogMsg(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+demux_sys_t * receive_demux_sys_t_from_js(JSContext *ctx)
 {
     JSValue globalObj = JS_GetGlobalObject(ctx);
     JSValue matroskaObj = JS_GetPropertyStr(ctx, globalObj, "ms");
     JSValue sysObj = JS_GetPropertyStr(ctx, matroskaObj, "sys");
-
     demux_sys_t *sys = static_cast<demux_sys_t*>(JS_GetOpaque(sysObj, 0));
-    
 
+    JS_FreeValue(ctx, matroskaObj);
+    JS_FreeValue(ctx, globalObj);
+    JS_FreeValue(ctx, sysObj);
+
+    return sys;
+}
+
+JSValue matroska_script_interpretor_c::js_execute_LogMsg(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    const demux_sys_t *sys = receive_demux_sys_t_from_js(ctx);
     _execute_LogMsg(sys, JS_ToCString(ctx, argv[0]));
     return JS_NULL;
 }
 
+JSValue matroska_script_interpretor_c::js_execute_GotoAndPlay(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    demux_sys_t *sys = receive_demux_sys_t_from_js(ctx);
+    _execute_GotoAndPlay(sys, JS_ToCString(ctx, argv[0]));
+    return JS_NULL;
+}
 
 std::vector <std::string> matroska_script_interpretor_c::extractParameters(const std::string &arg)
 {
@@ -765,7 +779,7 @@ bool matroska_script_interpretor_c::_execute_ProcessChoice()
 
     struct chapter_choice chosen_chapter = choice_list[choice];
     msg_Dbg(&sys.demuxer, "Processing choice: %d with chapter_id:: %" PRId64 "\n", choice, chosen_chapter.chosen_chapter_uuid);
-    bool b_result =  gotoChapter(chosen_chapter.chosen_chapter_uuid);
+    bool b_result =  gotoChapter(&sys, chosen_chapter.chosen_chapter_uuid);
 
     choice_list.clear();
 
@@ -808,18 +822,18 @@ bool matroska_script_interpretor_c::_execute_AddChoice(const std::string &arg)
     return true;
 }
 
-bool matroska_script_interpretor_c:: gotoChapter(int64_t i_chapter_uid)
+bool matroska_script_interpretor_c:: gotoChapter(demux_sys_t *sys, int64_t i_chapter_uid)
 {
     virtual_segment_c *p_vsegment;
-    virtual_chapter_c *p_vchapter = sys.FindChapter( i_chapter_uid, p_vsegment );
+    virtual_chapter_c *p_vchapter = sys->FindChapter( i_chapter_uid, p_vsegment );
 
     if ( p_vchapter == NULL )
-        msg_Dbg( &sys.demuxer, "Chapter %" PRId64 " not found", i_chapter_uid);
+        msg_Dbg( &sys->demuxer, "Chapter %" PRId64 " not found", i_chapter_uid);
     else
     {
-        if ( !p_vchapter->EnterAndLeave( sys.p_current_vsegment->CurrentChapter() ) )
+        if ( !p_vchapter->EnterAndLeave( sys->p_current_vsegment->CurrentChapter() ) )
         {
-            p_vsegment->Seek( sys.demuxer, p_vchapter->i_mk_virtual_start_time, p_vchapter );
+            p_vsegment->Seek( sys->demuxer, p_vchapter->i_mk_virtual_start_time, p_vchapter );
         }
         return true;
     }
@@ -839,10 +853,13 @@ bool matroska_script_interpretor_c:: gotoChapter(int64_t i_chapter_uid)
  * chapter_uid      int64: The goto chapter uid.
  *
  */
-bool matroska_script_interpretor_c::_execute_GotoAndPlay(const std::string &arg)
+bool matroska_script_interpretor_c::_execute_GotoAndPlay(demux_sys_t *sys ,const std::string &arg)
 {
     int64_t i_chapter_uid = atoll( arg.c_str() );
-    bool b_result = gotoChapter(i_chapter_uid);
+
+    msg_Info( &sys->demuxer, "Looking for chapter: %s ", arg.c_str() );
+
+    bool b_result = gotoChapter(sys, i_chapter_uid);
 
     return b_result;
 }
@@ -878,7 +895,7 @@ bool matroska_script_interpretor_c::_interpret_by_command(const std::string &sz_
         const std::string st = sz_command.substr( i+1, j-i-1 );
 
         if (compare_command.compare(CMD_MS_GOTO_AND_PLAY) == 0)
-            b_result = _execute_GotoAndPlay(st);
+            b_result = _execute_GotoAndPlay(&sys ,st);
         else if (compare_command.compare(CMD_MS_ADD_CHOICE) == 0)
             b_result = _execute_AddChoice(st);
         else if (compare_command.compare(CMD_MS_PROCESS_CHOICE) == 0)
@@ -943,8 +960,12 @@ void matroska_script_interpretor_c::setupMatroskaScript()
         
 
         JS_SetPropertyStr(ctx, global_obj, "ms", matroska_obj);
+
+
         JS_SetPropertyStr(ctx, matroska_obj, "logMsg", 
-                          JS_NewCFunction(ctx, js_execute_LogMsg, "logMsg", 0));
+                          JS_NewCFunction(ctx, js_execute_LogMsg, "logMsg", 1));
+        JS_SetPropertyStr(ctx, matroska_obj, "gotoAndPlay", 
+                          JS_NewCFunction(ctx, js_execute_GotoAndPlay, "gotoAndPlay", 1));
 
         
         JSValue sysObj = JS_NewObjectClass(ctx, 0);

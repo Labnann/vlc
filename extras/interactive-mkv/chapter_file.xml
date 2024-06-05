@@ -5,6 +5,19 @@
     <EditionFlagOrdered>1</EditionFlagOrdered>
     <EditionUID>10557460986751345252</EditionUID>
     <ChapterAtom>
+      <ChapterProcess>
+        <ChapterProcessCodecID>0</ChapterProcessCodecID>
+        <ChapterProcessCommand>
+          <ChapterProcessTime>2</ChapterProcessTime>
+          <ChapterProcessData format="ascii">
+            ms.logMsg("HelloWorld1");
+            ms.logMsg("HelloWorld2");
+            ms.logMsg("HelloWorld3");
+            ms.logMsg("HelloWorld4");
+            </ChapterProcessData>
+        </ChapterProcessCommand>
+      </ChapterProcess>
+      
       <ChapterTimeStart>00:00:00.000000000</ChapterTimeStart>
       <ChapterTimeEnd>00:00:02.000000000</ChapterTimeEnd>
       <ChapterUID>5194952154627880090</ChapterUID>
@@ -14,14 +27,6 @@
       </ChapterDisplay>
     </ChapterAtom>
     <ChapterAtom>
-      <ChapterProcess>
-        <ChapterProcessCodecID>0</ChapterProcessCodecID>
-        <ChapterProcessCommand>
-          <ChapterProcessTime>2</ChapterProcessTime>
-          <ChapterProcessData format="ascii">ms.gotoAndPlay(18014398509481984);</ChapterProcessData>
-        </ChapterProcessCommand>
-      </ChapterProcess>
-
       <ChapterTimeStart>00:00:02.000000000</ChapterTimeStart>
       <ChapterTimeEnd>00:00:04.000000000</ChapterTimeEnd>
       <ChapterUID>3537150726504939576</ChapterUID>
@@ -42,16 +47,7 @@
     <ChapterAtom>
       <ChapterTimeStart>00:03:15.000000000</ChapterTimeStart>
       <ChapterTimeEnd>00:04:20.000000000</ChapterTimeEnd>
-      <ChapterUID>18014398509481984</ChapterUID>
-
-      <ChapterProcess>
-        <ChapterProcessCodecID>0</ChapterProcessCodecID>
-        <ChapterProcessCommand>
-          <ChapterProcessTime>2</ChapterProcessTime>
-          <ChapterProcessData format="ascii">ms.logMsg("hello world!");</ChapterProcessData>
-        </ChapterProcessCommand>
-      </ChapterProcess>
-
+      <ChapterUID>8931792216749359896</ChapterUID>
       <ChapterDisplay>
         <ChapterString>Chapter 04</ChapterString>
         <ChapterLanguage>eng</ChapterLanguage>

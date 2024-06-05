@@ -23,6 +23,8 @@
 
 #include "chapter_command.hpp"
 #include "demux.hpp"
+#include <cstdint>
+#include <cstdlib>
 #include <quickjs/quickjs.h>
 #include <regex>
 #include <string>
@@ -706,39 +708,44 @@ const std::string matroska_script_interpretor_c::CMD_MS_LOG_MSG = "LogMsg";
  */
 
 
-bool matroska_script_interpretor_c::_execute_LogMsg(const demux_sys_t *sys, const std::string &arg)
+bool matroska_script_interpretor_c::execute_LogMsg(const std::string &arg)
 {
-    msg_Info(&sys->demuxer, "MS: Log: %s",arg.c_str());
+    msg_Info(&sys.demuxer, "MS: Log: %s",arg.c_str());
     return true;
 }
 
-demux_sys_t * receive_demux_sys_t_from_js(JSContext *ctx)
+void receive_commands_list(JSContext *ctx, JSValue *commands_list)
 {
     JSValue globalObj = JS_GetGlobalObject(ctx);
     JSValue matroskaObj = JS_GetPropertyStr(ctx, globalObj, "ms");
-    JSValue sysObj = JS_GetPropertyStr(ctx, matroskaObj, "sys");
-    demux_sys_t *sys = static_cast<demux_sys_t*>(JS_GetOpaque(sysObj, 0));
-
-    JS_FreeValue(ctx, matroskaObj);
+    *commands_list = JS_GetPropertyStr(ctx, matroskaObj, "commands");
     JS_FreeValue(ctx, globalObj);
-    JS_FreeValue(ctx, sysObj);
+    JS_FreeValue(ctx, matroskaObj);
 
-    return sys;
 }
 
 JSValue matroska_script_interpretor_c::js_execute_LogMsg(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
-    const demux_sys_t *sys = receive_demux_sys_t_from_js(ctx);
-    _execute_LogMsg(sys, JS_ToCString(ctx, argv[0]));
+    JSValue commands_list;
+    receive_commands_list(ctx, &commands_list);
+
+    JSValue command = JS_NewObject(ctx);
+    JS_SetPropertyStr(ctx, command, "name", JS_NewString(ctx, "LogMsg"));
+    JS_SetPropertyStr(ctx, command, "arg", JS_DupValue(ctx, argv[0]));
+
+
+    JSValue command_push_func = JS_GetPropertyStr(ctx, commands_list, "push");
+    JS_Call(ctx, command_push_func, commands_list, 1, &command);
+
     return JS_NULL;
 }
 
 JSValue matroska_script_interpretor_c::js_execute_GotoAndPlay(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
-    demux_sys_t *sys = receive_demux_sys_t_from_js(ctx);
+    //demux_sys_t *sys = receive_demux_sys_t_from_js(ctx);
     int64_t uuid = 0;
     JS_ToInt64(ctx, &uuid, argv[0]);
-    _execute_GotoAndPlay(sys, uuid);
+    //_execute_GotoAndPlay(sys, uuid);
     return JS_NULL;
 }
 
@@ -764,7 +771,7 @@ std::vector <std::string> matroska_script_interpretor_c::extractParameters(const
  * Handles Matroska Script ProcessChoice command. Which is to instruct
  * the MKV player to handle input/output after all the choices are added.
  */
-bool matroska_script_interpretor_c::_execute_ProcessChoice()
+bool matroska_script_interpretor_c::execute_ProcessChoice()
 {
     id_t choice = 0;
     /*
@@ -779,7 +786,7 @@ bool matroska_script_interpretor_c::_execute_ProcessChoice()
 
     struct chapter_choice chosen_chapter = choice_list[choice];
     msg_Dbg(&sys.demuxer, "Processing choice: %d with chapter_id:: %" PRId64 "\n", choice, chosen_chapter.chosen_chapter_uuid);
-    bool b_result =  gotoChapter(&sys, chosen_chapter.chosen_chapter_uuid);
+    bool b_result =  gotoChapter(chosen_chapter.chosen_chapter_uuid);
 
     choice_list.clear();
 
@@ -800,7 +807,7 @@ bool matroska_script_interpretor_c::_execute_ProcessChoice()
  * language             string: Language of the provided choice
  * chapter_uid          int64:  The goto chapter once the choice is selected.
  */
-bool matroska_script_interpretor_c::_execute_AddChoice(const std::string &arg)
+bool matroska_script_interpretor_c::execute_AddChoice(const std::string &arg)
 {
     std::vector<std::string> parameters = extractParameters(arg);
 
@@ -822,18 +829,18 @@ bool matroska_script_interpretor_c::_execute_AddChoice(const std::string &arg)
     return true;
 }
 
-bool matroska_script_interpretor_c:: gotoChapter(demux_sys_t *sys, int64_t i_chapter_uid)
+bool matroska_script_interpretor_c:: gotoChapter(int64_t i_chapter_uid)
 {
     virtual_segment_c *p_vsegment;
-    virtual_chapter_c *p_vchapter = sys->FindChapter( i_chapter_uid, p_vsegment );
+    virtual_chapter_c *p_vchapter = sys.FindChapter( i_chapter_uid, p_vsegment );
 
     if ( p_vchapter == NULL )
-        msg_Dbg( &sys->demuxer, "Chapter %" PRId64 " not found", i_chapter_uid);
+        msg_Dbg( &sys.demuxer, "Chapter %" PRId64 " not found", i_chapter_uid);
     else
     {
-        if ( !p_vchapter->EnterAndLeave( sys->p_current_vsegment->CurrentChapter() ) )
+        if ( !p_vchapter->EnterAndLeave( sys.p_current_vsegment->CurrentChapter() ) )
         {
-            p_vsegment->Seek( sys->demuxer, p_vchapter->i_mk_virtual_start_time, p_vchapter );
+            p_vsegment->Seek( sys.demuxer, p_vchapter->i_mk_virtual_start_time, p_vchapter );
         }
         return true;
     }
@@ -853,49 +860,30 @@ bool matroska_script_interpretor_c:: gotoChapter(demux_sys_t *sys, int64_t i_cha
  * chapter_uid      int64: The goto chapter uid.
  *
  */
-bool matroska_script_interpretor_c::_execute_GotoAndPlay(demux_sys_t *sys, const int64_t i_chapter_uid)
+bool matroska_script_interpretor_c::execute_GotoAndPlay(const std::string &arg)
 {
-    msg_Info( &sys->demuxer, "Looking for chapter: %" PRId64 "", i_chapter_uid);
-    bool b_result = gotoChapter(sys, i_chapter_uid);
+    int64_t i_chapter_uid = atoll(arg.c_str());
+    msg_Info( &sys.demuxer, "Looking for chapter: %" PRId64 "", i_chapter_uid);
+    bool b_result = gotoChapter(i_chapter_uid);
     return b_result;
 }
 
-bool matroska_script_interpretor_c::_interpret_by_command(const std::string &sz_command, const std::string &compare_command ){
+bool matroska_script_interpretor_c::interpret_by_command(const std::string &command_name, const std::string &command_arg){
     bool b_result = false;
 
-    msg_Dbg( &sys.demuxer, "command : %s", sz_command.c_str() );
-
-    if ( sz_command.compare( 0, compare_command.size(), compare_command ) == 0 )
-    {
-        size_t i,j;
-
-        // find the (
-        for ( i=compare_command.size(); i<sz_command.size(); i++)
-        {
-            if ( sz_command[i] == '(' )
-            {
-                i++;
-                break;
-            }
-        }
-        // find the )
-        for ( j=i; j<sz_command.size(); j++)
-        {
-            if ( sz_command[j] == ')' )
-            {
-                i--;
-                break;
-            }
-        }
-
-        const std::string st = sz_command.substr( i+1, j-i-1 );
-
-    }
+    if (command_name.compare(CMD_MS_GOTO_AND_PLAY) == 0)
+        b_result = execute_GotoAndPlay(command_arg);
+    else if (command_name.compare(CMD_MS_ADD_CHOICE) == 0)
+        b_result = execute_AddChoice(command_arg);
+    else if (command_name.compare(CMD_MS_PROCESS_CHOICE) == 0)
+        b_result = execute_ProcessChoice();
+    else if (command_name.compare(CMD_MS_LOG_MSG) == 0)
+        b_result = execute_LogMsg(command_arg);
 
     return b_result;
 }
 
-std::string matroska_script_interpretor_c::_extract_command_name(const std::string &sz_command)
+std::string matroska_script_interpretor_c::extract_command_name(const std::string &sz_command)
 {
     size_t parenthesis_position= 0;
 
@@ -913,10 +901,10 @@ std::string matroska_script_interpretor_c::_extract_command_name(const std::stri
     return "";
 }
 
-bool matroska_script_interpretor_c::_interpret_one_command(const std::string &sz_command)
+bool matroska_script_interpretor_c::interpret_one_command(const std::string &sz_command)
 {
-    std::string command_name = _extract_command_name(sz_command);
-    bool b_result = _interpret_by_command(sz_command, command_name);
+    std::string command_name = extract_command_name(sz_command);
+    bool b_result = interpret_by_command(sz_command, command_name);
     return b_result;
 
 }
@@ -924,45 +912,42 @@ bool matroska_script_interpretor_c::_interpret_one_command(const std::string &sz
 
 void matroska_script_interpretor_c::setupMatroskaScript()
 {
-        JSRuntime *rt;
-        JSContext *ctx;
-        JSValue   matroska_obj;
+    JSRuntime *rt;
+    JSContext *ctx;
 
-        msg_Info(&sys.demuxer, "Constructor testing matroska_script_interpretor_c\n");
-        rt  = JS_NewRuntime();
-        if (!rt){
-            msg_Dbg(&sys.demuxer, "QJS: runtime init failed\n");
-        }
+    msg_Info(&sys.demuxer, "Constructor testing matroska_script_interpretor_c\n");
+    rt  = JS_NewRuntime();
+    if (!rt){
+        msg_Dbg(&sys.demuxer, "QJS: runtime init failed\n");
+    }
 
-        ctx = JS_NewContext(rt);
+    ctx = JS_NewContext(rt);
 
-        if (!ctx) {
-            msg_Dbg(&sys.demuxer, "QJS: context init failed\n");
-        }
+    if (!ctx) {
+        msg_Dbg(&sys.demuxer, "QJS: context init failed\n");
+    }
 
-        matroska_obj = JS_NewObject(ctx);
-        JSValue global_obj = JS_GetGlobalObject(ctx);
-        
-        
-
-        
-
-        JS_SetPropertyStr(ctx, global_obj, "ms", matroska_obj);
+    JSValue commands_list = JS_NewArray(ctx);
+    JSValue matroska_obj = JS_NewObject(ctx);
+    JSValue global_obj = JS_GetGlobalObject(ctx);
 
 
-        JS_SetPropertyStr(ctx, matroska_obj, "logMsg", 
-                          JS_NewCFunction(ctx, js_execute_LogMsg, "logMsg", 1));
-        JS_SetPropertyStr(ctx, matroska_obj, "gotoAndPlay", 
-                          JS_NewCFunction(ctx, js_execute_GotoAndPlay, "gotoAndPlay", 1));
 
-        
-        JSValue sysObj = JS_NewObjectClass(ctx, 0);
-        
-        JS_SetOpaque(sysObj, &sys);
-        JS_SetPropertyStr(ctx, matroska_obj, "sys", sysObj);
 
-        this->ctx = ctx;
-        this->rt = rt;
+
+    JS_SetPropertyStr(ctx, global_obj, "ms", matroska_obj);
+    JS_SetPropertyStr(ctx, matroska_obj, "commands", commands_list);
+
+
+    JS_SetPropertyStr(ctx, matroska_obj, "logMsg", 
+                      JS_NewCFunction(ctx, js_execute_LogMsg, "logMsg", 1));
+    JS_SetPropertyStr(ctx, matroska_obj, "gotoAndPlay", 
+                      JS_NewCFunction(ctx, js_execute_GotoAndPlay, "gotoAndPlay", 1));
+
+
+    this->ctx = ctx;
+    this->rt = rt;
+    this->matroska_obj = &matroska_obj;
 
 }
 
@@ -986,6 +971,33 @@ bool matroska_script_interpretor_c::Interpret( const binary * p_command, size_t 
         fprintf(stderr, "Error: %s\n", error);
         JS_FreeCString(ctx, error);
         JS_FreeValue(ctx, exception);
+    }
+
+
+    JSValue commands_list;
+    receive_commands_list(ctx, &commands_list);
+
+    int command_list_size;
+    JS_ToInt32(ctx, &command_list_size, JS_GetPropertyStr(ctx, commands_list, "length"));
+
+
+    for (int i = 0; i<command_list_size; i++)
+    {
+        printf("dbg:: %d", command_list_size);
+        JSValue command = JS_GetPropertyUint32(ctx, commands_list, i);
+        JSValue command_name_obj = JS_GetPropertyStr(ctx, command, "name");
+        JSValue command_arg_obj = JS_GetPropertyStr(ctx, command, "arg");
+
+        const std::string command_name = JS_ToCString(ctx, command_name_obj);
+        const std::string command_arg = JS_ToCString(ctx, command_arg_obj);
+        JS_FreeValue(ctx, command_name_obj);
+        JS_FreeValue(ctx, command_arg_obj);
+
+        //const std::string command_name = "LogMsg";
+        //const std::string command_arg = "HelloWorld";
+        printf("command_name '%s', command_arg: '%s\n", command_name.c_str(), command_arg.c_str() );
+        interpret_by_command(command_name, command_arg);
+        
     }
 
 

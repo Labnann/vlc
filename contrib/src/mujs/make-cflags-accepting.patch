@@ -1,0 +1,13 @@
+diff --git a/Makefile b/Makefile
+index 95ccdc3..6e1fca2 100644
+--- a/Makefile
++++ b/Makefile
+@@ -4,7 +4,7 @@
+ 
+ default: build/debug/mujs build/debug/mujs-pp
+ 
+-CFLAGS = -std=c99 -pedantic -Wall -Wextra -Wno-unused-parameter
++CFLAGS += -std=c99 -pedantic -Wall -Wextra -Wno-unused-parameter
+ 
+ OPTIM = -O3
+ 

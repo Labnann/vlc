@@ -27,6 +27,8 @@
 #include <vlc_arrays.h>
 #include "mkv.hpp"
 
+#include <mujs.h>
+
 namespace mkv {
 
 const int MATROSKA_CHAPTER_CODEC_NATIVE  = 0x00;
@@ -281,10 +283,13 @@ private:
     bool gotoChapter(int64_t uuid);
     std::vector<std::string> extractParameters(const std::string &arg);
 
-    bool _execute_GotoAndPlay(const std::string &arg);
-    bool _execute_LogMsg(const std::string &arg);
-    bool _execute_AddChoice(const std::string &arg);
-    bool _execute_ProcessChoice();
+    bool execute_GotoAndPlay(const std::string &arg);
+    bool execute_LogMsg(const std::string &arg) const;
+    bool execute_AddChoice(const std::string &arg);
+    bool execute_ProcessChoice();
+
+    void setup_ms(js_State *J);
+    static void js_execute_LogMsg(js_State *J);
 
 
     std::vector<chapter_choice> choice_list;

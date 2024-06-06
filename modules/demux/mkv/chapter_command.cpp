@@ -23,6 +23,8 @@
 
 #include "chapter_command.hpp"
 #include "demux.hpp"
+#include <mujs.h>
+#include "vlc_messages.h"
 #include <algorithm>
 #include <regex>
 
@@ -692,7 +694,7 @@ const std::string matroska_script_interpretor_c::CMD_MS_LOG_MSG = "LogMsg";
 //  for a description of existing commands
 
 /**
- * _execute_LogMsg:
+ * execute_LogMsg:
  * Handles Matroska Script LogMsg command by logging the passed
  * parameter.
  *
@@ -702,7 +704,7 @@ const std::string matroska_script_interpretor_c::CMD_MS_LOG_MSG = "LogMsg";
  * arg      string: The string to be logged.
  *
  */
-bool matroska_script_interpretor_c::_execute_LogMsg(const std::string &arg)
+bool matroska_script_interpretor_c::execute_LogMsg(const std::string &arg) const
 {
     msg_Info(&sys.demuxer, "%s\n", arg.c_str());
     return true;
@@ -726,11 +728,11 @@ std::vector <std::string> matroska_script_interpretor_c::extractParameters(const
 }
 
 /**
- * _execute_ProcessChoice():
+ * execute_ProcessChoice():
  * Handles Matroska Script ProcessChoice command. Which is to instruct
  * the MKV player to handle input/output after all the choices are added.
  */
-bool matroska_script_interpretor_c::_execute_ProcessChoice()
+bool matroska_script_interpretor_c::execute_ProcessChoice()
 {
     id_t choice = 0;
     /*
@@ -754,7 +756,7 @@ bool matroska_script_interpretor_c::_execute_ProcessChoice()
 }
 
 /**
- * _execute_AddChoice:
+ * execute_AddChoice:
  * Handles Matroska Script AddChoice command. Which is to instruct
  * the MKV player to add choices to the choises list that will be
  * shown to the user later.
@@ -766,7 +768,7 @@ bool matroska_script_interpretor_c::_execute_ProcessChoice()
  * language             string: Language of the provided choice
  * chapter_uid          int64:  The goto chapter once the choice is selected.
  */
-bool matroska_script_interpretor_c::_execute_AddChoice(const std::string &arg)
+bool matroska_script_interpretor_c::execute_AddChoice(const std::string &arg)
 {
     std::vector<std::string> parameters = extractParameters(arg);
 
@@ -809,7 +811,7 @@ bool matroska_script_interpretor_c:: gotoChapter(int64_t i_chapter_uid)
 
 
 /**
- * _execute_GotoAndPlay:
+ * execute_GotoAndPlay:
  * Handles Matroska Script GotoAndPlay command by jumping to the
  * designated chapter.
  *
@@ -819,7 +821,7 @@ bool matroska_script_interpretor_c:: gotoChapter(int64_t i_chapter_uid)
  * chapter_uid      int64: The goto chapter uid.
  *
  */
-bool matroska_script_interpretor_c::_execute_GotoAndPlay(const std::string &arg)
+bool matroska_script_interpretor_c::execute_GotoAndPlay(const std::string &arg)
 {
     int64_t i_chapter_uid = atoll( arg.c_str() );
     bool b_result = gotoChapter(i_chapter_uid);
@@ -858,13 +860,13 @@ bool matroska_script_interpretor_c::_interpret_by_command(const std::string &sz_
         const std::string st = sz_command.substr( i+1, j-i-1 );
 
         if (compare_command.compare(CMD_MS_GOTO_AND_PLAY) == 0)
-            b_result = _execute_GotoAndPlay(st);
+            b_result = execute_GotoAndPlay(st);
         else if (compare_command.compare(CMD_MS_ADD_CHOICE) == 0)
-            b_result = _execute_AddChoice(st);
+            b_result = execute_AddChoice(st);
         else if (compare_command.compare(CMD_MS_PROCESS_CHOICE) == 0)
-            b_result = _execute_ProcessChoice();
+            b_result = execute_ProcessChoice();
         else if (compare_command.compare(CMD_MS_LOG_MSG) == 0)
-            b_result = _execute_LogMsg(st);
+            b_result = execute_LogMsg(st);
     }
 
     return b_result;
@@ -896,23 +898,50 @@ bool matroska_script_interpretor_c::_interpret_one_command(const std::string &sz
 
 }
 
+void matroska_script_interpretor_c::js_execute_LogMsg(js_State *J)
+{
+    const char* msg = js_tostring(J, -1);
+    printf("dbg: printmsg %s\n", msg);
+    const matroska_script_interpretor_c* interpreter = 
+        static_cast<matroska_script_interpretor_c*> (js_touserdata(J, -1, "interpreter_obj"));
+    interpreter->execute_LogMsg(msg);
+}
+
+
+void matroska_script_interpretor_c::setup_ms(js_State *J)
+{
+    js_getglobal(J, "Object");
+    js_getproperty(J, -1, "prototype");
+    js_newuserdata(J, "interpreter_obj", this, NULL);
+
+    js_newcfunction(J, js_execute_LogMsg, "LogMsg", 1);
+    js_setglobal(J,"LogMsg");
+}
+
+
 bool matroska_script_interpretor_c::Interpret( const binary * p_command, size_t i_size )
 {
     bool b_result = false;
     std::string sz_command( reinterpret_cast<const char*> (p_command), i_size );
 
-    msg_Dbg( &sys.demuxer, "command input : %s", sz_command.c_str() );
-    std::regex pattern(R"(\w+\s*\([^)]*\))");
+    msg_Info( &sys.demuxer, "command input : %s", sz_command.c_str() );
+//    std::regex pattern(R"(\w+\s*\([^)]*\))");
 
-    auto words_begin = std::sregex_iterator(sz_command.begin(), sz_command.end(), pattern);
-    auto words_end = std::sregex_iterator();
+    js_State* J = js_newstate(NULL, NULL, JS_STRICT);
+    
+    setup_ms(J);
+    js_dostring(J, sz_command.c_str());
+    js_freestate(J);
 
-    for (std::sregex_iterator i = words_begin; i != words_end; ++i) {
-        std::smatch match = *i;
-        std::string match_str = match.str();
-        b_result |= _interpret_one_command(match_str);
-    }
-
+//    auto words_begin = std::sregex_iterator(sz_command.begin(), sz_command.end(), pattern);
+//    auto words_end = std::sregex_iterator();
+//
+//    for (std::sregex_iterator i = words_begin; i != words_end; ++i) {
+//        std::smatch match = *i;
+//        std::string match_str = match.str();
+//        b_result |= _interpret_one_command(match_str);
+//    }
+//
     return b_result;
 }
 

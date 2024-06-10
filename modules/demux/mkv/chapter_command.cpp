@@ -907,16 +907,23 @@ duk_ret_t matroska_script_interpretor_c::js_execute_LogMsg(duk_context *ctx)
 
     printf ("Exitting js_execute_LogMsg\n");
 
+    duk_push_this(ctx);
+    duk_get_prop_string(ctx, -1,  DUK_HIDDEN_SYMBOL("interpreter_obj"));
+    matroska_script_interpretor_c *interpretor = static_cast<matroska_script_interpretor_c>( duk_get_pointer(ctx, -1));
+
+    return 0; //Finding: If I don't return anything here, VLC will crash!
+
 }
 
 duk_context* matroska_script_interpretor_c::ms_setup()
 {
     duk_context *ctx = duk_create_heap_default();
-    duk_eval_string(ctx, "1+2");
-    msg_Info(&sys.demuxer ,"1 + 2 according to dukjs is %d\n", (int) duk_get_int(ctx, -1) );
-
     duk_push_c_function(ctx, js_execute_LogMsg, 1);
     duk_put_global_string(ctx, "LogMsg");
+
+    duk_push_this(ctx);
+    duk_push_pointer(ctx, this);
+    duk_put_prop_string(ctx, -2, DUK_HIDDEN_SYMBOL("interpreter_obj"));
 
 
 
@@ -927,7 +934,7 @@ duk_context* matroska_script_interpretor_c::ms_setup()
 
 bool matroska_script_interpretor_c::Interpret( const binary * p_command, size_t i_size )
 {
-    bool b_result = false;
+    bool b_result = true;
     std::string sz_command( reinterpret_cast<const char*> (p_command), i_size );
 
     duk_context *ctx = ms_setup();

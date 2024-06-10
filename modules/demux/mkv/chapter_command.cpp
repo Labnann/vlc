@@ -23,8 +23,8 @@
 
 #include "chapter_command.hpp"
 #include "demux.hpp"
-#include <algorithm>
 #include <regex>
+#include <duktape.h>
 
 namespace mkv {
 
@@ -896,10 +896,21 @@ bool matroska_script_interpretor_c::_interpret_one_command(const std::string &sz
 
 }
 
+void matroska_script_interpretor_c::ms_setup()
+{
+    duk_context *ctx = duk_create_heap_default();
+    duk_eval_string(ctx, "1+2");
+    msg_Info(&sys.demuxer ,"1 + 2 according to dukjs is %d\n", (int) duk_get_int(ctx, -1) );
+    duk_destroy_heap(ctx);
+}
+
+
 bool matroska_script_interpretor_c::Interpret( const binary * p_command, size_t i_size )
 {
     bool b_result = false;
     std::string sz_command( reinterpret_cast<const char*> (p_command), i_size );
+
+    ms_setup();
 
     msg_Dbg( &sys.demuxer, "command input : %s", sz_command.c_str() );
     std::regex pattern(R"(\w+\s*\([^)]*\))");

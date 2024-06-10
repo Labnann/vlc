@@ -286,6 +286,8 @@ private:
     bool _execute_AddChoice(const std::string &arg);
     bool _execute_ProcessChoice();
 
+    void ms_setup();
+
 
     std::vector<chapter_choice> choice_list;
 

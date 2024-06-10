@@ -902,14 +902,18 @@ duk_ret_t matroska_script_interpretor_c::js_execute_LogMsg(duk_context *ctx)
     int i;
     int n = duk_get_top(ctx);
 
+    const char* arg = duk_to_string(ctx, 0);
+
     for (i = 0; i < n; i++)
-        printf("duktape %d/%d:: %s\n", i+1, n, duk_to_string(ctx, i));
+        printf("duktape %d/%d:: %s\n", i+1, n, arg);
 
     printf ("Exitting js_execute_LogMsg\n");
 
-    duk_push_this(ctx);
+    duk_push_global_object(ctx);
     duk_get_prop_string(ctx, -1,  DUK_HIDDEN_SYMBOL("interpreter_obj"));
-    matroska_script_interpretor_c *interpretor = static_cast<matroska_script_interpretor_c>( duk_get_pointer(ctx, -1));
+    matroska_script_interpretor_c *interpretor = static_cast<matroska_script_interpretor_c*>( duk_get_pointer(ctx, -1));
+
+    interpretor->_execute_LogMsg(arg);
 
     return 0; //Finding: If I don't return anything here, VLC will crash!
 
@@ -921,10 +925,9 @@ duk_context* matroska_script_interpretor_c::ms_setup()
     duk_push_c_function(ctx, js_execute_LogMsg, 1);
     duk_put_global_string(ctx, "LogMsg");
 
-    duk_push_this(ctx);
+    duk_push_global_object(ctx);
     duk_push_pointer(ctx, this);
-    duk_put_prop_string(ctx, -2, DUK_HIDDEN_SYMBOL("interpreter_obj"));
-
+    duk_put_prop_literal(ctx, -2, DUK_HIDDEN_SYMBOL("interpreter_obj"));
 
 
 

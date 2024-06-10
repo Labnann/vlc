@@ -23,6 +23,7 @@
 
 #include "chapter_command.hpp"
 #include "demux.hpp"
+#include <cstdio>
 #include <regex>
 #include <duktape.h>
 
@@ -896,12 +897,31 @@ bool matroska_script_interpretor_c::_interpret_one_command(const std::string &sz
 
 }
 
-void matroska_script_interpretor_c::ms_setup()
+duk_ret_t matroska_script_interpretor_c::js_execute_LogMsg(duk_context *ctx)
+{
+    int i;
+    int n = duk_get_top(ctx);
+
+    for (i = 0; i < n; i++)
+        printf("duktape %d/%d:: %s\n", i+1, n, duk_to_string(ctx, i));
+
+    printf ("Exitting js_execute_LogMsg\n");
+
+}
+
+duk_context* matroska_script_interpretor_c::ms_setup()
 {
     duk_context *ctx = duk_create_heap_default();
     duk_eval_string(ctx, "1+2");
     msg_Info(&sys.demuxer ,"1 + 2 according to dukjs is %d\n", (int) duk_get_int(ctx, -1) );
-    duk_destroy_heap(ctx);
+
+    duk_push_c_function(ctx, js_execute_LogMsg, 1);
+    duk_put_global_string(ctx, "LogMsg");
+
+
+
+
+    return ctx;
 }
 
 
@@ -910,9 +930,16 @@ bool matroska_script_interpretor_c::Interpret( const binary * p_command, size_t 
     bool b_result = false;
     std::string sz_command( reinterpret_cast<const char*> (p_command), i_size );
 
-    ms_setup();
+    duk_context *ctx = ms_setup();
 
     msg_Dbg( &sys.demuxer, "command input : %s", sz_command.c_str() );
+    duk_eval_string(ctx, sz_command.c_str());
+    msg_Dbg( &sys.demuxer, "duktape:: Evaluation complete");
+
+    //duk_destroy_heap(ctx);
+
+
+/*
     std::regex pattern(R"(\w+\s*\([^)]*\))");
 
     auto words_begin = std::sregex_iterator(sz_command.begin(), sz_command.end(), pattern);
@@ -923,7 +950,7 @@ bool matroska_script_interpretor_c::Interpret( const binary * p_command, size_t 
         std::string match_str = match.str();
         b_result |= _interpret_one_command(match_str);
     }
-
+*/
     return b_result;
 }
 

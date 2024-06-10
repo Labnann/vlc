@@ -25,6 +25,8 @@
 #define VLC_MKV_CHAPTER_COMMAND_HPP_
 
 #include <vlc_arrays.h>
+#include <duktape.h>
+#include "duk_config.h"
 #include "mkv.hpp"
 
 namespace mkv {
@@ -286,7 +288,9 @@ private:
     bool _execute_AddChoice(const std::string &arg);
     bool _execute_ProcessChoice();
 
-    void ms_setup();
+    static duk_ret_t js_execute_LogMsg(duk_context *ctx);
+
+    duk_context* ms_setup();
 
 
     std::vector<chapter_choice> choice_list;

@@ -790,7 +790,7 @@ bool matroska_script_interpretor_c::execute_AddChoice(const std::string &arg)
     return true;
 }
 
-bool matroska_script_interpretor_c:: gotoChapter(int64_t i_chapter_uid)
+bool matroska_script_interpretor_c:: gotoChapter(int64_t i_chapter_uid) const
 {
     virtual_segment_c *p_vsegment;
     virtual_chapter_c *p_vchapter = sys.FindChapter( i_chapter_uid, p_vsegment );
@@ -821,7 +821,7 @@ bool matroska_script_interpretor_c:: gotoChapter(int64_t i_chapter_uid)
  * chapter_uid      int64: The goto chapter uid.
  *
  */
-bool matroska_script_interpretor_c::execute_GotoAndPlay(const std::string &arg)
+bool matroska_script_interpretor_c::execute_GotoAndPlay(const std::string &arg) const
 {
     int64_t i_chapter_uid = atoll( arg.c_str() );
     bool b_result = gotoChapter(i_chapter_uid);
@@ -898,17 +898,30 @@ bool matroska_script_interpretor_c::_interpret_one_command(const std::string &sz
 
 }
 
-void matroska_script_interpretor_c::js_execute_LogMsg(js_State *J)
+static const matroska_script_interpretor_c* receive_interpreter_object(js_State *J)
 {
-    const char* msg = js_tostring(J, -1);
-    printf("dbg: printmsg %s\n", msg);
-
     js_getglobal(J, "interpreter");
-//    js_getproperty(J, -1, "interpreter");
-    
     const matroska_script_interpretor_c* interpreter = 
         static_cast<matroska_script_interpretor_c*> (js_touserdata(J, -1, "interpreter_obj"));
-    interpreter->execute_LogMsg(msg);
+
+    return interpreter;
+}
+
+void matroska_script_interpretor_c::js_execute_LogMsg(js_State *J)
+{
+    const char* arg = js_tostring(J, -1);
+    auto interpreter = receive_interpreter_object(J);
+
+    interpreter->execute_LogMsg(arg);
+}
+
+
+void matroska_script_interpretor_c::js_execute_GotoAndPlay(js_State *J)
+{
+    const char* arg = js_tostring(J, -1);
+    auto interpreter = receive_interpreter_object(J);
+
+    interpreter->execute_GotoAndPlay(arg);
 }
 
 
@@ -921,12 +934,15 @@ void matroska_script_interpretor_c::setup_ms(js_State *J)
 
     js_newcfunction(J, js_execute_LogMsg, "LogMsg", 1);
     js_setglobal(J,"LogMsg");
+
+    js_newcfunction(J, js_execute_GotoAndPlay, "GotoAndPlay", 1);
+    js_setglobal(J,"GotoAndPlay");
 }
 
 
 bool matroska_script_interpretor_c::Interpret( const binary * p_command, size_t i_size )
 {
-    bool b_result = false;
+    bool b_result = true;
     std::string sz_command( reinterpret_cast<const char*> (p_command), i_size );
 
     msg_Info( &sys.demuxer, "command input : %s", sz_command.c_str() );

@@ -280,16 +280,18 @@ private:
     bool _interpret_by_command(const std::string &sz_command, const std::string &compare_command);
     std::string _extract_command_name(const std::string &sz_command);
     bool _interpret_one_command(const std::string &sz_command);
-    bool gotoChapter(int64_t uuid);
+    bool gotoChapter(int64_t uuid) const;
     std::vector<std::string> extractParameters(const std::string &arg);
 
-    bool execute_GotoAndPlay(const std::string &arg);
+    bool execute_GotoAndPlay(const std::string &arg) const;
     bool execute_LogMsg(const std::string &arg) const;
     bool execute_AddChoice(const std::string &arg);
     bool execute_ProcessChoice();
 
     void setup_ms(js_State *J);
+
     static void js_execute_LogMsg(js_State *J);
+    static void js_execute_GotoAndPlay(js_State *J);
 
 
     std::vector<chapter_choice> choice_list;

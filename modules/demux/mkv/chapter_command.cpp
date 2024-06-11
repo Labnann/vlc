@@ -902,6 +902,10 @@ void matroska_script_interpretor_c::js_execute_LogMsg(js_State *J)
 {
     const char* msg = js_tostring(J, -1);
     printf("dbg: printmsg %s\n", msg);
+
+    js_getglobal(J, "interpreter");
+//    js_getproperty(J, -1, "interpreter");
+    
     const matroska_script_interpretor_c* interpreter = 
         static_cast<matroska_script_interpretor_c*> (js_touserdata(J, -1, "interpreter_obj"));
     interpreter->execute_LogMsg(msg);
@@ -910,9 +914,10 @@ void matroska_script_interpretor_c::js_execute_LogMsg(js_State *J)
 
 void matroska_script_interpretor_c::setup_ms(js_State *J)
 {
-    js_getglobal(J, "Object");
-    js_getproperty(J, -1, "prototype");
+    js_pushglobal(J);
     js_newuserdata(J, "interpreter_obj", this, NULL);
+    js_setglobal(J, "interpreter");
+
 
     js_newcfunction(J, js_execute_LogMsg, "LogMsg", 1);
     js_setglobal(J,"LogMsg");

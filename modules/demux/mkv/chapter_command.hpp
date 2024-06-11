@@ -289,6 +289,7 @@ private:
     bool _execute_ProcessChoice();
 
     static duk_ret_t js_execute_LogMsg(duk_context *ctx);
+    static duk_ret_t js_execute_GotoAndPlay(duk_context *ctx);
 
     duk_context* ms_setup();
 

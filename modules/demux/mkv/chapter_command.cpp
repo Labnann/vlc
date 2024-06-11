@@ -897,33 +897,52 @@ bool matroska_script_interpretor_c::_interpret_one_command(const std::string &sz
 
 }
 
-duk_ret_t matroska_script_interpretor_c::js_execute_LogMsg(duk_context *ctx)
+static matroska_script_interpretor_c* receive_interpreter_object(duk_context *ctx)
 {
-    int i;
-    int n = duk_get_top(ctx);
-
-    const char* arg = duk_to_string(ctx, 0);
-
-    for (i = 0; i < n; i++)
-        printf("duktape %d/%d:: %s\n", i+1, n, arg);
-
-    printf ("Exitting js_execute_LogMsg\n");
-
     duk_push_global_object(ctx);
     duk_get_prop_string(ctx, -1,  DUK_HIDDEN_SYMBOL("interpreter_obj"));
     matroska_script_interpretor_c *interpretor = static_cast<matroska_script_interpretor_c*>( duk_get_pointer(ctx, -1));
 
+    return interpretor;
+}
+
+duk_ret_t matroska_script_interpretor_c::js_execute_LogMsg(duk_context *ctx)
+{
+//    int n = duk_get_top(ctx); //read total number of args
+
+    const char* arg = duk_to_string(ctx, 0);
+
+    auto interpretor = receive_interpreter_object(ctx);
     interpretor->_execute_LogMsg(arg);
 
     return 0; //Finding: If I don't return anything here, VLC will crash!
 
 }
 
+
+duk_ret_t matroska_script_interpretor_c::js_execute_GotoAndPlay(duk_context *ctx)
+{
+//    int n = duk_get_top(ctx); //read total number of args
+
+    const char* arg = duk_to_string(ctx, 0);
+
+    auto interpretor = receive_interpreter_object(ctx);
+    interpretor->_execute_GotoAndPlay(arg);
+
+    return 0; //Finding: If I don't return anything here, VLC will crash!
+
+}
+
+
+
 duk_context* matroska_script_interpretor_c::ms_setup()
 {
     duk_context *ctx = duk_create_heap_default();
     duk_push_c_function(ctx, js_execute_LogMsg, 1);
     duk_put_global_string(ctx, "LogMsg");
+
+    duk_push_c_function(ctx, js_execute_GotoAndPlay, 1);
+    duk_put_global_string(ctx, "GotoAndPlay");
 
     duk_push_global_object(ctx);
     duk_push_pointer(ctx, this);

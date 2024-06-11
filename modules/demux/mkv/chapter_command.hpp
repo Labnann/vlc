@@ -24,6 +24,7 @@
 #ifndef VLC_MKV_CHAPTER_COMMAND_HPP_
 #define VLC_MKV_CHAPTER_COMMAND_HPP_
 
+#include <string>
 #include <vlc_arrays.h>
 #include <quickjs/quickjs.h>
 #include "mkv.hpp"
@@ -282,18 +283,18 @@ private:
     bool _interpret_by_command(const std::string &sz_command, const std::string &compare_command);
     std::string _extract_command_name(const std::string &sz_command);
     bool _interpret_one_command(const std::string &sz_command);
-    static bool gotoChapter(demux_sys_t *sys, int64_t uuid);
+    bool gotoChapter(int64_t uuid);
     std::vector<std::string> extractParameters(const std::string &arg);
 
     bool _execute_AddChoice(const std::string &arg);
     bool _execute_ProcessChoice();
 
-    static bool _execute_LogMsg(const demux_sys_t *sys, const std::string &arg);
-    static bool _execute_GotoAndPlay(demux_sys_t *sys, const int64_t chapter_uuid);
+    bool execute_LogMsg(const std::string &arg);
+    bool execute_GotoAndPlay(const std::string &arg);
 
     bool _execute_MatroskaScript(const std::string &script);
 
-    void setupMatroskaScript();
+    void ms_setup();
 
    
     std::vector<chapter_choice> choice_list;

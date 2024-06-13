@@ -906,6 +906,25 @@ static matroska_script_interpretor_c* receive_interpreter_object(duk_context *ct
     return interpretor;
 }
 
+duk_ret_t matroska_script_interpretor_c::js_execute_AddChoice(duk_context *ctx)
+{
+//    int n = duk_get_top(ctx); //read total number of args
+
+    const char* arg1 = duk_to_string(ctx, 0);
+    const char* arg2 = duk_to_string(ctx, 1);
+    const char* arg3 = duk_to_string(ctx, 2);
+
+    printf("all args: %s, %s, %s\n", arg1, arg2, arg3);
+
+    auto interpretor = receive_interpreter_object(ctx);
+    interpretor->_execute_AddChoice(arg1);
+
+    return 0; //Finding: If I don't return anything here, VLC will crash!
+
+}
+
+
+
 duk_ret_t matroska_script_interpretor_c::js_execute_LogMsg(duk_context *ctx)
 {
 //    int n = duk_get_top(ctx); //read total number of args
@@ -938,6 +957,10 @@ duk_ret_t matroska_script_interpretor_c::js_execute_GotoAndPlay(duk_context *ctx
 duk_context* matroska_script_interpretor_c::ms_setup()
 {
     duk_context *ctx = duk_create_heap_default();
+
+    duk_push_c_function(ctx, js_execute_AddChoice, 3);
+    duk_put_global_string(ctx, "AddChoice");
+
     duk_push_c_function(ctx, js_execute_LogMsg, 1);
     duk_put_global_string(ctx, "LogMsg");
 

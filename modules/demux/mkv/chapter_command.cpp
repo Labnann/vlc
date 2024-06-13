@@ -686,7 +686,7 @@ bool dvd_command_interpretor_c::MatchCellNumber( const chapter_codec_cmds_c &dat
 
 const std::string matroska_script_interpretor_c::CMD_MS_GOTO_AND_PLAY = "GotoAndPlay";
 const std::string matroska_script_interpretor_c::CMD_MS_ADD_CHOICE = "AddChoice";
-const std::string matroska_script_interpretor_c::CMD_MS_PROCESS_CHOICE = "ProcessChoice";
+const std::string matroska_script_interpretor_c::CMD_MS_COMMIT_CHOICE = "CommitChoice";
 const std::string matroska_script_interpretor_c::CMD_MS_LOG_MSG = "LogMsg";
 
 // see http://www.matroska.org/technical/specs/chapters/index.html#mscript
@@ -727,11 +727,11 @@ std::vector <std::string> matroska_script_interpretor_c::extractParameters(const
 }
 
 /**
- * _execute_ProcessChoice():
- * Handles Matroska Script ProcessChoice command. Which is to instruct
+ * _execute_CommitChoice():
+ * Handles Matroska Script CommitChoice command. Which is to instruct
  * the MKV player to handle input/output after all the choices are added.
  */
-bool matroska_script_interpretor_c::_execute_ProcessChoice()
+bool matroska_script_interpretor_c::_execute_CommitChoice()
 {
     id_t choice = 0;
     /*
@@ -862,8 +862,8 @@ bool matroska_script_interpretor_c::_interpret_by_command(const std::string &sz_
             b_result = _execute_GotoAndPlay(st);
         else if (compare_command.compare(CMD_MS_ADD_CHOICE) == 0)
             b_result = _execute_AddChoice(st);
-        else if (compare_command.compare(CMD_MS_PROCESS_CHOICE) == 0)
-            b_result = _execute_ProcessChoice();
+        else if (compare_command.compare(CMD_MS_COMMIT_CHOICE) == 0)
+            b_result = _execute_CommitChoice();
         else if (compare_command.compare(CMD_MS_LOG_MSG) == 0)
             b_result = _execute_LogMsg(st);
     }
@@ -906,6 +906,16 @@ static matroska_script_interpretor_c* receive_interpreter_object(duk_context *ct
     return interpretor;
 }
 
+duk_ret_t matroska_script_interpretor_c::js_execute_CommitChoice(duk_context *ctx)
+{
+    auto interpretor = receive_interpreter_object(ctx);
+    interpretor->_execute_CommitChoice();
+
+    return 0; //Finding: If I don't return anything here, VLC will crash!
+
+}
+
+
 duk_ret_t matroska_script_interpretor_c::js_execute_AddChoice(duk_context *ctx)
 {
 //    int n = duk_get_top(ctx); //read total number of args
@@ -914,10 +924,13 @@ duk_ret_t matroska_script_interpretor_c::js_execute_AddChoice(duk_context *ctx)
     const char* arg2 = duk_to_string(ctx, 1);
     const char* arg3 = duk_to_string(ctx, 2);
 
-    printf("all args: %s, %s, %s\n", arg1, arg2, arg3);
+    char arg[128];
+
+    sprintf(arg, "%s, %s, %s", arg1, arg2, arg3);
+    printf("arg: %s\n", arg);
 
     auto interpretor = receive_interpreter_object(ctx);
-    interpretor->_execute_AddChoice(arg1);
+    interpretor->_execute_AddChoice(arg);
 
     return 0; //Finding: If I don't return anything here, VLC will crash!
 
@@ -957,6 +970,9 @@ duk_ret_t matroska_script_interpretor_c::js_execute_GotoAndPlay(duk_context *ctx
 duk_context* matroska_script_interpretor_c::ms_setup()
 {
     duk_context *ctx = duk_create_heap_default();
+
+    duk_push_c_function(ctx, js_execute_CommitChoice, 0);
+    duk_put_global_string(ctx, "CommitChoice");
 
     duk_push_c_function(ctx, js_execute_AddChoice, 3);
     duk_put_global_string(ctx, "AddChoice");

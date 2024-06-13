@@ -286,8 +286,9 @@ private:
     bool _execute_GotoAndPlay(const std::string &arg);
     bool _execute_LogMsg(const std::string &arg);
     bool _execute_AddChoice(const std::string &arg);
-    bool _execute_ProcessChoice();
+    bool _execute_CommitChoice();
 
+    static duk_ret_t js_execute_CommitChoice(duk_context *ctx);
     static duk_ret_t js_execute_AddChoice(duk_context *ctx);
     static duk_ret_t js_execute_LogMsg(duk_context *ctx);
     static duk_ret_t js_execute_GotoAndPlay(duk_context *ctx);
@@ -309,7 +310,7 @@ public:
     // DVD command IDs
     static const std::string CMD_MS_GOTO_AND_PLAY;
     static const std::string CMD_MS_ADD_CHOICE;
-    static const std::string CMD_MS_PROCESS_CHOICE;
+    static const std::string CMD_MS_COMMIT_CHOICE;
     static const std::string CMD_MS_LOG_MSG;
 
 protected:

@@ -26,7 +26,6 @@
 
 #include <vlc_arrays.h>
 #include <duktape.h>
-#include "duk_config.h"
 #include "mkv.hpp"
 
 namespace mkv {
@@ -271,10 +270,9 @@ private:
     using id_t = uint64_t;
 
    struct chapter_choice{
-            id_t choice_id;
-            std::string choice_string;
-            std::string choice_language;
-            int64_t chosen_chapter_uuid;
+            std::string *choice_string;
+            std::string *choice_language;
+            std::string choice_group;
     };
 
     bool _interpret_by_command(const std::string &sz_command, const std::string &compare_command);

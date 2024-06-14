@@ -23,7 +23,6 @@
 
 #include "chapter_command.hpp"
 #include "demux.hpp"
-#include <cstdio>
 #include <regex>
 #include <duktape.h>
 
@@ -731,26 +730,28 @@ std::vector <std::string> matroska_script_interpretor_c::extractParameters(const
  * Handles Matroska Script CommitChoice command. Which is to instruct
  * the MKV player to handle input/output after all the choices are added.
  */
+
 bool matroska_script_interpretor_c::_execute_CommitChoice()
 {
-    id_t choice = 0;
-    /*
-    sendToCore(choice_list); // Send the choice list to the core for outputting Menu
-    choice = readChoice();   // Get the user choice input and save it inside choice.
-    */
 
     if (choice_list.empty()){
         msg_Dbg(&sys.demuxer, "No choices to process");
         return false;
     }
 
-    struct chapter_choice chosen_chapter = choice_list[choice];
-    msg_Dbg(&sys.demuxer, "Processing choice: %" PRIu64 " with chapter_id:: %" PRId64 "\n", choice, chosen_chapter.chosen_chapter_uuid);
-    bool b_result =  gotoChapter(chosen_chapter.chosen_chapter_uuid);
 
-    choice_list.clear();
+    for (auto chapter_choice : choice_list)
+    {
+        std::string* choice_string = chapter_choice.choice_string;
+        const char* choice_group = chapter_choice.choice_group.c_str();
 
-    return b_result;
+        if (choice_string == NULL)
+           msg_Info(&sys.demuxer, "Displaying choice UNSPECIFIED CHOICE STRING with group %s", choice_group);
+        else
+           msg_Info(&sys.demuxer, "Displaying choice %s with group %s ", choice_string->c_str(), choice_group);
+    }
+
+    return true;
 
 }
 
@@ -771,17 +772,17 @@ bool matroska_script_interpretor_c::_execute_AddChoice(const std::string &arg)
 {
     std::vector<std::string> parameters = extractParameters(arg);
 
-    if (parameters.size() != 3)
+    const std::string choice_uuid = parameters[0];
+    const std::string choice_group = parameters[1];
+
+    if (parameters.size() != 2)
     {
-        msg_Dbg(&sys.demuxer, "%zu parameters provided to AddChoice instead of 3\n", parameters.size());
+        msg_Dbg(&sys.demuxer, "%zu parameters provided to AddChoice instead of 2\n", parameters.size());
         return false;
     }
 
     chapter_choice choice = {
-        (id_t) choice_list.size(),
-        parameters[0],
-        parameters[1],
-        atoll(parameters[2].c_str())
+        NULL, NULL, choice_group
     };
 
     choice_list.push_back(choice);
@@ -922,12 +923,16 @@ duk_ret_t matroska_script_interpretor_c::js_execute_AddChoice(duk_context *ctx)
 
     const char* arg1 = duk_to_string(ctx, 0);
     const char* arg2 = duk_to_string(ctx, 1);
-    const char* arg3 = duk_to_string(ctx, 2);
+
+    const char* arg2_processed = "Null";
+
+    if (strcmp(arg2, "undefined"))
+        arg2_processed = arg2;
 
     char arg[128];
 
-    sprintf(arg, "%s, %s, %s", arg1, arg2, arg3);
-    printf("arg: %s\n", arg);
+    sprintf(arg, "%s, %s", arg1, arg2_processed);
+    printf("Addchoice: arg: %s\n", arg);
 
     auto interpretor = receive_interpreter_object(ctx);
     interpretor->_execute_AddChoice(arg);

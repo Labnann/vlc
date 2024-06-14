@@ -25,6 +25,7 @@
 #include "demux.hpp"
 #include <regex>
 #include <duktape.h>
+#include <string>
 
 namespace mkv {
 
@@ -744,14 +745,13 @@ bool matroska_script_interpretor_c::_execute_CommitChoice()
     for (auto chapter_choice_pair : choice_list)
     {
         auto chapter_choice = chapter_choice_pair.second;
-        std::string* choice_string = chapter_choice.choice_string;
-        const char* choice_group = chapter_choice.choice_group.c_str();
+        const std::string* choice_string = chapter_choice->choice_string;
+        const char* choice_group = chapter_choice->choice_group.c_str();
+        const char* choice_lang = chapter_choice->choice_language->c_str();
         const char* choice_uid = chapter_choice_pair.first.c_str();
 
-        if (choice_string == NULL)
-           msg_Info(&sys.demuxer, "Displaying choice with uuid: %s string: UNSPECIFIED CHOICE STRING group: %s", choice_uid, choice_group);
-        else
-           msg_Info(&sys.demuxer, "Displaying choice with uuid: %s string: %s group: %s ", choice_uid ,choice_string->c_str(), choice_group);
+        msg_Info(&sys.demuxer, "Displaying choice with uuid: %s, string: %s, group: %s, lang: %s ",
+                 choice_uid ,choice_string->c_str(), choice_group, choice_lang);
     }
 
     return true;
@@ -784,13 +784,26 @@ bool matroska_script_interpretor_c::_execute_AddChoice(const std::string &arg)
         return false;
     }
 
-    chapter_choice choice = {
-        NULL, NULL, choice_group
-    };
+    chapter_choice *choice = new chapter_choice({
+        new std::string("unspecified string"), new std::string("unspecified lang"), choice_group
+    });
 
     choice_list[choice_uid] = choice;
 
     return true;
+}
+
+
+void matroska_script_interpretor_c::close_interpreter()
+{
+    for (auto choice_pair : choice_list)
+    {
+        chapter_choice *choice = choice_pair.second;
+        delete choice->choice_string;
+        delete choice->choice_language;
+
+        delete choice;
+    }
 }
 
 bool matroska_script_interpretor_c:: gotoChapter(int64_t i_chapter_uid)
@@ -919,7 +932,40 @@ duk_ret_t matroska_script_interpretor_c::js_execute_CommitChoice(duk_context *ct
 
 }
 
+bool matroska_script_interpretor_c::_execute_SetChoiceText(const std::string uid, const std::string text, const std::string lang)
+{
+    std::string *text_str = new std::string(text.c_str());
+    std::string *lang_str = new std::string(lang.c_str());
 
+    auto chapter_choice = choice_list[uid];
+    if (chapter_choice == NULL)
+        return  false;
+
+    delete chapter_choice->choice_string;
+    delete chapter_choice->choice_language;
+
+    chapter_choice->choice_string = text_str;
+    chapter_choice->choice_language = lang_str;
+
+    return true;
+}
+
+duk_ret_t matroska_script_interpretor_c::js_execute_SetChoiceText(duk_context *ctx)
+{
+//    int n = duk_get_top(ctx); //read total number of args
+
+    const char* arg1 = duk_to_string(ctx, 0);
+    const char* arg2 = duk_to_string(ctx, 1);
+    const char* arg3 = duk_to_string(ctx, 2);
+
+    printf("Setting choice text: arg: %s, %s, %s\n", arg1, arg2, arg3);
+
+    auto interpretor = receive_interpreter_object(ctx);
+    interpretor->_execute_SetChoiceText(arg1, arg2, arg3);
+
+    return 0; //Finding: If I don't return anything here, VLC will crash!
+
+}
 duk_ret_t matroska_script_interpretor_c::js_execute_AddChoice(duk_context *ctx)
 {
 //    int n = duk_get_top(ctx); //read total number of args
@@ -982,8 +1028,11 @@ duk_context* matroska_script_interpretor_c::ms_setup()
     duk_push_c_function(ctx, js_execute_CommitChoice, 0);
     duk_put_global_string(ctx, "CommitChoice");
 
-    duk_push_c_function(ctx, js_execute_AddChoice, 3);
+    duk_push_c_function(ctx, js_execute_AddChoice, 2);
     duk_put_global_string(ctx, "AddChoice");
+
+    duk_push_c_function(ctx, js_execute_SetChoiceText, 3);
+    duk_put_global_string(ctx, "SetChoiceText");
 
     duk_push_c_function(ctx, js_execute_LogMsg, 1);
     duk_put_global_string(ctx, "LogMsg");

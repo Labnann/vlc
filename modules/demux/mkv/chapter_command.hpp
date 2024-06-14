@@ -281,20 +281,25 @@ private:
     bool gotoChapter(int64_t uuid);
     std::vector<std::string> extractParameters(const std::string &arg);
 
+    bool _execute_SetChoiceText(const std::string uid, const std::string text, const std::string lang);
     bool _execute_GotoAndPlay(const std::string &arg);
     bool _execute_LogMsg(const std::string &arg);
     bool _execute_AddChoice(const std::string &arg);
     bool _execute_CommitChoice();
 
+
+    void close_interpreter();
+
     static duk_ret_t js_execute_CommitChoice(duk_context *ctx);
     static duk_ret_t js_execute_AddChoice(duk_context *ctx);
+    static duk_ret_t js_execute_SetChoiceText(duk_context *ctx);
     static duk_ret_t js_execute_LogMsg(duk_context *ctx);
     static duk_ret_t js_execute_GotoAndPlay(duk_context *ctx);
 
     duk_context* ms_setup();
 
 
-    std::map<std::string, chapter_choice> choice_list;
+    std::map<std::string, chapter_choice*> choice_list;
 
 public:
     matroska_script_interpretor_c( demux_sys_t & demuxer )

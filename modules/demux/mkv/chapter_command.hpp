@@ -294,7 +294,7 @@ private:
     duk_context* ms_setup();
 
 
-    std::vector<chapter_choice> choice_list;
+    std::map<std::string, chapter_choice> choice_list;
 
 public:
     matroska_script_interpretor_c( demux_sys_t & demuxer )

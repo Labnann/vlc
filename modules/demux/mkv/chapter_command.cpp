@@ -740,15 +740,18 @@ bool matroska_script_interpretor_c::_execute_CommitChoice()
     }
 
 
-    for (auto chapter_choice : choice_list)
+
+    for (auto chapter_choice_pair : choice_list)
     {
+        auto chapter_choice = chapter_choice_pair.second;
         std::string* choice_string = chapter_choice.choice_string;
         const char* choice_group = chapter_choice.choice_group.c_str();
+        const char* choice_uid = chapter_choice_pair.first.c_str();
 
         if (choice_string == NULL)
-           msg_Info(&sys.demuxer, "Displaying choice UNSPECIFIED CHOICE STRING with group %s", choice_group);
+           msg_Info(&sys.demuxer, "Displaying choice with uuid: %s string: UNSPECIFIED CHOICE STRING group: %s", choice_uid, choice_group);
         else
-           msg_Info(&sys.demuxer, "Displaying choice %s with group %s ", choice_string->c_str(), choice_group);
+           msg_Info(&sys.demuxer, "Displaying choice with uuid: %s string: %s group: %s ", choice_uid ,choice_string->c_str(), choice_group);
     }
 
     return true;
@@ -772,7 +775,7 @@ bool matroska_script_interpretor_c::_execute_AddChoice(const std::string &arg)
 {
     std::vector<std::string> parameters = extractParameters(arg);
 
-    const std::string choice_uuid = parameters[0];
+    const std::string choice_uid = parameters[0];
     const std::string choice_group = parameters[1];
 
     if (parameters.size() != 2)
@@ -785,7 +788,7 @@ bool matroska_script_interpretor_c::_execute_AddChoice(const std::string &arg)
         NULL, NULL, choice_group
     };
 
-    choice_list.push_back(choice);
+    choice_list[choice_uid] = choice;
 
     return true;
 }

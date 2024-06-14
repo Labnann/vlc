@@ -31,6 +31,8 @@
             AddChoice("c6");
             AddChoice("c7");
             AddChoice("c8");
+            SetChoiceText("c6", "Hello Choice 6!", "en");
+            SetChoiceText("c2g", "Hello Choice 2!", "en");
             CommitChoice();
             //GotoAndPlay(10010);
             </ChapterProcessData>

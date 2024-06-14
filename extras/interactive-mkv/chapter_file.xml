@@ -23,7 +23,16 @@
             LogMsg("Hello World 2");
             LogMsg("Hello World 3");
             LogMsg("Hello World 4");
-            GotoAndPlay(10010);
+            AddChoice("c1g", "group1");
+            AddChoice("c2g", "group1");
+            AddChoice("c3g", "group1");
+            AddChoice("c4g", "group2");
+            AddChoice("c5", "group3");
+            AddChoice("c6");
+            AddChoice("c7");
+            AddChoice("c8");
+            CommitChoice();
+            //GotoAndPlay(10010);
             </ChapterProcessData>
         </ChapterProcessCommand>
       </ChapterProcess>

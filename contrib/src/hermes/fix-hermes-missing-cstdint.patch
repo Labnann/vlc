@@ -1,0 +1,20 @@
+--- a/include/hermes/Support/SHA1.h	2024-06-18 23:19:44.585813746 +0600
++++ b/include/hermes/Support/SHA1.h	2024-06-18 23:20:05.225817235 +0600
+@@ -10,6 +10,7 @@
+ 
+ #include <array>
+ #include <string>
++#include <cstdint>
+ 
+ namespace hermes {
+ 
+--- a/public/hermes/Public/DebuggerTypes.h	2024-06-18 23:22:13.561831357 +0600
++++ b/public/hermes/Public/DebuggerTypes.h	2024-06-18 23:22:19.621831728 +0600
+@@ -10,6 +10,7 @@
+ 
+ #include <string>
+ #include <vector>
++#include <cstdint>
+ 
+ namespace hermes {
+ namespace vm {

@@ -745,9 +745,9 @@ bool matroska_script_interpretor_c::_execute_CommitChoice()
     for (auto chapter_choice_pair : choice_list)
     {
         auto chapter_choice = chapter_choice_pair.second;
-        const std::string* choice_string = chapter_choice->choice_string;
-        const char* choice_group = chapter_choice->choice_group.c_str();
-        const char* choice_lang = chapter_choice->choice_language->c_str();
+        const std::string* choice_string = chapter_choice.choice_string;
+        const char* choice_group = chapter_choice.choice_group.c_str();
+        const char* choice_lang = chapter_choice.choice_language->c_str();
         const char* choice_uid = chapter_choice_pair.first.c_str();
 
         msg_Info(&sys.demuxer, "Displaying choice with uuid: %s, string: %s, group: %s, lang: %s ",
@@ -784,9 +784,9 @@ bool matroska_script_interpretor_c::_execute_AddChoice(const std::string &arg)
         return false;
     }
 
-    chapter_choice *choice = new chapter_choice({
+    chapter_choice choice = {
         new std::string("unspecified string"), new std::string("unspecified lang"), choice_group
-    });
+    };
 
     choice_list[choice_uid] = choice;
 
@@ -798,11 +798,9 @@ void matroska_script_interpretor_c::close_interpreter()
 {
     for (auto choice_pair : choice_list)
     {
-        chapter_choice *choice = choice_pair.second;
-        delete choice->choice_string;
-        delete choice->choice_language;
-
-        delete choice;
+        chapter_choice choice = choice_pair.second;
+        delete choice.choice_string;
+        delete choice.choice_language;
     }
 }
 
@@ -937,15 +935,16 @@ bool matroska_script_interpretor_c::_execute_SetChoiceText(const std::string uid
     std::string *text_str = new std::string(text.c_str());
     std::string *lang_str = new std::string(lang.c_str());
 
-    auto chapter_choice = choice_list[uid];
-    if (chapter_choice == NULL)
-        return  false;
+    auto chapter_choice_pair = choice_list.find(uid);
 
-    delete chapter_choice->choice_string;
-    delete chapter_choice->choice_language;
+    if (chapter_choice_pair == choice_list.end())
+        return false;
 
-    chapter_choice->choice_string = text_str;
-    chapter_choice->choice_language = lang_str;
+    delete chapter_choice_pair->second.choice_string;
+    delete chapter_choice_pair->second.choice_language;
+
+    chapter_choice_pair->second.choice_string = text_str;
+    chapter_choice_pair->second.choice_language = lang_str;
 
     return true;
 }

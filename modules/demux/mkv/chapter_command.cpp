@@ -735,14 +735,14 @@ std::vector <std::string> matroska_script_interpretor_c::extractParameters(const
 bool matroska_script_interpretor_c::_execute_CommitChoice()
 {
 
-    if (choice_list.empty()){
+    if (choice_map.empty()){
         msg_Dbg(&sys.demuxer, "No choices to process");
         return false;
     }
 
 
 
-    for (auto chapter_choice_pair : choice_list)
+    for (auto chapter_choice_pair : choice_map)
     {
         auto chapter_choice = chapter_choice_pair.second;
         const choice_text* choice_text = chapter_choice.text;
@@ -787,7 +787,7 @@ bool matroska_script_interpretor_c::_execute_AddChoice(const std::string &arg)
         new choice_text("unspecified string"), choice_group
     };
 
-    choice_list[choice_uid] = choice;
+    choice_map[choice_uid] = choice;
 
     return true;
 }
@@ -795,7 +795,7 @@ bool matroska_script_interpretor_c::_execute_AddChoice(const std::string &arg)
 
 void matroska_script_interpretor_c::close_interpreter()
 {
-    for (auto choice_pair : choice_list)
+    for (auto choice_pair : choice_map)
     {
         chapter_choice choice = choice_pair.second;
         delete choice.text;
@@ -930,9 +930,9 @@ duk_ret_t matroska_script_interpretor_c::js_execute_CommitChoice(duk_context *ct
 
 bool matroska_script_interpretor_c::_execute_SetChoiceText(const std::string uid, const std::string text, const std::string lang)
 {
-    auto chapter_choice_pair = choice_list.find(uid);
+    auto chapter_choice_pair = choice_map.find(uid);
 
-    if (chapter_choice_pair == choice_list.end())
+    if (chapter_choice_pair == choice_map.end())
         return false;
 
     delete chapter_choice_pair->second.text;

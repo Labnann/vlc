@@ -745,13 +745,12 @@ bool matroska_script_interpretor_c::_execute_CommitChoice()
     for (auto chapter_choice_pair : choice_list)
     {
         auto chapter_choice = chapter_choice_pair.second;
-        const std::string* choice_string = chapter_choice.choice_string;
+        const choice_text* choice_text = chapter_choice.text;
         const char* choice_group = chapter_choice.choice_group.c_str();
-        const char* choice_lang = chapter_choice.choice_language->c_str();
         const char* choice_uid = chapter_choice_pair.first.c_str();
 
         msg_Info(&sys.demuxer, "Displaying choice with uuid: %s, string: %s, group: %s, lang: %s ",
-                 choice_uid ,choice_string->c_str(), choice_group, choice_lang);
+                 choice_uid ,choice_text->c_str(), choice_group, choice_text->language().c_str());
     }
 
     return true;
@@ -785,7 +784,7 @@ bool matroska_script_interpretor_c::_execute_AddChoice(const std::string &arg)
     }
 
     chapter_choice choice = {
-        new std::string("unspecified string"), new std::string("unspecified lang"), choice_group
+        new choice_text("unspecified string"), choice_group
     };
 
     choice_list[choice_uid] = choice;
@@ -799,8 +798,7 @@ void matroska_script_interpretor_c::close_interpreter()
     for (auto choice_pair : choice_list)
     {
         chapter_choice choice = choice_pair.second;
-        delete choice.choice_string;
-        delete choice.choice_language;
+        delete choice.text;
     }
 }
 
@@ -932,19 +930,14 @@ duk_ret_t matroska_script_interpretor_c::js_execute_CommitChoice(duk_context *ct
 
 bool matroska_script_interpretor_c::_execute_SetChoiceText(const std::string uid, const std::string text, const std::string lang)
 {
-    std::string *text_str = new std::string(text.c_str());
-    std::string *lang_str = new std::string(lang.c_str());
-
     auto chapter_choice_pair = choice_list.find(uid);
 
     if (chapter_choice_pair == choice_list.end())
         return false;
 
-    delete chapter_choice_pair->second.choice_string;
-    delete chapter_choice_pair->second.choice_language;
+    delete chapter_choice_pair->second.text;
 
-    chapter_choice_pair->second.choice_string = text_str;
-    chapter_choice_pair->second.choice_language = lang_str;
+    chapter_choice_pair->second.text = new choice_text (text.c_str(), lang.c_str());
 
     return true;
 }

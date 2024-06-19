@@ -269,9 +269,25 @@ class matroska_script_interpretor_c
 private:
     using id_t = uint64_t;
 
-   struct chapter_choice{
-            std::string *choice_string;
-            std::string *choice_language;
+    class choice_text : public std::string {
+            std::string lang = "unspecified language";
+        public:
+            choice_text(std::string text, std::string language)
+            :std::string(text)
+            {
+                this->lang = language;
+            }
+
+            choice_text(std::string text) :std::string(text)
+            {}
+
+            std::string language() const
+            {
+                return this->lang;
+            }
+    };
+    struct chapter_choice{
+            choice_text *text;
             std::string choice_group;
     };
 

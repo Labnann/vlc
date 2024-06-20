@@ -742,9 +742,9 @@ bool matroska_script_interpretor_c::_execute_CommitChoice()
 
 
 
-    for (auto chapter_choice_pair : choice_map)
+    for (const auto & chapter_choice_pair : choice_map)
     {
-        auto chapter_choice = chapter_choice_pair.second;
+        const auto & chapter_choice = chapter_choice_pair.second;
         const choice_text* choice_text = chapter_choice.text;
         const char* choice_group = chapter_choice.choice_group.c_str();
         const char* choice_uid = chapter_choice_pair.first.c_str();
@@ -795,7 +795,7 @@ bool matroska_script_interpretor_c::_execute_AddChoice(const std::string &arg)
 
 void matroska_script_interpretor_c::close_interpreter()
 {
-    for (auto choice_pair : choice_map)
+    for (const auto & choice_pair : choice_map)
     {
         chapter_choice choice = choice_pair.second;
         delete choice.text;

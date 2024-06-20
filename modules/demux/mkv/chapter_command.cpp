@@ -685,9 +685,11 @@ bool dvd_command_interpretor_c::MatchCellNumber( const chapter_codec_cmds_c &dat
 }
 
 const std::string matroska_script_interpretor_c::CMD_MS_GOTO_AND_PLAY = "GotoAndPlay";
-const std::string matroska_script_interpretor_c::CMD_MS_ADD_CHOICE = "AddChoice";
-const std::string matroska_script_interpretor_c::CMD_MS_COMMIT_CHOICE = "CommitChoice";
-const std::string matroska_script_interpretor_c::CMD_MS_LOG_MSG = "LogMsg";
+
+const std::string matroska_js_interpreter_c::CMD_MS_GOTO_AND_PLAY = "GotoAndPlay";
+const std::string matroska_js_interpreter_c::CMD_MS_ADD_CHOICE = "AddChoice";
+const std::string matroska_js_interpreter_c::CMD_MS_COMMIT_CHOICE = "CommitChoice";
+const std::string matroska_js_interpreter_c::CMD_MS_LOG_MSG = "LogMsg";
 
 // see http://www.matroska.org/technical/specs/chapters/index.html#mscript
 //  for a description of existing commands
@@ -703,13 +705,13 @@ const std::string matroska_script_interpretor_c::CMD_MS_LOG_MSG = "LogMsg";
  * arg      string: The string to be logged.
  *
  */
-bool matroska_script_interpretor_c::_execute_LogMsg(const std::string &arg)
+bool matroska_js_interpreter_c::_execute_LogMsg(const std::string &arg)
 {
     msg_Info(&sys.demuxer, "%s\n", arg.c_str());
     return true;
 }
 
-std::vector <std::string> matroska_script_interpretor_c::extractParameters(const std::string &arg)
+std::vector <std::string> matroska_js_interpreter_c::extractParameters(const std::string &arg)
 {
     std::regex pattern(R"([^,\s][^,]*[^,\s]*)");
 
@@ -732,7 +734,7 @@ std::vector <std::string> matroska_script_interpretor_c::extractParameters(const
  * the MKV player to handle input/output after all the choices are added.
  */
 
-bool matroska_script_interpretor_c::_execute_CommitChoice()
+bool matroska_js_interpreter_c::_execute_CommitChoice()
 {
 
     if (choice_map.empty()){
@@ -770,7 +772,7 @@ bool matroska_script_interpretor_c::_execute_CommitChoice()
  * language             string: Language of the provided choice
  * chapter_uid          int64:  The goto chapter once the choice is selected.
  */
-bool matroska_script_interpretor_c::_execute_AddChoice(const std::string &arg)
+bool matroska_js_interpreter_c::_execute_AddChoice(const std::string &arg)
 {
     std::vector<std::string> parameters = extractParameters(arg);
 
@@ -793,7 +795,7 @@ bool matroska_script_interpretor_c::_execute_AddChoice(const std::string &arg)
 }
 
 
-void matroska_script_interpretor_c::close_interpreter()
+void matroska_js_interpreter_c::close_interpreter()
 {
     for (const auto & choice_pair : choice_map)
     {
@@ -802,7 +804,7 @@ void matroska_script_interpretor_c::close_interpreter()
     }
 }
 
-bool matroska_script_interpretor_c:: gotoChapter(int64_t i_chapter_uid)
+bool matroska_js_interpreter_c:: gotoChapter(int64_t i_chapter_uid)
 {
     virtual_segment_c *p_vsegment;
     virtual_chapter_c *p_vchapter = sys.FindChapter( i_chapter_uid, p_vsegment );
@@ -833,7 +835,7 @@ bool matroska_script_interpretor_c:: gotoChapter(int64_t i_chapter_uid)
  * chapter_uid      int64: The goto chapter uid.
  *
  */
-bool matroska_script_interpretor_c::_execute_GotoAndPlay(const std::string &arg)
+bool matroska_js_interpreter_c::_execute_GotoAndPlay(const std::string &arg)
 {
     int64_t i_chapter_uid = atoll( arg.c_str() );
     bool b_result = gotoChapter(i_chapter_uid);
@@ -841,7 +843,7 @@ bool matroska_script_interpretor_c::_execute_GotoAndPlay(const std::string &arg)
     return b_result;
 }
 
-bool matroska_script_interpretor_c::_interpret_by_command(const std::string &sz_command, const std::string &compare_command ){
+bool matroska_js_interpreter_c::_interpret_by_command(const std::string &sz_command, const std::string &compare_command ){
     bool b_result = false;
 
     msg_Dbg( &sys.demuxer, "command : %s", sz_command.c_str() );
@@ -884,7 +886,7 @@ bool matroska_script_interpretor_c::_interpret_by_command(const std::string &sz_
     return b_result;
 }
 
-std::string matroska_script_interpretor_c::_extract_command_name(const std::string &sz_command)
+std::string matroska_js_interpreter_c::_extract_command_name(const std::string &sz_command)
 {
     size_t parenthesis_position= 0;
 
@@ -902,7 +904,7 @@ std::string matroska_script_interpretor_c::_extract_command_name(const std::stri
     return "";
 }
 
-bool matroska_script_interpretor_c::_interpret_one_command(const std::string &sz_command)
+bool matroska_js_interpreter_c::_interpret_one_command(const std::string &sz_command)
 {
     std::string command_name = _extract_command_name(sz_command);
     bool b_result = _interpret_by_command(sz_command, command_name);
@@ -910,16 +912,16 @@ bool matroska_script_interpretor_c::_interpret_one_command(const std::string &sz
 
 }
 
-static matroska_script_interpretor_c* receive_interpreter_object(duk_context *ctx)
+static matroska_js_interpreter_c* receive_interpreter_object(duk_context *ctx)
 {
     duk_push_global_object(ctx);
     duk_get_prop_string(ctx, -1,  DUK_HIDDEN_SYMBOL("interpreter_obj"));
-    matroska_script_interpretor_c *interpretor = static_cast<matroska_script_interpretor_c*>( duk_get_pointer(ctx, -1));
+    matroska_js_interpreter_c *interpretor = static_cast<matroska_js_interpreter_c*>( duk_get_pointer(ctx, -1));
 
     return interpretor;
 }
 
-duk_ret_t matroska_script_interpretor_c::js_execute_CommitChoice(duk_context *ctx)
+duk_ret_t matroska_js_interpreter_c::js_execute_CommitChoice(duk_context *ctx)
 {
     auto interpretor = receive_interpreter_object(ctx);
     interpretor->_execute_CommitChoice();
@@ -928,7 +930,7 @@ duk_ret_t matroska_script_interpretor_c::js_execute_CommitChoice(duk_context *ct
 
 }
 
-bool matroska_script_interpretor_c::_execute_SetChoiceText(const std::string uid, const std::string text, const std::string lang)
+bool matroska_js_interpreter_c::_execute_SetChoiceText(const std::string uid, const std::string text, const std::string lang)
 {
     auto chapter_choice_pair = choice_map.find(uid);
 
@@ -942,7 +944,7 @@ bool matroska_script_interpretor_c::_execute_SetChoiceText(const std::string uid
     return true;
 }
 
-duk_ret_t matroska_script_interpretor_c::js_execute_SetChoiceText(duk_context *ctx)
+duk_ret_t matroska_js_interpreter_c::js_execute_SetChoiceText(duk_context *ctx)
 {
 //    int n = duk_get_top(ctx); //read total number of args
 
@@ -958,7 +960,7 @@ duk_ret_t matroska_script_interpretor_c::js_execute_SetChoiceText(duk_context *c
     return 0; //Finding: If I don't return anything here, VLC will crash!
 
 }
-duk_ret_t matroska_script_interpretor_c::js_execute_AddChoice(duk_context *ctx)
+duk_ret_t matroska_js_interpreter_c::js_execute_AddChoice(duk_context *ctx)
 {
 //    int n = duk_get_top(ctx); //read total number of args
 
@@ -984,7 +986,7 @@ duk_ret_t matroska_script_interpretor_c::js_execute_AddChoice(duk_context *ctx)
 
 
 
-duk_ret_t matroska_script_interpretor_c::js_execute_LogMsg(duk_context *ctx)
+duk_ret_t matroska_js_interpreter_c::js_execute_LogMsg(duk_context *ctx)
 {
 //    int n = duk_get_top(ctx); //read total number of args
 
@@ -998,7 +1000,7 @@ duk_ret_t matroska_script_interpretor_c::js_execute_LogMsg(duk_context *ctx)
 }
 
 
-duk_ret_t matroska_script_interpretor_c::js_execute_GotoAndPlay(duk_context *ctx)
+duk_ret_t matroska_js_interpreter_c::js_execute_GotoAndPlay(duk_context *ctx)
 {
 //    int n = duk_get_top(ctx); //read total number of args
 
@@ -1013,7 +1015,7 @@ duk_ret_t matroska_script_interpretor_c::js_execute_GotoAndPlay(duk_context *ctx
 
 
 
-duk_context* matroska_script_interpretor_c::ms_setup()
+duk_context* matroska_js_interpreter_c::ms_setup()
 {
     duk_context *ctx = duk_create_heap_default();
 
@@ -1041,8 +1043,61 @@ duk_context* matroska_script_interpretor_c::ms_setup()
     return ctx;
 }
 
-
+// see https://datatracker.ietf.org/doc/draft-ietf-cellar-chapter-codecs
+//  for a description of existing commands
 bool matroska_script_interpretor_c::Interpret( const binary * p_command, size_t i_size )
+{
+    bool b_result = false;
+
+    std::string sz_command( reinterpret_cast<const char*> (p_command), i_size );
+
+    msg_Dbg( &sys.demuxer, "command : %s", sz_command.c_str() );
+
+    if ( sz_command.compare( 0, CMD_MS_GOTO_AND_PLAY.size(), CMD_MS_GOTO_AND_PLAY ) == 0 )
+    {
+        size_t i,j;
+
+        // find the (
+        for ( i=CMD_MS_GOTO_AND_PLAY.size(); i<sz_command.size(); i++)
+        {
+            if ( sz_command[i] == '(' )
+            {
+                i++;
+                break;
+            }
+        }
+        // find the )
+        for ( j=i; j<sz_command.size(); j++)
+        {
+            if ( sz_command[j] == ')' )
+            {
+                i--;
+                break;
+            }
+        }
+
+        std::string st = sz_command.substr( i+1, j-i-1 );
+        int64_t i_chapter_uid = atoll( st.c_str() );
+
+        virtual_segment_c *p_vsegment;
+        virtual_chapter_c *p_vchapter = sys.FindChapter( i_chapter_uid, p_vsegment );
+
+        if ( p_vchapter == NULL )
+            msg_Dbg( &sys.demuxer, "Chapter %" PRId64 " not found", i_chapter_uid);
+        else
+        {
+            if ( !p_vchapter->EnterAndLeave( sys.p_current_vsegment->CurrentChapter() ) )
+                p_vsegment->Seek( sys.demuxer, p_vchapter->i_mk_virtual_start_time, p_vchapter );
+            b_result = true;
+        }
+    }
+
+    return b_result;
+}
+
+// see https://datatracker.ietf.org/doc/draft-ietf-cellar-chapter-codecs
+//  for a description of existing commands
+bool matroska_js_interpreter_c::Interpret( const binary * p_command, size_t i_size )
 {
     bool b_result = true;
     std::string sz_command( reinterpret_cast<const char*> (p_command), i_size );
@@ -1053,26 +1108,11 @@ bool matroska_script_interpretor_c::Interpret( const binary * p_command, size_t 
     duk_eval_string(ctx, sz_command.c_str());
     msg_Dbg( &sys.demuxer, "duktape:: Evaluation complete");
 
-    //duk_destroy_heap(ctx);
-
-
-/*
-    std::regex pattern(R"(\w+\s*\([^)]*\))");
-
-    auto words_begin = std::sregex_iterator(sz_command.begin(), sz_command.end(), pattern);
-    auto words_end = std::sregex_iterator();
-
-    for (std::sregex_iterator i = words_begin; i != words_end; ++i) {
-        std::smatch match = *i;
-        std::string match_str = match.str();
-        b_result |= _interpret_one_command(match_str);
-    }
-*/
     return b_result;
 }
 
 
-bool matroska_script_codec_c::Enter()
+bool matroska_script_codec_common_c::Enter()
 {
     bool f_result = false;
     std::vector<KaxChapterProcessData*>::iterator index = enter_cmds.begin();
@@ -1081,14 +1121,14 @@ bool matroska_script_codec_c::Enter()
         if ( (*index)->GetSize() )
         {
             msg_Dbg( &sys.demuxer, "Matroska Script enter command" );
-            f_result |= interpreter.Interpret( (*index)->GetBuffer(), (*index)->GetSize() );
+            f_result |= get_interpreter()->Interpret( (*index)->GetBuffer(), (*index)->GetSize() );
         }
         ++index;
     }
     return f_result;
 }
 
-bool matroska_script_codec_c::Leave()
+bool matroska_script_codec_common_c::Leave()
 {
     bool f_result = false;
     std::vector<KaxChapterProcessData*>::iterator index = leave_cmds.begin();
@@ -1097,11 +1137,15 @@ bool matroska_script_codec_c::Leave()
         if ( (*index)->GetSize() )
         {
             msg_Dbg( &sys.demuxer, "Matroska Script leave command" );
-            f_result |= interpreter.Interpret( (*index)->GetBuffer(), (*index)->GetSize() );
+            f_result |= get_interpreter()->Interpret( (*index)->GetBuffer(), (*index)->GetSize() );
         }
         ++index;
     }
     return f_result;
 }
+
+
+
+
 
 } // namespace

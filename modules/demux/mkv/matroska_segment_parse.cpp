@@ -1442,6 +1442,8 @@ void matroska_segment_c::ParseChapterAtom( int i_level, KaxChapterAtom *ca, chap
                         p_ccodec = new matroska_script_codec_c( vars.obj->sys );
                     else if ( static_cast<uint32_t>(*p_codec_id) == 1 )
                         p_ccodec = new dvd_chapter_codec_c( vars.obj->sys );
+                    else if ( static_cast<uint32_t>(*p_codec_id) == 2 )
+                        p_ccodec = new matroska_js_codec_c( vars.obj->sys );
                     break;
                 }
             }

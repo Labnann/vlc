@@ -264,7 +264,35 @@ protected:
     bool EnterLeaveHelper( char const*, std::vector<KaxChapterProcessData*>* );
 };
 
-class matroska_script_interpretor_c
+class matroska_script_interpreter_common_c
+{
+public:
+    matroska_script_interpreter_common_c( demux_sys_t & demuxer )
+    :sys( demuxer )
+    {}
+
+    virtual bool Interpret( const binary * p_command, size_t i_size ) = 0;
+
+protected:
+    demux_sys_t  & sys;
+};
+
+
+class matroska_script_interpretor_c : public matroska_script_interpreter_common_c
+{
+public:
+    matroska_script_interpretor_c( demux_sys_t & demuxer )
+    :matroska_script_interpreter_common_c( demuxer )
+    {}
+
+    bool Interpret( const binary * p_command, size_t i_size ) override;
+
+    // DVD command IDs
+    static const std::string CMD_MS_GOTO_AND_PLAY;
+
+};
+
+class matroska_js_interpreter_c : public matroska_script_interpreter_common_c 
 {
 private:
     using id_t = uint64_t;
@@ -318,11 +346,9 @@ private:
     std::map<std::string, chapter_choice> choice_map;
 
 public:
-    matroska_script_interpretor_c( demux_sys_t & demuxer )
-    :sys( demuxer )
+    matroska_js_interpreter_c( demux_sys_t & demuxer )
+    : matroska_script_interpreter_common_c( demuxer )
     {}
-
-
 
     bool Interpret( const binary * p_command, size_t i_size );
 
@@ -332,25 +358,55 @@ public:
     static const std::string CMD_MS_COMMIT_CHOICE;
     static const std::string CMD_MS_LOG_MSG;
 
-protected:
-    demux_sys_t  & sys;
 };
 
-
-class matroska_script_codec_c : public chapter_codec_cmds_c
+class matroska_script_codec_common_c : public chapter_codec_cmds_c
 {
 public:
-    matroska_script_codec_c( demux_sys_t & sys )
-    :chapter_codec_cmds_c( sys, 0 )
-    ,interpreter( sys )
+    matroska_script_codec_common_c( demux_sys_t & sys, const int chap_process_codec_id)
+    :chapter_codec_cmds_c( sys, chap_process_codec_id)
     {}
 
     bool Enter();
     bool Leave();
 
+    virtual matroska_script_interpreter_common_c* get_interpreter()=0;
+};
+
+class matroska_script_codec_c : public matroska_script_codec_common_c
+{
+public:
+    matroska_script_codec_c( demux_sys_t & sys )
+    :matroska_script_codec_common_c( sys, 0 )
+    ,interpreter(sys)
+    {}
+
+    matroska_script_interpreter_common_c *get_interpreter() override
+    {
+            return &this->interpreter;
+    }
+
 protected:
     matroska_script_interpretor_c interpreter;
 };
+
+class matroska_js_codec_c : public matroska_script_codec_common_c
+{
+public:
+    matroska_js_codec_c( demux_sys_t & sys )
+    :matroska_script_codec_common_c( sys, 2 )
+    ,interpreter(sys)
+    {}
+
+    matroska_script_interpreter_common_c *get_interpreter() override
+    {
+            return &this->interpreter;
+    }
+
+protected:
+    matroska_js_interpreter_c interpreter;
+};
+
 
 } // namespace
 

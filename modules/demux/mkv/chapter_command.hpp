@@ -26,6 +26,11 @@
 
 #include <vlc_arrays.h>
 #include "mkv.hpp"
+#ifdef HAVE_DUKTAPE
+extern "C" {
+#include <duktape.h>
+};
+#endif
 
 namespace mkv {
 
@@ -291,8 +296,19 @@ public:
 
 };
 
+#ifdef HAVE_DUKTAPE
 class matroska_js_interpreter_c : public matroska_script_interpreter_common_c
 {
+private:
+    duk_context* ms_setup();
+    bool gotoChapter(int64_t i_chapter_uid);
+
+    //JavaScript access functions
+    static duk_ret_t js_execute_GotoAndPlay(duk_context *ctx);
+
+    //Command executors
+    bool execute_GotoAndPlay(const std::string &arg);
+
 public:
     matroska_js_interpreter_c( demux_sys_t & demuxer )
     :matroska_script_interpreter_common_c( demuxer )
@@ -304,6 +320,7 @@ public:
     static const std::string CMD_MS_GOTO_AND_PLAY;
 
 };
+#endif // HAVE_DUKTAPE
 
 
 class matroska_script_codec_common_c : public chapter_codec_cmds_c
@@ -336,6 +353,7 @@ protected:
     matroska_script_interpretor_c interpreter;
 };
 
+#ifdef HAVE_DUKTAPE
 class matroska_js_codec_c : public matroska_script_codec_common_c
 {
 public:
@@ -352,6 +370,7 @@ public:
 protected:
     matroska_js_interpreter_c interpreter;
 };
+#endif // HAVE_DUKTAPE
 
 
 } // namespace

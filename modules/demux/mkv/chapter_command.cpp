@@ -768,11 +768,101 @@ bool matroska_script_codec_common_c::Leave()
     return f_result;
 }
 
+#ifdef HAVE_DUKTAPE
+//MatroskaJS
+const std::string matroska_js_interpreter_c::CMD_MS_GOTO_AND_PLAY = "GotoAndPlay";
 
+static matroska_js_interpreter_c* receive_interpreter_object(duk_context *ctx)
+{
+    duk_push_global_object(ctx);
+    duk_get_prop_string(ctx, -1,  DUK_HIDDEN_SYMBOL("interpreter_obj"));
+    matroska_js_interpreter_c *interpretor = static_cast<matroska_js_interpreter_c*>( duk_get_pointer(ctx, -1));
+
+    return interpretor;
+}
+
+bool matroska_js_interpreter_c:: gotoChapter(int64_t i_chapter_uid)
+{
+    virtual_segment_c *p_vsegment;
+    virtual_chapter_c *p_vchapter = sys.FindChapter( i_chapter_uid, p_vsegment );
+
+    if ( p_vchapter == NULL )
+        msg_Dbg( &sys.demuxer, "Chapter %" PRId64 " not found", i_chapter_uid);
+    else
+    {
+        if ( !p_vchapter->EnterAndLeave( sys.p_current_vsegment->CurrentChapter() ) )
+        {
+            p_vsegment->Seek( sys.demuxer, p_vchapter->i_mk_virtual_start_time, p_vchapter );
+        }
+        return true;
+    }
+
+    return false;
+}
+
+
+/**
+ * execute_GotoAndPlay:
+ * Handles Matroska Script GotoAndPlay command by jumping to the
+ * designated chapter.
+ *
+ * Takes an arguement string containing,
+ * GotoAndPlay Command Parameter:
+ *
+ * chapter_uid      string: The goto chapter uid.
+ *
+ */
+bool matroska_js_interpreter_c::execute_GotoAndPlay(const std::string &arg)
+{
+    int64_t i_chapter_uid = atoll( arg.c_str() );
+    bool b_result = gotoChapter(i_chapter_uid);
+
+    return b_result;
+}
+
+duk_ret_t matroska_js_interpreter_c::js_execute_GotoAndPlay(duk_context *ctx)
+{
+//    int n = duk_get_top(ctx); //read total number of args
+
+    const char* arg = duk_to_string(ctx, 0);
+
+    auto interpretor = receive_interpreter_object(ctx);
+    interpretor->execute_GotoAndPlay(arg);
+
+    return 0;
+
+}
+
+duk_context* matroska_js_interpreter_c::ms_setup()
+{
+    duk_context *ctx = duk_create_heap_default();
+
+    duk_push_c_function(ctx, js_execute_GotoAndPlay, 1);
+    duk_put_global_string(ctx, CMD_MS_GOTO_AND_PLAY.c_str());
+
+    duk_push_global_object(ctx);
+    duk_push_pointer(ctx, this);
+    duk_put_prop_literal(ctx, -2, DUK_HIDDEN_SYMBOL("interpreter_obj"));
+
+    return ctx;
+}
+
+// see https://datatracker.ietf.org/doc/draft-ietf-cellar-chapter-codecs
+//  for a description of existing commands
 bool matroska_js_interpreter_c::Interpret( const binary * p_command, size_t i_size )
 {
-    return true;
+    bool b_result = true;
+    std::string sz_command( reinterpret_cast<const char*> (p_command), i_size );
+
+    duk_context *ctx = ms_setup();
+
+    msg_Dbg( &sys.demuxer, "command input : %s", sz_command.c_str() );
+    bool is_evaluation_successful = duk_peval_lstring(ctx, sz_command.c_str(), sz_command.size());
+    msg_Dbg( &sys.demuxer, "duktape:: Evaluation complete %d", is_evaluation_successful);
+
+    return b_result;
 }
+#endif // HAVE_DUKTAPE
 
 
 

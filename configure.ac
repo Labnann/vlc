@@ -2462,6 +2462,12 @@ PKG_WITH_MODULES([MATROSKA], [libebml >= 1.3.6 libmatroska], [
        VLC_ADD_CFLAGS([mkv], [$MATROSKA_CFLAGS])
        VLC_ADD_LIBS([mkv], [$MATROSKA_LIBS])
        have_matroska="yes"
+       PKG_CHECK_MODULES([DUKTAPE], [duktape], [
+           VLC_ADD_CFLAGS([mkv], [$DUKTAPE_CFLAGS -DHAVE_DUKTAPE])
+           VLC_ADD_LIBS([mkv], [$DUKTAPE_LIBS])
+       ],[
+            AC_MSG_WARN([MatroskaJS support disabled.])
+       ])
    ],,[MKV format support], [auto])
 AM_CONDITIONAL([HAVE_MATROSKA], [test "${have_matroska}" = "yes"])
 

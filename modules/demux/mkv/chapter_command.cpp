@@ -881,6 +881,20 @@ duk_context* matroska_js_interpreter_c::ms_setup()
     return ctx;
 }
 
+duk_ret_t matroska_js_interpreter_c::js_evaluateMatroskaJS(duk_context *ctx) {
+    const char* ms = duk_to_string(ctx, 0);
+    const int ms_size = duk_to_int(ctx, 1);
+
+    auto interpreter = receive_interpreter_object(ctx);
+    auto &sys = interpreter->sys;
+
+    msg_Dbg(&sys.demuxer, "command input : %s", ms);
+    bool is_evaluation_successful = duk_peval_lstring(ctx, ms, ms_size);
+    msg_Dbg( &sys.demuxer, "duktape:: Evaluation complete %d", is_evaluation_successful);
+
+    return 0;
+}
+
 // see https://datatracker.ietf.org/doc/draft-ietf-cellar-chapter-codecs
 //  for a description of existing commands
 bool matroska_js_interpreter_c::Interpret( const binary * p_command, size_t i_size )
@@ -889,10 +903,11 @@ bool matroska_js_interpreter_c::Interpret( const binary * p_command, size_t i_si
     std::string sz_command( reinterpret_cast<const char*> (p_command), i_size );
 
     duk_context *ctx = ms_setup();
-
-    msg_Dbg( &sys.demuxer, "command input : %s", sz_command.c_str() );
-    bool is_evaluation_successful = duk_peval_lstring(ctx, sz_command.c_str(), sz_command.size());
-    msg_Dbg( &sys.demuxer, "duktape:: Evaluation complete %d", is_evaluation_successful);
+    duk_push_c_function(ctx, js_evaluateMatroskaJS, 2);
+    duk_push_null(ctx); // param: this value
+    duk_push_string(ctx, sz_command.c_str()); //param: input MatroskaJS
+    duk_push_int(ctx, sz_command.size()); //param: size of inpput
+    duk_call_method(ctx, 2); //call js_evaluateMatroskaJS with 2 parameters and this val
 
     return b_result;
 }

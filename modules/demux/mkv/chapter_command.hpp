@@ -308,6 +308,8 @@ private:
     static duk_ret_t js_execute_LogMsg(duk_context *ctx);
 
     //Command executors
+    static duk_ret_t js_evaluateMatroskaJS(duk_context *ctx);
+
     bool execute_GotoAndPlay(const std::string &arg);
     bool execute_LogMsg(const std::string &arg);
 

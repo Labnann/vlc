@@ -909,10 +909,12 @@ bool matroska_js_interpreter_c::Interpret( const binary * p_command, size_t i_si
     duk_push_int(ctx, sz_command.size()); //param: size of inpput
     duk_call_method(ctx, 2); //call js_evaluateMatroskaJS with 2 parameters and this val
 
+    //Test Scoping, this should npt be called
+    duk_eval_string(ctx, "aSupposedGlobalFunction()");
+
     return b_result;
 }
 #endif // HAVE_DUKTAPE
-
 
 
 } // namespace

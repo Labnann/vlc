@@ -271,22 +271,25 @@ protected:
 class matroska_script_interpreter_common_c
 {
 public:
-    matroska_script_interpreter_common_c( demux_sys_t & demuxer )
-    :sys( demuxer )
+    matroska_script_interpreter_common_c()
     {}
 
     virtual bool Interpret( const binary * p_command, size_t i_size ) = 0;
 
+    void setSys(demux_sys_t *demuxer){
+            sys = demuxer;
+    }
+
 protected:
-    demux_sys_t  & sys;
+    demux_sys_t  *sys;
 };
 
 
 class matroska_script_interpretor_c : public matroska_script_interpreter_common_c
 {
 public:
-    matroska_script_interpretor_c( demux_sys_t & demuxer )
-    :matroska_script_interpreter_common_c( demuxer )
+    matroska_script_interpretor_c()
+    :matroska_script_interpreter_common_c()
     {}
 
     bool Interpret( const binary * p_command, size_t i_size ) override;
@@ -312,9 +315,12 @@ private:
     bool execute_LogMsg(const std::string &arg);
 
 public:
-    matroska_js_interpreter_c( demux_sys_t & demuxer )
-    :matroska_script_interpreter_common_c( demuxer )
-    {}
+    matroska_js_interpreter_c()
+    :matroska_script_interpreter_common_c()
+    {
+        ctx = ms_setup();
+    }
+    duk_context *ctx;
 
     bool Interpret( const binary * p_command, size_t i_size ) override;
 
@@ -331,12 +337,15 @@ class matroska_script_codec_common_c : public chapter_codec_cmds_c
 public:
     matroska_script_codec_common_c( demux_sys_t & sys, const int chap_process_codec_id)
     :chapter_codec_cmds_c( sys, chap_process_codec_id)
+    ,sys(sys)
     {}
 
     bool Enter();
     bool Leave();
 
     virtual matroska_script_interpreter_common_c* get_interpreter()=0;
+protected:
+    demux_sys_t &sys;
 };
 
 class matroska_script_codec_c : public matroska_script_codec_common_c
@@ -344,7 +353,7 @@ class matroska_script_codec_c : public matroska_script_codec_common_c
 public:
     matroska_script_codec_c( demux_sys_t & sys )
     :matroska_script_codec_common_c( sys, 0 )
-    ,interpreter(sys)
+    ,sys(sys)
     {}
 
     matroska_script_interpreter_common_c *get_interpreter() override
@@ -354,6 +363,7 @@ public:
 
 protected:
     matroska_script_interpretor_c interpreter;
+    demux_sys_t &sys;
 };
 
 #ifdef HAVE_DUKTAPE
@@ -362,16 +372,16 @@ class matroska_js_codec_c : public matroska_script_codec_common_c
 public:
     matroska_js_codec_c( demux_sys_t & sys )
     :matroska_script_codec_common_c( sys, 2 )
-    ,interpreter(sys)
     {}
 
     matroska_script_interpreter_common_c *get_interpreter() override
     {
-            return &this->interpreter;
+            this->interpreter->setSys(&sys);
+            return this->interpreter;
     }
 
 protected:
-    matroska_js_interpreter_c interpreter;
+    static inline matroska_script_interpreter_common_c *interpreter = (matroska_script_interpreter_common_c*) new matroska_js_interpreter_c();
 };
 #endif // HAVE_DUKTAPE
 

@@ -692,7 +692,7 @@ bool matroska_script_interpretor_c::Interpret( const binary * p_command, size_t 
 
     std::string sz_command( reinterpret_cast<const char*> (p_command), i_size );
 
-    msg_Dbg( &sys.demuxer, "command : %s", sz_command.c_str() );
+    msg_Dbg( &sys->demuxer, "command : %s", sz_command.c_str() );
 
     if ( sz_command.compare( 0, CMD_MS_GOTO_AND_PLAY.size(), CMD_MS_GOTO_AND_PLAY ) == 0 )
     {
@@ -721,14 +721,14 @@ bool matroska_script_interpretor_c::Interpret( const binary * p_command, size_t 
         int64_t i_chapter_uid = atoll( st.c_str() );
 
         virtual_segment_c *p_vsegment;
-        virtual_chapter_c *p_vchapter = sys.FindChapter( i_chapter_uid, p_vsegment );
+        virtual_chapter_c *p_vchapter = sys->FindChapter( i_chapter_uid, p_vsegment );
 
         if ( p_vchapter == NULL )
-            msg_Dbg( &sys.demuxer, "Chapter %" PRId64 " not found", i_chapter_uid);
+            msg_Dbg( &sys->demuxer, "Chapter %" PRId64 " not found", i_chapter_uid);
         else
         {
-            if ( !p_vchapter->EnterAndLeave( sys.p_current_vsegment->CurrentChapter() ) )
-                p_vsegment->Seek( sys.demuxer, p_vchapter->i_mk_virtual_start_time, p_vchapter );
+            if ( !p_vchapter->EnterAndLeave( sys->p_current_vsegment->CurrentChapter() ) )
+                p_vsegment->Seek( sys->demuxer, p_vchapter->i_mk_virtual_start_time, p_vchapter );
             b_result = true;
         }
     }
@@ -785,15 +785,15 @@ static matroska_js_interpreter_c* receive_interpreter_object(duk_context *ctx)
 bool matroska_js_interpreter_c:: gotoChapter(int64_t i_chapter_uid)
 {
     virtual_segment_c *p_vsegment;
-    virtual_chapter_c *p_vchapter = sys.FindChapter( i_chapter_uid, p_vsegment );
+    virtual_chapter_c *p_vchapter = sys->FindChapter( i_chapter_uid, p_vsegment );
 
     if ( p_vchapter == NULL )
-        msg_Dbg( &sys.demuxer, "Chapter %" PRId64 " not found", i_chapter_uid);
+        msg_Dbg( &sys->demuxer, "Chapter %" PRId64 " not found", i_chapter_uid);
     else
     {
-        if ( !p_vchapter->EnterAndLeave( sys.p_current_vsegment->CurrentChapter() ) )
+        if ( !p_vchapter->EnterAndLeave( sys->p_current_vsegment->CurrentChapter() ) )
         {
-            p_vsegment->Seek( sys.demuxer, p_vchapter->i_mk_virtual_start_time, p_vchapter );
+            p_vsegment->Seek( sys->demuxer, p_vchapter->i_mk_virtual_start_time, p_vchapter );
         }
         return true;
     }
@@ -847,7 +847,7 @@ duk_ret_t matroska_js_interpreter_c::js_execute_GotoAndPlay(duk_context *ctx)
  */
 bool matroska_js_interpreter_c::execute_LogMsg(const std::string &arg)
 {
-    msg_Info(&sys.demuxer, "%s\n", arg.c_str());
+    msg_Info(&sys->demuxer, "%s\n", arg.c_str());
     return true;
 }
 
@@ -888,11 +888,15 @@ bool matroska_js_interpreter_c::Interpret( const binary * p_command, size_t i_si
     bool b_result = true;
     std::string sz_command( reinterpret_cast<const char*> (p_command), i_size );
 
-    duk_context *ctx = ms_setup();
+//    ctx = ms_setup();
 
-    msg_Dbg( &sys.demuxer, "command input : %s", sz_command.c_str() );
-    bool is_evaluation_successful = duk_peval_lstring(ctx, sz_command.c_str(), sz_command.size());
-    msg_Dbg( &sys.demuxer, "duktape:: Evaluation complete %d", is_evaluation_successful);
+    msg_Dbg( &sys->demuxer, "command input : %s", sz_command.c_str() );
+    bool is_evaluation_unsuccessful = duk_peval_lstring(ctx, sz_command.c_str(), sz_command.size());
+    msg_Dbg( &sys->demuxer, "duktape:: Evaluation complete %d", is_evaluation_unsuccessful);
+
+    if (is_evaluation_unsuccessful) {
+        printf("eval failed:\n%s\n...", duk_safe_to_string(ctx, -1));
+    }
 
     return b_result;
 }

@@ -317,10 +317,8 @@ private:
 public:
     matroska_js_interpreter_c()
     :matroska_script_interpreter_common_c()
-    {
-        ctx = ms_setup();
-    }
-    duk_context *ctx;
+    {}
+    duk_context *ctx = NULL;
 
     bool Interpret( const binary * p_command, size_t i_size ) override;
 

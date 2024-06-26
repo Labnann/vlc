@@ -888,7 +888,8 @@ bool matroska_js_interpreter_c::Interpret( const binary * p_command, size_t i_si
     bool b_result = true;
     std::string sz_command( reinterpret_cast<const char*> (p_command), i_size );
 
-//    ctx = ms_setup();
+    if (ctx == NULL)
+        ctx = ms_setup();
 
     msg_Dbg( &sys->demuxer, "command input : %s", sz_command.c_str() );
     bool is_evaluation_unsuccessful = duk_peval_lstring(ctx, sz_command.c_str(), sz_command.size());

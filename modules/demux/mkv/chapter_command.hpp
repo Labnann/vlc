@@ -374,12 +374,12 @@ public:
 
     matroska_script_interpreter_common_c *get_interpreter() override
     {
-            this->interpreter->setSys(&sys);
-            return this->interpreter;
+            this->interpreter.setSys(&sys);
+            return (matroska_script_interpreter_common_c*) &this->interpreter;
     }
 
 protected:
-    static inline matroska_script_interpreter_common_c *interpreter = (matroska_script_interpreter_common_c*) new matroska_js_interpreter_c();
+    static inline matroska_js_interpreter_c interpreter = *new matroska_js_interpreter_c();
 };
 #endif // HAVE_DUKTAPE
 

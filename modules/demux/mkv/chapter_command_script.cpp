@@ -65,7 +65,7 @@ bool matroska_script_interpretor_c::Interpret( const binary * p_command, size_t 
     return b_result;
 }
 
-bool matroska_script_codec_c::Enter()
+bool matroska_script_codec_common_c::Enter()
 {
     bool f_result = false;
     ChapterProcess::iterator index = enter_cmds.begin();
@@ -74,14 +74,14 @@ bool matroska_script_codec_c::Enter()
         if ( (*index).GetSize() )
         {
             vlc_debug( l, "Matroska Script enter command" );
-            f_result |= interpreter.Interpret( (*index).GetBuffer(), (*index).GetSize() );
+            f_result |= get_interpreter().Interpret( (*index).GetBuffer(), (*index).GetSize() );
         }
         ++index;
     }
     return f_result;
 }
 
-bool matroska_script_codec_c::Leave()
+bool matroska_script_codec_common_c::Leave()
 {
     bool f_result = false;
     ChapterProcess::iterator index = leave_cmds.begin();
@@ -90,7 +90,7 @@ bool matroska_script_codec_c::Leave()
         if ( (*index).GetSize() )
         {
             vlc_debug( l, "Matroska Script leave command" );
-            f_result |= interpreter.Interpret( (*index).GetBuffer(), (*index).GetSize() );
+            f_result |= get_interpreter().Interpret( (*index).GetBuffer(), (*index).GetSize() );
         }
         ++index;
     }

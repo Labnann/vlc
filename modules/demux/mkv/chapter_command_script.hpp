@@ -12,18 +12,18 @@
 
 namespace mkv {
 
-class matroska_script_interpretor_c
+class matroska_script_interpreter_common_c
 {
 public:
-    matroska_script_interpretor_c( struct vlc_logger *log, chapter_codec_vm & vm_ )
+    matroska_script_interpreter_common_c( struct vlc_logger *log, chapter_codec_vm & vm_ )
     :l( log )
     ,vm( vm_ )
     {}
 
-    bool Interpret( const binary * p_command, size_t i_size );
+    virtual ~matroska_script_interpreter_common_c() = default;
 
     // DVD command IDs
-    static const std::string CMD_MS_GOTO_AND_PLAY;
+    virtual bool Interpret( const binary * p_command, size_t i_size ) = 0;
 
 protected:
     struct vlc_logger *l;
@@ -31,16 +31,46 @@ protected:
 };
 
 
-class matroska_script_codec_c : public chapter_codec_cmds_c
+class matroska_script_interpretor_c : public matroska_script_interpreter_common_c
 {
 public:
-    matroska_script_codec_c( struct vlc_logger *log, chapter_codec_vm & vm_, matroska_script_interpretor_c & interpreter_)
-    :chapter_codec_cmds_c( log, vm_, MATROSKA_CHAPTER_CODEC_NATIVE )
-    ,interpreter( interpreter_ )
+    matroska_script_interpretor_c( struct vlc_logger *log, chapter_codec_vm & vm_ )
+    :matroska_script_interpreter_common_c(log, vm_)
+    {}
+
+    bool Interpret( const binary * p_command, size_t i_size ) override;
+
+    // Matroska Script commands
+    static const std::string CMD_MS_GOTO_AND_PLAY;
+
+};
+
+class matroska_script_codec_common_c : public chapter_codec_cmds_c
+{
+public:
+
+    matroska_script_codec_common_c( struct vlc_logger *log, chapter_codec_vm &vm_, enum chapter_codec_id codec_id)
+    :chapter_codec_cmds_c(log, vm_, codec_id)
     {}
 
     bool Enter();
     bool Leave();
+
+    virtual matroska_script_interpreter_common_c & get_interpreter()=0;
+};
+
+class matroska_script_codec_c : public matroska_script_codec_common_c
+{
+public:
+    matroska_script_codec_c( struct vlc_logger *log, chapter_codec_vm & vm_, matroska_script_interpretor_c & interpreter_)
+    :matroska_script_codec_common_c( log, vm_, MATROSKA_CHAPTER_CODEC_NATIVE )
+    ,interpreter( interpreter_ )
+    {}
+
+    matroska_script_interpreter_common_c & get_interpreter() override
+    {
+        return interpreter;
+    }
 
 protected:
     matroska_script_interpretor_c & interpreter;

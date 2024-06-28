@@ -24,6 +24,7 @@
 #ifndef VLC_MKV_CHAPTER_COMMAND_HPP_
 #define VLC_MKV_CHAPTER_COMMAND_HPP_
 
+#include <memory>
 #include <vlc_arrays.h>
 #include "mkv.hpp"
 
@@ -41,6 +42,8 @@ const binary MATROSKA_DVD_LEVEL_PTT  = 0x10;
 const binary MATROSKA_DVD_LEVEL_CN   = 0x08;
 
 struct demux_sys_t;
+
+
 
 class chapter_codec_cmds_c
 {
@@ -82,6 +85,7 @@ protected:
     int i_codec_id;
     demux_sys_t & sys;
 };
+
 
 
 class dvd_command_interpretor_c
@@ -319,6 +323,18 @@ public:
 
 protected:
     matroska_script_interpretor_c interpreter;
+};
+
+class chapter_codec_factory_c
+{
+    const static int DVD_CHAPTER_CODEC_ID = 1;
+    const static int MATROSKA_SCRIPT_CODEC_ID = 0;
+
+    static std::shared_ptr<chapter_codec_cmds_c> dvd_chapter_codec ;
+    static std::shared_ptr<chapter_codec_cmds_c> matroska_script_codec;
+    public:
+
+        static chapter_codec_cmds_c* GetCodecInstance(demux_sys_t sys,int codec_id);
 };
 
 } // namespace

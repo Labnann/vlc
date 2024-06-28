@@ -1438,10 +1438,7 @@ void matroska_segment_c::ParseChapterAtom( int i_level, KaxChapterAtom *ca, chap
             {
                 if( MKV_CHECKED_PTR_DECL( p_codec_id, KaxChapterProcessCodecID, cp[j] ) )
                 {
-                    if ( static_cast<uint32_t>(*p_codec_id) == 0 )
-                        p_ccodec = new matroska_script_codec_c( vars.obj->sys );
-                    else if ( static_cast<uint32_t>(*p_codec_id) == 1 )
-                        p_ccodec = new dvd_chapter_codec_c( vars.obj->sys );
+                    p_ccodec = chapter_codec_factory_c::GetCodecInstance(vars.obj->sys, static_cast <uint32_t> (*p_codec_id) );
                     break;
                 }
             }

@@ -24,8 +24,28 @@
 #include "chapter_command.hpp"
 #include "demux.hpp"
 #include <algorithm>
+#include <memory>
 
 namespace mkv {
+
+chapter_codec_cmds_c* chapter_codec_factory_c::GetCodecInstance(demux_sys_t sys ,int codec_id)
+{
+
+    if ( codec_id == MATROSKA_SCRIPT_CODEC_ID ){
+        if (matroska_script_codec) return matroska_script_codec.get();
+        matroska_script_codec = std::make_shared<matroska_script_codec_c>(sys);
+        return matroska_script_codec.get();
+    }
+
+    if ( codec_id == DVD_CHAPTER_CODEC_ID ){
+        if (dvd_chapter_codec) return dvd_chapter_codec.get();
+        dvd_chapter_codec = std::make_shared<dvd_chapter_codec_c>(sys);
+        return dvd_chapter_codec.get();
+    }
+
+    return NULL;
+}
+
 
 void chapter_codec_cmds_c::AddCommand( const KaxChapterProcessCommand & command )
 {

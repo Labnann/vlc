@@ -119,7 +119,7 @@ public:
     {
         if (!dvd_interpretor)
         {
-            dvd_interpretor = std::make_unique<dvd_command_interpretor_c>( *this, *this );
+            dvd_interpretor = std::make_unique<dvd_command_interpretor_c>( vlc_object_logger( &demuxer ), *this );
             assert(dvd_interpretor);
         }
         return *dvd_interpretor;

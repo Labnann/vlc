@@ -123,6 +123,16 @@ public:
         return *dvd_interpretor;
     }
 
+    matroska_script_interpretor_c & GetMatroskaScriptInterpreter()
+    {
+        if (!ms_interpreter)
+        {
+            ms_interpreter = std::make_unique<matroska_script_interpretor_c> ( vlc_object_logger( &demuxer ), *this );
+        }
+
+        return *ms_interpreter;
+    }
+
     uint8_t        palette[4][4];
     vlc_mutex_t    lock_demuxer;
 
@@ -131,6 +141,7 @@ public:
 
 private:
     std::unique_ptr<dvd_command_interpretor_c> dvd_interpretor;
+    std::unique_ptr<matroska_script_interpretor_c> ms_interpreter;
 };
 
 } // namespace

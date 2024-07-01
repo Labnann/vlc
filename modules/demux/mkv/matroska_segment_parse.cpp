@@ -1447,6 +1447,14 @@ void matroska_segment_c::ParseChapterAtom( int i_level, KaxChapterAtom *ca, chap
 
                     else if ( p_codec_id->GetValue() == MATROSKA_CHAPTER_CODEC_DVD )
                         p_ccodec = new dvd_chapter_codec_c( vlc_object_logger( &vars.obj->sys.demuxer ), vars.obj->sys, vars.obj->sys.GetDVDInterpretor() );
+#ifdef HAVE_DUKTAPE
+                    else if ( p_codec_id->GetValue() == MATROSKA_CHAPTER_CODEC_MATROSKA_JS )
+                        p_ccodec = new matroska_js_codec_c(
+                            vlc_object_logger( &vars.obj->sys.demuxer ),
+                            vars.obj->sys,
+                            vars.obj->sys.GetMatroskaJSInterpreter()
+                        );
+#endif
                     break;
                 }
             }

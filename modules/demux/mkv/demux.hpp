@@ -133,6 +133,18 @@ public:
         return *ms_interpreter;
     }
 
+#ifdef HAVE_DUKTAPE
+    matroska_js_interpreter_c & GetMatroskaJSInterpreter()
+    {
+        if (!matroska_js_interpreter)
+        {
+            matroska_js_interpreter = std::make_unique<matroska_js_interpreter_c> ( vlc_object_logger( &demuxer ), *this );
+        }
+
+        return *matroska_js_interpreter;
+    }
+#endif
+
     uint8_t        palette[4][4];
     vlc_mutex_t    lock_demuxer;
 
@@ -142,6 +154,9 @@ public:
 private:
     std::unique_ptr<dvd_command_interpretor_c> dvd_interpretor;
     std::unique_ptr<matroska_script_interpretor_c> ms_interpreter;
+#ifdef HAVE_DUKTAPE
+    std::unique_ptr<matroska_js_interpreter_c> matroska_js_interpreter;
+#endif
 };
 
 } // namespace

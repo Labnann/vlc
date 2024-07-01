@@ -8,7 +8,9 @@
 #ifndef VLC_MKV_CHAPTER_COMMAND_SCRIPT_HPP_
 #define VLC_MKV_CHAPTER_COMMAND_SCRIPT_HPP_
 
+
 #include "chapter_command.hpp"
+#include "duk_interface.hpp"
 
 namespace mkv {
 
@@ -45,6 +47,35 @@ public:
 
 };
 
+class matroska_js_interpreter_c : public matroska_script_interpreter_common_c
+{
+private:
+    duk_context* ms_setup();
+    bool gotoChapter(int64_t i_chapter_uid);
+
+    //JavaScript access functions
+    static duk_ret_t js_execute_GotoAndPlay(duk_context *ctx);
+
+    //Command executors
+    bool execute_GotoAndPlay(const std::string &arg);
+
+    duk_context *ctx;
+
+public:
+    matroska_js_interpreter_c( struct vlc_logger *log, chapter_codec_vm & vm_ )
+    :matroska_script_interpreter_common_c( log, vm_ )
+    {
+        ctx = ms_setup();
+    }
+
+    bool Interpret( const binary * p_command, size_t i_size ) override;
+
+    // MatroskaJS commands
+    static const std::string CMD_MS_GOTO_AND_PLAY;
+
+};
+
+
 class matroska_script_codec_common_c : public chapter_codec_cmds_c
 {
 public:
@@ -75,6 +106,24 @@ public:
 protected:
     matroska_script_interpretor_c & interpreter;
 };
+
+class matroska_js_codec_c : public matroska_script_codec_common_c
+{
+public:
+    matroska_js_codec_c( struct vlc_logger *log, chapter_codec_vm & vm_, matroska_js_interpreter_c & interpreter_)
+    :matroska_script_codec_common_c( log, vm_, MATROSKA_CHAPTER_CODEC_MATROSKA_JS)
+    ,interpreter( interpreter_ )
+    {}
+
+    matroska_script_interpreter_common_c & get_interpreter() override
+    {
+        return interpreter;
+    }
+
+protected:
+    matroska_js_interpreter_c & interpreter;
+};
+
 
 } // namespace
 

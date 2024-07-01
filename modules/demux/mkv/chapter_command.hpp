@@ -25,7 +25,6 @@
 #define VLC_MKV_CHAPTER_COMMAND_HPP_
 
 #include "mkv.hpp"
-
 #include <memory>
 
 struct vlc_spu_highlight_t;

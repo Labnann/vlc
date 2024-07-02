@@ -390,9 +390,9 @@ public:
     ,interpreter( interpreter_ )
     {}
 
-    matroska_script_interpreter_common_c *get_interpreter() override
+    matroska_script_interpreter_common_c & get_interpreter() override
     {
-            return &this->interpreter;
+        return interpreter;
     }
 
 protected:

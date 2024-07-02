@@ -361,7 +361,7 @@ public:
     bool Enter();
     bool Leave();
 
-    virtual matroska_script_interpreter_common_c* get_interpreter()=0;
+    virtual matroska_script_interpreter_common_c & get_interpreter()=0;
 };
 
 class matroska_script_codec_c : public matroska_script_codec_common_c
@@ -372,9 +372,9 @@ public:
     ,interpreter( interpreter_ )
     {}
 
-    matroska_script_interpreter_common_c *get_interpreter() override
+    matroska_script_interpreter_common_c & get_interpreter() override
     {
-            return &this->interpreter;
+        return interpreter;
     }
 
 protected:

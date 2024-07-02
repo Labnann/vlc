@@ -293,6 +293,8 @@ public:
     ,vm( vm_ )
     {}
 
+    virtual ~matroska_script_interpreter_common_c() = default;
+
     virtual bool Interpret( const binary * p_command, size_t i_size ) = 0;
 
 protected:

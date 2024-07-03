@@ -894,9 +894,16 @@ duk_ret_t matroska_js_interpreter_c::js_execute_LogMsg(duk_context *ctx)
 
 }
 
+void matroska_js_interpreter_c::fatal_error_handler(void *udata, const char* msg)
+{
+    auto l = static_cast<vlc_logger*> (udata);
+    vlc_error( l, "DUKTAPE: FATAL ERROR OCCURED DURING JS EXECUTION:\n %s", msg );
+    throw std::runtime_error("DUKTAPE FATAL");
+}
+
 duk_context* matroska_js_interpreter_c::ms_setup()
 {
-    duk_context *ctx = duk_create_heap_default();
+    duk_context *ctx = duk_create_heap(NULL, NULL, NULL, l, fatal_error_handler);
 
     duk_push_c_function(ctx, js_execute_GotoAndPlay, 1);
     duk_put_global_string(ctx, CMD_MS_GOTO_AND_PLAY.c_str());
@@ -919,7 +926,14 @@ bool matroska_js_interpreter_c::Interpret( const binary * p_command, size_t i_si
     std::string sz_command( reinterpret_cast<const char*> (p_command), i_size );
 
     vlc_debug( l, "command input : %s", sz_command.c_str() );
-    bool success = !duk_peval_lstring(ctx, sz_command.c_str(), sz_command.size());
+    bool success;
+
+    try {
+        success = !duk_peval_lstring(ctx, sz_command.c_str(), sz_command.size());
+    } catch (std::exception e) {
+        vlc_error( l, "DUKTAPE: FATAL ERROR OCCURED %s\n", e.what() );
+    }
+
     vlc_debug(l, "duktape:: Evaluation complete");
 
     if (!success)

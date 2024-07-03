@@ -4,12 +4,12 @@ set(VERSION 2.7.0)
 
 # find_package (Python COMPONENTS Interpreter Development)
 
-project(duktape VERSION ${VERSION} LANGUAGES C)
+project(duktape VERSION ${VERSION} LANGUAGES C CXX)
 
 include(GNUInstallDirs)
 
 add_library(duktape
-    ${CMAKE_CURRENT_LIST_DIR}/src-noline/duktape.c
+    ${CMAKE_CURRENT_LIST_DIR}/src-noline/duktape.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src-noline/duktape.h
     ${CMAKE_CURRENT_LIST_DIR}/src-noline/duk_config.h)
 # set_target_properties(duktape PROPERTIES LINKER_LANGUAGE CXX)

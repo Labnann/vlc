@@ -17,7 +17,7 @@ duktape: duktape-$(DUKTAPE_VERSION).tar.xz .sum-duktape
 	install -p $(SRC)/duktape/CMakeLists.txt $(UNPACK_DIR)
 	# enable some features
 	sed -i.orig -e "s,#undef DUK_USE_PARANOID_ERRORS,#define DUK_USE_PARANOID_ERRORS,g"               "$(UNPACK_DIR)/src-noline/duk_config.h"
-	# sed -i.orig -e "s,#undef DUK_USE_CPP_EXCEPTIONS,#define DUK_USE_CPP_EXCEPTIONS,g"                 "$(UNPACK_DIR)/src-noline/duk_config.h"
+	sed -i.orig -e "s,#undef DUK_USE_CPP_EXCEPTIONS,#define DUK_USE_CPP_EXCEPTIONS,g"                 "$(UNPACK_DIR)/src-noline/duk_config.h"
 	# disable some features
 	sed -i.orig -e "s,#define DUK_USE_BYTECODE_DUMP_SUPPORT,#undef DUK_USE_BYTECODE_DUMP_SUPPORT,g"   "$(UNPACK_DIR)/src-noline/duk_config.h"
 	sed -i.orig -e "s,#define DUK_USE_CBOR_SUPPORT,#undef DUK_USE_CBOR_SUPPORT,g"                     "$(UNPACK_DIR)/src-noline/duk_config.h"
@@ -35,6 +35,9 @@ duktape: duktape-$(DUKTAPE_VERSION).tar.xz .sum-duktape
 	# sed -i.orig -e "s,#define DUK_USE_ES6_PROXY,#undef DUK_USE_ES6_PROXY,g"                           "$(UNPACK_DIR)/src-noline/duk_config.h"
 	# sed -i.orig -e "s,#define DUK_USE_FINALIZER_SUPPORT,#undef DUK_USE_FINALIZER_SUPPORT,g"           "$(UNPACK_DIR)/src-noline/duk_config.h"
 	# sed -i.orig -e "s,#define DUK_USE_REFLECT_BUILTIN,#undef DUK_USE_REFLECT_BUILTIN,g"               "$(UNPACK_DIR)/src-noline/duk_config.h"
+
+	#mark duktape.c as cpp since we are enabling cpp exceptions
+	mv "$(UNPACK_DIR)/src-noline/duktape.c" "$(UNPACK_DIR)/src-noline/duktape.cpp"
 	$(MOVE)
 
 DUKTAPE_CONFIG :=

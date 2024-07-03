@@ -323,6 +323,7 @@ class matroska_js_interpreter_c : public matroska_script_interpreter_common_c
 {
 private:
     duk_context* ms_setup();
+
     bool gotoChapter(int64_t i_chapter_uid);
 
     //JavaScript access functions
@@ -335,6 +336,7 @@ private:
 
     duk_context *ctx;
 
+    static void fatal_error_handler(void *udata, const char* msg);
 public:
     matroska_js_interpreter_c( struct vlc_logger *log, chapter_codec_vm & vm_ )
     :matroska_script_interpreter_common_c( log, vm_ )

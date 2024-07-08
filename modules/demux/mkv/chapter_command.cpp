@@ -918,22 +918,28 @@ duk_context* matroska_js_interpreter_c::ms_setup()
     return ctx;
 }
 
-// see https://datatracker.ietf.org/doc/draft-ietf-cellar-chapter-codecs
-//  for a description of existing commands
-bool matroska_js_interpreter_c::Interpret( const binary * p_command, size_t i_size )
+
+
+
+struct task_args 
 {
-    bool b_result = true;
-    std::string sz_command( reinterpret_cast<const char*> (p_command), i_size );
+    duk_context *ctx;
+    const std::string sz_command;
+    vlc_logger *l;
+    bool b_result;
+};
 
-    vlc_debug( l, "command input : %s", sz_command.c_str() );
+void *interpretation_task_thread(void* data)
+{
+    auto args = static_cast<task_args*>(data);
+    auto l = args->l;
+    auto ctx = args->ctx;
+    auto sz_command = args->sz_command;
+
+    vlc_info(l,"The pointer ctx at start: %p\n", (void *) args->ctx);
+
     bool success;
-
-    try {
-        success = !duk_peval_lstring(ctx, sz_command.c_str(), sz_command.size());
-    } catch (std::exception e) {
-        vlc_error( l, "DUKTAPE: FATAL ERROR OCCURED %s\n", e.what() );
-    }
-
+    success = !duk_peval_lstring(ctx, sz_command.c_str(), sz_command.size());
     vlc_debug(l, "duktape:: Evaluation complete");
 
     if (!success)
@@ -941,7 +947,63 @@ bool matroska_js_interpreter_c::Interpret( const binary * p_command, size_t i_si
         vlc_error(l, "duktape:: Evaluation Failed!\n%s", duk_safe_to_stacktrace(ctx, -1));
     }
 
-    return b_result;
+    args->b_result = success;
+
+    return 0;
+}
+
+
+void on_timeout(void* data) {
+    auto args = static_cast<task_args*>(data);
+    auto l = args->l;    
+    vlc_error(l,"Script taking too long (3s+) to execute, stopping, pointer ctx: %p\n", (void *) args->ctx);
+    vlc_error(l,"Suspended duk pointer ctx: %p\n", (void *) args->ctx);
+    duk_fatal(args->ctx, "Operation Timeout!\n");
+
+}
+
+// see https://datatracker.ietf.org/doc/draft-ietf-cellar-chapter-codecs
+//  for a description of existing commands
+bool matroska_js_interpreter_c::Interpret( const binary * p_command, size_t i_size ) noexcept(false)
+{
+    bool b_reult = true;
+
+    std::string sz_command( reinterpret_cast<const char*> (p_command), i_size );
+
+    vlc_debug( l, "command input : %s", sz_command.c_str() );
+
+    task_args args = {
+       .ctx = ctx,
+       .sz_command = sz_command,
+       .l = l,
+       .b_result = b_reult,
+    };
+
+   // vlc_clone(&th, interpretation_task_thread, &args);
+
+
+
+    vlc_timer_t timer;
+    if (vlc_timer_create(&timer, on_timeout, &args)){
+            vlc_debug(l, "Timer initialization failed");
+            goto error;
+    }
+    vlc_timer_schedule(timer, false, 3000000, VLC_TIMER_FIRE_ONCE);
+     
+
+
+    try {
+        interpretation_task_thread(&args);
+
+    } catch (std::exception e){
+        vlc_error(l, "duktape:: Evaluation Failed!\n%s", duk_safe_to_stacktrace(ctx, -1));
+    }
+    
+    vlc_timer_destroy(timer);
+
+
+error:
+    return b_reult;
 }
 #endif // HAVE_DUKTAPE
 

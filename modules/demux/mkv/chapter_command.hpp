@@ -322,6 +322,7 @@ public:
 class matroska_js_interpreter_c : public matroska_script_interpreter_common_c
 {
 private:
+
     duk_context* ms_setup();
 
     bool gotoChapter(int64_t i_chapter_uid);
@@ -334,14 +335,19 @@ private:
     bool execute_GotoAndPlay(const std::string &arg);
     bool execute_LogMsg(const std::string &arg);
 
-    duk_context *ctx;
 
     static void fatal_error_handler(void *udata, const char* msg);
 public:
+   struct js_ctx_metadata {
+            duk_context *ctx;
+            bool timed_out;
+    } metadata;
+
     matroska_js_interpreter_c( struct vlc_logger *log, chapter_codec_vm & vm_ )
     :matroska_script_interpreter_common_c( log, vm_ )
     {
-        ctx = ms_setup();
+        metadata.ctx = ms_setup();
+        metadata.timed_out = true;
     }
 
     bool Interpret( const binary * p_command, size_t i_size ) override;

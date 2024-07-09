@@ -923,20 +923,22 @@ duk_context* matroska_js_interpreter_c::ms_setup()
 
 struct task_args 
 {
-    duk_context *ctx;
+    matroska_js_interpreter_c::js_ctx_metadata *metadata;
     const std::string sz_command;
     vlc_logger *l;
     bool b_result;
 };
 
-void *interpretation_task_thread(void* data)
+void interpretation_task_thread(void* data)
 {
     auto args = static_cast<task_args*>(data);
     auto l = args->l;
-    auto ctx = args->ctx;
+    auto ctx = args->metadata->ctx;
     auto sz_command = args->sz_command;
 
-    vlc_info(l,"The pointer ctx at start: %p\n", (void *) args->ctx);
+    vlc_info(l,"The pointer ctx at start: %p\n", (void *) args->metadata->ctx);
+
+    
 
     bool success;
     success = !duk_peval_lstring(ctx, sz_command.c_str(), sz_command.size());
@@ -949,16 +951,23 @@ void *interpretation_task_thread(void* data)
 
     args->b_result = success;
 
-    return 0;
 }
 
+
+duk_bool_t duk_check_timeout(void *data) 
+{
+    auto metadata = static_cast<matroska_js_interpreter_c::js_ctx_metadata*>(data);
+    printf("TMD\n");
+    return metadata->timed_out;
+}
 
 void on_timeout(void* data) {
     auto args = static_cast<task_args*>(data);
     auto l = args->l;    
-    vlc_error(l,"Script taking too long (3s+) to execute, stopping, pointer ctx: %p\n", (void *) args->ctx);
-    vlc_error(l,"Suspended duk pointer ctx: %p\n", (void *) args->ctx);
-    duk_fatal(args->ctx, "Operation Timeout!\n");
+    auto ctx = args->metadata->ctx;
+    vlc_error(l,"Script taking too long (3s+) to execute, stopping, pointer metadata: %p\n", (void *) args->metadata);
+    args->metadata->timed_out = false;
+    //duk_fatal(args->ctx, "Operation Timeout!\n");
 
 }
 
@@ -973,7 +982,7 @@ bool matroska_js_interpreter_c::Interpret( const binary * p_command, size_t i_si
     vlc_debug( l, "command input : %s", sz_command.c_str() );
 
     task_args args = {
-       .ctx = ctx,
+        .metadata = &metadata,
        .sz_command = sz_command,
        .l = l,
        .b_result = b_reult,
@@ -983,23 +992,24 @@ bool matroska_js_interpreter_c::Interpret( const binary * p_command, size_t i_si
 
 
 
-    vlc_timer_t timer;
-    if (vlc_timer_create(&timer, on_timeout, &args)){
-            vlc_debug(l, "Timer initialization failed");
-            goto error;
-    }
-    vlc_timer_schedule(timer, false, 3000000, VLC_TIMER_FIRE_ONCE);
+ 
      
 
+   vlc_timer_t timer;
 
     try {
+        if (vlc_timer_create(&timer, on_timeout, &args)){
+            vlc_debug(l, "Timer initialization failed");
+            goto error;
+        }
+        vlc_timer_schedule(timer, false, 3000000, VLC_TIMER_FIRE_ONCE);
         interpretation_task_thread(&args);
 
     } catch (std::exception e){
-        vlc_error(l, "duktape:: Evaluation Failed!\n%s", duk_safe_to_stacktrace(ctx, -1));
+        vlc_error(l, "duktape:: Evaluation Failed!\n%s", duk_safe_to_stacktrace(metadata.ctx, -1));
     }
-    
-    vlc_timer_destroy(timer);
+
+   // vlc_timer_destroy(timer);
 
 
 error:

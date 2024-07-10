@@ -25,6 +25,7 @@
 #include "demux.hpp"
 #include <algorithm>
 
+
 namespace mkv {
 
 void chapter_codec_cmds_c::AddCommand( const KaxChapterProcessCommand & command )
@@ -953,13 +954,16 @@ void interpretation_task_thread(void* data)
 
 }
 
-
+extern "C"{
 duk_bool_t duk_check_timeout(void *data) 
 {
-    auto metadata = static_cast<matroska_js_interpreter_c::js_ctx_metadata*>(data);
+    auto metadata = static_cast<mkv::matroska_js_interpreter_c::js_ctx_metadata*>(data);
     printf("TMD\n");
     return metadata->timed_out;
 }
+}
+
+
 
 void on_timeout(void* data) {
     auto args = static_cast<task_args*>(data);

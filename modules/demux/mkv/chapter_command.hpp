@@ -340,14 +340,16 @@ private:
 public:
    struct js_ctx_metadata {
             duk_context *ctx;
-            bool timed_out;
+            std::atomic_bool timed_out;
+            vlc_logger *l;
     } metadata;
 
     matroska_js_interpreter_c( struct vlc_logger *log, chapter_codec_vm & vm_ )
     :matroska_script_interpreter_common_c( log, vm_ )
     {
         metadata.ctx = ms_setup();
-        metadata.timed_out = true;
+        metadata.timed_out = false;
+        metadata.l = l;
     }
 
     bool Interpret( const binary * p_command, size_t i_size ) override;

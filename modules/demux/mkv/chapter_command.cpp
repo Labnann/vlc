@@ -904,7 +904,7 @@ void matroska_js_interpreter_c::fatal_error_handler(void *udata, const char* msg
 
 duk_context* matroska_js_interpreter_c::ms_setup()
 {
-    duk_context *ctx = duk_create_heap(NULL, NULL, NULL, l, fatal_error_handler);
+    duk_context *ctx = duk_create_heap(NULL, NULL, NULL, &metadata, fatal_error_handler);
 
     duk_push_c_function(ctx, js_execute_GotoAndPlay, 1);
     duk_put_global_string(ctx, CMD_MS_GOTO_AND_PLAY.c_str());
@@ -930,94 +930,54 @@ struct task_args
     bool b_result;
 };
 
-void interpretation_task_thread(void* data)
-{
-    auto args = static_cast<task_args*>(data);
-    auto l = args->l;
-    auto ctx = args->metadata->ctx;
-    auto sz_command = args->sz_command;
-
-    vlc_info(l,"The pointer ctx at start: %p\n", (void *) args->metadata->ctx);
-
-    
-
-    bool success;
-    success = !duk_peval_lstring(ctx, sz_command.c_str(), sz_command.size());
-    vlc_debug(l, "duktape:: Evaluation complete");
-
-    if (!success)
-    {
-        vlc_error(l, "duktape:: Evaluation Failed!\n%s", duk_safe_to_stacktrace(ctx, -1));
-    }
-
-    args->b_result = success;
-
-}
 
 extern "C"{
 duk_bool_t duk_check_timeout(void *data) 
 {
     auto metadata = static_cast<mkv::matroska_js_interpreter_c::js_ctx_metadata*>(data);
-    printf("TMD\n");
     return metadata->timed_out;
 }
 }
 
-
-
 void on_timeout(void* data) {
-    auto args = static_cast<task_args*>(data);
-    auto l = args->l;    
-    auto ctx = args->metadata->ctx;
-    vlc_error(l,"Script taking too long (3s+) to execute, stopping, pointer metadata: %p\n", (void *) args->metadata);
-    args->metadata->timed_out = false;
-    //duk_fatal(args->ctx, "Operation Timeout!\n");
-
+    auto metadata = static_cast<mkv::matroska_js_interpreter_c::js_ctx_metadata*>(data);
+    auto l = metadata->l;    
+    vlc_error(l,"Script taking too long (3s+) to execute, stopping\n");
+    metadata->timed_out = true;
 }
 
 // see https://datatracker.ietf.org/doc/draft-ietf-cellar-chapter-codecs
 //  for a description of existing commands
 bool matroska_js_interpreter_c::Interpret( const binary * p_command, size_t i_size ) noexcept(false)
 {
-    bool b_reult = true;
+    bool success = true;
 
     std::string sz_command( reinterpret_cast<const char*> (p_command), i_size );
-
+    vlc_timer_t timer;
     vlc_debug( l, "command input : %s", sz_command.c_str() );
 
-    task_args args = {
-        .metadata = &metadata,
-       .sz_command = sz_command,
-       .l = l,
-       .b_result = b_reult,
-    };
-
-   // vlc_clone(&th, interpretation_task_thread, &args);
-
-
-
- 
-     
-
-   vlc_timer_t timer;
-
     try {
-        if (vlc_timer_create(&timer, on_timeout, &args)){
+        if (vlc_timer_create(&timer, on_timeout, &metadata)){
             vlc_debug(l, "Timer initialization failed");
             goto error;
         }
-        vlc_timer_schedule(timer, false, 3000000, VLC_TIMER_FIRE_ONCE);
-        interpretation_task_thread(&args);
-
+        vlc_timer_schedule(timer, false, VLC_TICK_FROM_SEC(3), VLC_TIMER_FIRE_ONCE);
+        success = !duk_peval_lstring(metadata.ctx, sz_command.c_str(), sz_command.size());
+        vlc_timer_destroy(timer);
+        if (!success)
+        {
+            vlc_error(l, "duktape:: Evaluation Failed!\n%s", duk_safe_to_stacktrace(metadata.ctx, -1));
+        }
     } catch (std::exception e){
         vlc_error(l, "duktape:: Evaluation Failed!\n%s", duk_safe_to_stacktrace(metadata.ctx, -1));
     }
+    vlc_debug(l, "duktape:: Evaluation complete");
 
    // vlc_timer_destroy(timer);
 
 
 error:
-    return b_reult;
+    return success;
 }
 #endif // HAVE_DUKTAPE
 

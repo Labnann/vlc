@@ -105,11 +105,24 @@ duk_ret_t matroska_js_interpreter_c::js_execute_LogMsg(duk_context *ctx)
 
 }
 
+void on_timeout(void* data) {
+    auto metadata = static_cast<mkv::matroska_js_interpreter_c::js_ctx_metadata*>(data);
+    auto l = metadata->l;
+    vlc_error(l,"Script taking too long (3s+) to execute, stopping\n");
+    metadata->timed_out = true;
+}
+
+void matroska_js_interpreter_c::fatal_error_handler(void *udata, const char* msg)
+{
+    auto metadata_obj = static_cast<js_ctx_metadata*> (udata);
+    vlc_error( metadata_obj->l, "DUKTAPE: FATAL ERROR OCCURED DURING JS EXECUTION:\n %s", msg );
+    throw std::runtime_error("DUKTAPE FATAL");
+}
 
 
 duk_context* matroska_js_interpreter_c::ms_setup()
 {
-    duk_context *ctx = duk_create_heap_default();
+    duk_context *ctx = duk_create_heap(NULL, NULL, NULL, &metadata, fatal_error_handler);
 
     duk_push_c_function(ctx, js_execute_GotoAndPlay, 1);
     duk_put_global_string(ctx, CMD_MS_GOTO_AND_PLAY.c_str());
@@ -130,16 +143,27 @@ bool matroska_js_interpreter_c::Interpret( const binary * p_command, size_t i_si
 {
     bool success = false;
     std::string sz_command( reinterpret_cast<const char*> (p_command), i_size );
+    vlc_timer_t timer;
 
     vlc_debug( l, "command input : %s", sz_command.c_str() );
-    success = !duk_peval_lstring(ctx, sz_command.c_str(), sz_command.size());
+    try {
+        if (vlc_timer_create(&timer, on_timeout, &metadata)){
+            vlc_debug(l, "Timer initialization failed");
+            goto error;
+        }
+        vlc_timer_schedule(timer, false, VLC_TICK_FROM_SEC(3), VLC_TIMER_FIRE_ONCE);
+        success = !duk_peval_lstring(metadata.ctx, sz_command.c_str(), sz_command.size());
+        vlc_timer_destroy(timer);
+        if (!success && !metadata.timed_out)
+        {
+            vlc_error(l, "duktape:: Evaluation Failed!\n%s", duk_safe_to_stacktrace(metadata.ctx, -1));
+        }
+    } catch (std::exception e){
+        vlc_error(l, "duktape:: Evaluation Failed!\n%s", duk_safe_to_stacktrace(metadata.ctx, -1));
+    }
     vlc_debug(l, "duktape:: Evaluation complete");
 
-    if (!success)
-    {
-        vlc_error(l, "duktape:: Evaluation Failed!\n%s", duk_safe_to_stacktrace(ctx, -1));
-    }
-
+error:
     return success;
 }
 

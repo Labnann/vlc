@@ -1440,12 +1440,16 @@ void matroska_segment_c::ParseChapterAtom( int i_level, KaxChapterAtom *ca, chap
                 if( MKV_CHECKED_PTR_DECL( p_codec_id, KaxChapterProcessCodecID, cp[j] ) )
                 {
                     if ( p_codec_id->GetValue() == MATROSKA_CHAPTER_CODEC_NATIVE )
-                        p_ccodec = new matroska_script_codec_c(
+                    {
+                       auto interpreter = vars.obj->sys.GetMatroskaScriptInterpreter();
+                       if (unlikely(interpreter == nullptr))
+                            debug( vars, "failed to get the Matroska Script interpreter ");
+                       else
+                            p_ccodec = new matroska_script_codec_c(
                             vlc_object_logger( &vars.obj->sys.demuxer ),
-                            vars.obj->sys,
-                            vars.obj->sys.GetMatroskaScriptInterpreter()
-                        );
-
+                            vars.obj->sys, *interpreter
+                            );
+                    }
                     else if ( p_codec_id->GetValue() == MATROSKA_CHAPTER_CODEC_DVD )
                     {
                         auto interepreter = vars.obj->sys.GetDVDInterpretor();
@@ -1455,11 +1459,16 @@ void matroska_segment_c::ParseChapterAtom( int i_level, KaxChapterAtom *ca, chap
                             p_ccodec = new dvd_chapter_codec_c( vlc_object_logger( &vars.obj->sys.demuxer ), vars.obj->sys, *interepreter );
                     }
                     else if ( p_codec_id->GetValue() == MATROSKA_CHAPTER_CODEC_MATROSKA_JS )
-                        p_ccodec = new matroska_js_codec_c(
+                    {
+                       auto interpreter = vars.obj->sys.GetMatroskaJSInterpreter();
+                       if (unlikely(interpreter == nullptr))
+                            debug( vars, "failed to get the Matroska JS interpreter ");
+                       else
+                            p_ccodec = new matroska_js_codec_c(
                             vlc_object_logger( &vars.obj->sys.demuxer ),
-                            vars.obj->sys,
-                            vars.obj->sys.GetMatroskaJSInterpreter()
-                        );
+                            vars.obj->sys, *interpreter
+                            );
+                    }
                     break;
                 }
             }

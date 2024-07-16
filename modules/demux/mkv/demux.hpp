@@ -125,24 +125,29 @@ public:
         return dvd_interpretor.get();
     }
 
-    matroska_script_interpretor_c & GetMatroskaScriptInterpreter()
+    matroska_script_interpretor_c * GetMatroskaScriptInterpreter()
     {
         if (!ms_interpreter)
         {
-            ms_interpreter = std::make_unique<matroska_script_interpretor_c> ( vlc_object_logger( &demuxer ), *this );
+            try {
+                ms_interpreter = std::make_unique<matroska_script_interpretor_c> ( vlc_object_logger( &demuxer ), *this );
+            } catch ( const std::bad_alloc & ) {
+            }
         }
 
-        return *ms_interpreter;
+        return ms_interpreter.get();
     }
 
-    matroska_js_interpreter_c & GetMatroskaJSInterpreter()
+    matroska_js_interpreter_c * GetMatroskaJSInterpreter()
     {
         if (!matroska_js_interpreter)
         {
-            matroska_js_interpreter = std::make_unique<matroska_js_interpreter_c> ( vlc_object_logger( &demuxer ), *this );
+            try {
+                matroska_js_interpreter = std::make_unique<matroska_js_interpreter_c> ( vlc_object_logger( &demuxer ), *this );
+            } catch ( const std::bad_alloc & ) {
+            }
         }
-
-        return *matroska_js_interpreter;
+        return matroska_js_interpreter.get();
     }
 
     uint8_t        palette[4][4];

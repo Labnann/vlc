@@ -49,6 +49,7 @@ private:
     static duk_ret_t js_execute_GotoAndPlay(duk_context *ctx);
     static duk_ret_t js_execute_LogMsg(duk_context *ctx);
     static duk_ret_t js_execute_AddChoice(duk_context *ctx);
+    static duk_ret_t js_execute_SetChoiceText(duk_context *ctx);
     static duk_ret_t js_execute_CommitChoice(duk_context *ctx);
 
     //Command executors
@@ -56,6 +57,7 @@ private:
     bool execute_LogMsg(const std::string &arg);
     bool execute_AddChoice(const std::string &choice_uid, const std::optional <std::string> &choice_group);
     bool execute_CommitChoice();
+    bool execute_SetChoiceText(const std::string uid, const std::string text, const std::string lang);
 
     duk_context *ctx;
 
@@ -79,6 +81,7 @@ public:
     static const std::string CMD_MS_LOG_MSG;
     static const std::string CMD_MS_ADD_CHOICE;
     static const std::string CMD_MS_COMMIT_CHOICE;
+    static const std::string CMD_MS_SET_CHOICE_TEXT;
 
 };
 

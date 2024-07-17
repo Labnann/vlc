@@ -24,6 +24,7 @@ constexpr vlc_tick_t INTERPRETER_TIMEOUT = VLC_TICK_FROM_SEC(3);
 const std::string matroska_js_interpreter_c::CMD_MS_GOTO_AND_PLAY = "GotoAndPlay";
 const std::string matroska_js_interpreter_c::CMD_MS_LOG_MSG = "LogMsg";
 const std::string matroska_js_interpreter_c::CMD_MS_ADD_CHOICE = "AddChoice";
+const std::string matroska_js_interpreter_c::CMD_MS_SET_CHOICE_TEXT = "SetChoiceText";
 const std::string matroska_js_interpreter_c::CMD_MS_COMMIT_CHOICES = "CommitChoices";
 
 static matroska_js_interpreter_c* receive_interpreter_object(duk_context *ctx)
@@ -196,6 +197,41 @@ duk_ret_t matroska_js_interpreter_c::js_execute_CommitChoices(duk_context *ctx)
     return 0;
 }
 
+/**
+ * execute_SetChoiceText:
+ *
+ * uid      string: uid of the choice
+ * text     string: text
+ * lang     string: language
+ */
+bool matroska_js_interpreter_c::execute_SetChoiceText(const std::string uid, const std::string text, const std::string lang)
+{
+    auto chapter_choice_pair = choice_map.find(uid);
+
+    if (chapter_choice_pair == choice_map.end()) {
+        vlc_debug(l, "The choice with uid '%s' does not exist", uid.c_str());
+        return false;
+    }
+
+    chapter_choice_pair->second.text = choice_text (text.c_str(), lang.c_str());
+
+    return true;
+}
+
+duk_ret_t matroska_js_interpreter_c::js_execute_SetChoiceText(duk_context *ctx)
+{
+//    int n = duk_get_top(ctx); //read total number of args
+
+    const char* uid = duk_to_string(ctx, 0);
+    const char* text = duk_to_string(ctx, 1);
+    const char* lang = duk_to_string(ctx, 2);
+
+    auto interpretor = receive_interpreter_object(ctx);
+    interpretor->execute_SetChoiceText(uid, text, lang);
+
+    return 0;
+
+}
 
 
 void matroska_js_interpreter_c::on_timeout()
@@ -227,6 +263,9 @@ duk_context* matroska_js_interpreter_c::ms_setup()
 
     duk_push_c_function(ctx, js_execute_CommitChoices, 0);
     duk_put_global_string(ctx, CMD_MS_COMMIT_CHOICES.c_str());
+
+    duk_push_c_function(ctx, js_execute_SetChoiceText, 3);
+    duk_put_global_string(ctx, CMD_MS_SET_CHOICE_TEXT.c_str());
 
     duk_push_global_object(ctx);
     duk_push_pointer(ctx, this);

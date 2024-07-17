@@ -7,6 +7,7 @@
 #ifndef VLC_MKV_CHAPTER_COMMAND_MATROSKA_JS_HPP_
 #define VLC_MKV_CHAPTER_COMMAND_MATROSKA_JS_HPP_
 
+#include <optional>
 #include "chapter_command_script_common.hpp"
 
 typedef struct duk_hthread duk_context;
@@ -19,15 +20,42 @@ namespace mkv {
 class matroska_js_interpreter_c : public matroska_script_interpreter_common_c
 {
 private:
+
+    class choice_text : public std::string {
+            std::string lang ;
+        public:
+            choice_text(std::string text, std::string language)
+            :std::string(text), lang(language)
+            {}
+
+            std::string language() const
+            {
+                return this->lang;
+            }
+    };
+
+    struct chapter_choice{
+            std::optional <choice_text> text;
+            std::optional <std::string> choice_group;
+    };
+
+    using choice_uid=std::string;
+    std::map<choice_uid, chapter_choice> choice_map;
+
+
     bool gotoChapter(chapter_uid i_chapter_uid);
 
     //JavaScript access functions
     static duk_ret_t js_execute_GotoAndPlay(duk_context *ctx);
     static duk_ret_t js_execute_LogMsg(duk_context *ctx);
+    static duk_ret_t js_execute_AddChoice(duk_context *ctx);
+    static duk_ret_t js_execute_CommitChoices(duk_context *ctx);
 
     //Command executors
     bool execute_GotoAndPlay(const std::string &arg);
     bool execute_LogMsg(const std::string &arg);
+    bool execute_AddChoice(const std::string &choice_uid, const std::optional <std::string> &choice_group);
+    bool execute_CommitChoices();
 
     duk_context *ctx;
 
@@ -49,6 +77,8 @@ public:
     // MatroskaJS commands
     static const std::string CMD_MS_GOTO_AND_PLAY;
     static const std::string CMD_MS_LOG_MSG;
+    static const std::string CMD_MS_ADD_CHOICE;
+    static const std::string CMD_MS_COMMIT_CHOICES;
 
 };
 

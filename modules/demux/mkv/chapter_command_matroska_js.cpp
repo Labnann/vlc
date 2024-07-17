@@ -23,6 +23,8 @@ constexpr vlc_tick_t INTERPRETER_TIMEOUT = VLC_TICK_FROM_SEC(3);
 //MatroskaJS
 const std::string matroska_js_interpreter_c::CMD_MS_GOTO_AND_PLAY = "GotoAndPlay";
 const std::string matroska_js_interpreter_c::CMD_MS_LOG_MSG = "LogMsg";
+const std::string matroska_js_interpreter_c::CMD_MS_ADD_CHOICE = "AddChoice";
+const std::string matroska_js_interpreter_c::CMD_MS_COMMIT_CHOICES = "CommitChoices";
 
 static matroska_js_interpreter_c* receive_interpreter_object(duk_context *ctx)
 {
@@ -115,6 +117,87 @@ duk_ret_t matroska_js_interpreter_c::js_execute_LogMsg(duk_context *ctx)
 
 }
 
+
+/**
+ * execute_AddChoice:
+ * Handles Matroska Script AddChoice command. Which is to instruct
+ * the MKV player to add choices to the choises list that will be
+ * shown to the user later.
+ *
+ * Takes an arguement string containing,
+ * AddChoice command parameters:
+ *
+ * choice_uid           string: uid of the choice
+ * chapte_group         string: choice group (default: null)
+ */
+bool matroska_js_interpreter_c::execute_AddChoice(const std::string &choice_uid, const std::optional <std::string> &choice_group)
+{
+
+    chapter_choice choice = {
+        std::nullopt, choice_group
+    };
+
+    choice_map[choice_uid] = choice;
+
+    return true;
+}
+
+duk_ret_t matroska_js_interpreter_c::js_execute_AddChoice(duk_context *ctx)
+{
+    const char* choice_uid = duk_to_string(ctx, 0);
+    const char* group = duk_to_string(ctx, 1);
+
+    std::optional<std::string> group_processed;
+
+    if (strcmp(group, "undefined"))
+        group_processed = group;
+
+    auto interpretor = receive_interpreter_object(ctx);
+    interpretor->execute_AddChoice(choice_uid, group_processed);
+
+    return 0;
+}
+
+/**
+ * execute_CommitChoices():
+ * Handles Matroska Script CommitChoices command. Which is to instruct
+ * the MKV player to display the previously added choices.
+ */
+bool matroska_js_interpreter_c::execute_CommitChoices()
+{
+
+    if (choice_map.empty()){
+        vlc_debug(l, "No choices to process");
+        return false;
+    }
+
+
+
+    for (const auto & chapter_choice_pair : choice_map)
+    {
+        const auto & chapter_choice = chapter_choice_pair.second;
+        const choice_text text = chapter_choice.text.value_or(choice_text("unspecified", "unspecified"));
+        const std::string choice_group = chapter_choice.choice_group.value_or("Null");
+        const std::string choice_uid = chapter_choice_pair.first;
+
+        vlc_debug(l, "Displaying choice with uuid: %s, string: %s, group: %s, lang: %s ",
+                 choice_uid.c_str(), text.c_str(), choice_group.c_str(), text.language().c_str());
+    }
+
+    return true;
+
+}
+
+duk_ret_t matroska_js_interpreter_c::js_execute_CommitChoices(duk_context *ctx)
+{
+    auto interpretor = receive_interpreter_object(ctx);
+    interpretor->execute_CommitChoices();
+
+    return 0;
+}
+
+
+
 void matroska_js_interpreter_c::on_timeout()
 {
     vlc_error(l,"Script taking too long (%" PRId64 ") to execute, stopping", SEC_FROM_VLC_TICK(INTERPRETER_TIMEOUT));
@@ -138,6 +221,12 @@ duk_context* matroska_js_interpreter_c::ms_setup()
 
     duk_push_c_function(ctx, js_execute_LogMsg, 1);
     duk_put_global_string(ctx, CMD_MS_LOG_MSG.c_str());
+
+    duk_push_c_function(ctx, js_execute_AddChoice, 2);
+    duk_put_global_string(ctx, CMD_MS_ADD_CHOICE.c_str());
+
+    duk_push_c_function(ctx, js_execute_CommitChoices, 0);
+    duk_put_global_string(ctx, CMD_MS_COMMIT_CHOICES.c_str());
 
     duk_push_global_object(ctx);
     duk_push_pointer(ctx, this);

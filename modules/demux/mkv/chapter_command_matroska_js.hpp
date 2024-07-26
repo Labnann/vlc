@@ -38,6 +38,7 @@ private:
     static duk_ret_t js_execute_AddChoice(duk_context *ctx);
     static duk_ret_t js_execute_SetChoiceText(duk_context *ctx);
     static duk_ret_t js_execute_CommitChoices(duk_context *ctx);
+    static duk_ret_t js_execute_GetChoice(duk_context *ctx);
 
     //Command executors
     bool execute_GotoAndPlay(const std::string &arg);
@@ -45,6 +46,7 @@ private:
     bool execute_AddChoice(const std::string &choice_uid, const std::optional <std::string> &choice_group);
     bool execute_SetChoiceText(const std::string uid, const std::string text, const std::string lang);
     void execute_CommitChoices();
+    const std::optional<choice_uid> execute_GetChoice();
 
     duk_context *ctx;
 
@@ -69,6 +71,7 @@ public:
     static const char* CMD_MS_ADD_CHOICE;
     static const char* CMD_MS_COMMIT_CHOICES;
     static const char* CMD_MS_SET_CHOICE_TEXT;
+    static const char* CMD_MS_GET_CHOICE;
 };
 
 class matroska_js_codec_c : public matroska_script_codec_common_c

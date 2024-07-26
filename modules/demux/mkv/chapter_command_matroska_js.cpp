@@ -26,6 +26,7 @@ const std::string matroska_js_interpreter_c::CMD_MS_LOG_MSG = "LogMsg";
 const std::string matroska_js_interpreter_c::CMD_MS_ADD_CHOICE = "AddChoice";
 const std::string matroska_js_interpreter_c::CMD_MS_SET_CHOICE_TEXT = "SetChoiceText";
 const std::string matroska_js_interpreter_c::CMD_MS_COMMIT_CHOICES = "CommitChoices";
+const std::string matroska_js_interpreter_c::CMD_MS_GET_CHOICE = "GetChoice";
 
 static matroska_js_interpreter_c* receive_interpreter_object(duk_context *ctx)
 {
@@ -233,6 +234,44 @@ duk_ret_t matroska_js_interpreter_c::js_execute_SetChoiceText(duk_context *ctx)
 
 }
 
+/**
+ * execute_GetChoice:
+ *
+ * Handles MatroskaJS GetChoice command.
+ *
+ * Returns:
+ * chapter_uid  string: uid of the choice selected by the user
+ *
+ */
+
+const std::optional< matroska_js_interpreter_c::choice_uid > matroska_js_interpreter_c::execute_GetChoice()
+{
+    if (choice_map.empty()) return std::nullopt;
+
+    int selection = 2; // TODO: Implement a real selection
+    int i = 0;
+
+    for (const auto & chapter_choice_pair : choice_map)
+    {
+        if ( i == selection ) return chapter_choice_pair.first;
+        i++;
+    }
+
+    return std::nullopt;
+}
+
+duk_ret_t matroska_js_interpreter_c::js_execute_GetChoice(duk_context *ctx)
+{
+    auto interpretor = receive_interpreter_object(ctx);
+
+    const std::optional<choice_uid> selected_uid = interpretor->execute_GetChoice();
+    if (selected_uid == std::nullopt) duk_push_undefined(ctx);
+    else duk_push_string(ctx, selected_uid->c_str());
+
+    //Return Stack Top
+    return 1;
+}
+
 
 void matroska_js_interpreter_c::on_timeout()
 {
@@ -266,6 +305,9 @@ duk_context* matroska_js_interpreter_c::ms_setup()
 
     duk_push_c_function(ctx, js_execute_SetChoiceText, 3);
     duk_put_global_string(ctx, CMD_MS_SET_CHOICE_TEXT.c_str());
+
+    duk_push_c_function(ctx, js_execute_GetChoice, 0);
+    duk_put_global_string(ctx, CMD_MS_GET_CHOICE.c_str());
 
     duk_push_global_object(ctx);
     duk_push_pointer(ctx, this);

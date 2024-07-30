@@ -24,6 +24,8 @@ public:
 
     // DVD command IDs
     virtual bool Interpret( const binary * p_command, size_t i_size ) = 0;
+    virtual void handleEntry() {return;};
+    virtual void handleLeave() {return;};
 
 protected:
     struct vlc_logger *l;

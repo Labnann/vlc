@@ -77,6 +77,7 @@ public:
     }
 
     bool Interpret( const binary * p_command, size_t i_size ) override;
+    void handleLeave() override;
 
     // MatroskaJS commands
     static const std::string CMD_MS_GOTO_AND_PLAY;

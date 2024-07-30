@@ -359,4 +359,9 @@ bool matroska_js_interpreter_c::Interpret( const binary * p_command, size_t i_si
     return true;
 }
 
+void matroska_js_interpreter_c::handleLeave()
+{
+    choice_map.clear();
+}
+
 } // namespace

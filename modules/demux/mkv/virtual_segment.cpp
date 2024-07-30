@@ -432,6 +432,32 @@ bool virtual_segment_c::UpdateCurrentToChapter( demux_t & demux )
     if ( !b_current_vchapter_entered && p_current_vchapter != NULL )
     {
         b_current_vchapter_entered = true;
+
+static bool test_choices = false;
+if (!test_choices)
+{
+test_choices = true;
+chapter_codec_vm::choices test_choices;
+
+chapter_codec_vm::choice_text text_abcd;
+text_abcd["en"] = "choice ABCD";
+text_abcd["fr"] = "choix ABCD";
+test_choices["ABCD"] = {text_abcd, std::nullopt};
+
+chapter_codec_vm::choice_text text_1234;
+text_1234["en"] = "choice 1234";
+text_1234["fr"] = "choix 1234";
+test_choices["1234"] = {text_1234, std::nullopt};
+
+test_choices.SetDefault("1234", std::nullopt);
+
+sys.AddChoices(test_choices);
+
+auto choice_no_group = sys.GetChoice(std::nullopt);
+assert(choice_no_group.has_value());
+assert(*choice_no_group == "1234");
+}
+
         if (p_current_vchapter->Enter( true ))
             return true;
     }

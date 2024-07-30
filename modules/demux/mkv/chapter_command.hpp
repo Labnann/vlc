@@ -55,7 +55,7 @@ public:
 
     struct chapter_choice
     {
-        choice_text text_variants;
+        choice_text per_language_text;
         choice_group group;
     };
 

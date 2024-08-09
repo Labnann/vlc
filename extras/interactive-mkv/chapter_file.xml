@@ -34,6 +34,7 @@
             LogMsg("Finished AddChoice");
             SetChoiceText("c6", "Hello Choice 6!", "en");
             SetChoiceText("c2g", "Hello Choice 2!", "en");
+            SetChoiceDefault("c2g", "group1");
             LogMsg("Finished SetChoiceText");
             CommitChoices();
             LogMsg("Finsihed CommitChoices");
@@ -48,8 +49,7 @@
           <ChapterProcessData format="ascii">
             LogMsg("Reading Choice....");
             var choice = GetChoice();
-            LogMsg("Selected choice: ");
-            LogMsg(choice);
+            LogMsg("Selected choice: "+choice);
             if (choice === "c3g") GotoAndPlay("8931792216749359896");
             </ChapterProcessData>
         </ChapterProcessCommand>

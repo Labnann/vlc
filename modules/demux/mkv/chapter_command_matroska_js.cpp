@@ -63,7 +63,7 @@ bool matroska_js_interpreter_c:: gotoChapter(chapter_uid i_chapter_uid)
  * Handles Matroska Script GotoAndPlay command by jumping to the
  * designated chapter.
  *
- * Takes an arguement string containing,
+ * Takes an argument string containing,
  * GotoAndPlay Command Parameter:
  *
  * chapter_uid      string: The goto chapter uid.
@@ -83,7 +83,7 @@ duk_ret_t matroska_js_interpreter_c::js_execute_GotoAndPlay(duk_context *ctx)
 
     if (!duk_is_string(ctx, 0))
     {
-        vlc_debug(interpretor->l, "%s: First arguement must be a string", CMD_MS_GOTO_AND_PLAY);
+        vlc_debug(interpretor->l, "%s: First argument must be a string", CMD_MS_GOTO_AND_PLAY);
         return DUK_RET_TYPE_ERROR;
     }
 
@@ -100,7 +100,7 @@ duk_ret_t matroska_js_interpreter_c::js_execute_GotoAndPlay(duk_context *ctx)
  * Handles Matroska Script LogMsg command by logging the passed
  * parameter.
  *
- * Takes an arguement string containing,
+ * Takes an argument string containing,
  * LogMsg Command Parameter:
  *
  * arg      string: The string to be logged.
@@ -118,7 +118,7 @@ duk_ret_t matroska_js_interpreter_c::js_execute_LogMsg(duk_context *ctx)
 
     if (!duk_is_string(ctx, 0))
     {
-        vlc_debug(interpretor->l, "%s: First arguement must be a string", CMD_MS_LOG_MSG);
+        vlc_debug(interpretor->l, "%s: First argument must be a string", CMD_MS_LOG_MSG);
         return DUK_RET_TYPE_ERROR;
     }
 
@@ -135,7 +135,7 @@ duk_ret_t matroska_js_interpreter_c::js_execute_LogMsg(duk_context *ctx)
  * the MKV player to add choices to the choises list that will be
  * shown to the user later.
  *
- * Takes an arguement string containing,
+ * Takes an argument string containing,
  * AddChoice command parameters:
  *
  * choice_uid           string: uid of the choice
@@ -160,7 +160,7 @@ duk_ret_t matroska_js_interpreter_c::js_execute_AddChoice(duk_context *ctx)
 
     if (!duk_is_string(ctx, 0))
     {
-        vlc_debug(interpretor->l, "%s: First arguement must be a string", CMD_MS_ADD_CHOICE);
+        vlc_debug(interpretor->l, "%s: First argument must be a string", CMD_MS_ADD_CHOICE);
         return DUK_RET_TYPE_ERROR;
     }
 
@@ -250,19 +250,19 @@ duk_ret_t matroska_js_interpreter_c::js_execute_SetChoiceText(duk_context *ctx)
 
     if (!duk_is_string(ctx, 0))
     {
-        vlc_debug(interpretor->l, "%s: First arguement must be a string", CMD_MS_SET_CHOICE_TEXT);
+        vlc_debug(interpretor->l, "%s: First argument must be a string", CMD_MS_SET_CHOICE_TEXT);
         return DUK_RET_TYPE_ERROR;
     }
 
     if (!duk_is_string(ctx, 1))
     {
-        vlc_debug(interpretor->l, "%s: second arguement must be a string", CMD_MS_SET_CHOICE_TEXT);
+        vlc_debug(interpretor->l, "%s: second argument must be a string", CMD_MS_SET_CHOICE_TEXT);
         return DUK_RET_TYPE_ERROR;
     }
 
     if (!duk_is_string(ctx, 2))
     {
-        vlc_debug(interpretor->l, "%s: third arguement must be a string", CMD_MS_SET_CHOICE_TEXT);
+        vlc_debug(interpretor->l, "%s: third argument must be a string", CMD_MS_SET_CHOICE_TEXT);
         return DUK_RET_TYPE_ERROR;
     }
 
@@ -332,7 +332,7 @@ duk_ret_t matroska_js_interpreter_c::js_execute_GetChoice(duk_context *ctx)
         group = duk_to_string(ctx, 0);
     else
     {
-        vlc_debug(interpretor->l, "%s: First arguement must be a string", CMD_MS_GET_CHOICE);
+        vlc_debug(interpretor->l, "%s: First argument must be a string", CMD_MS_GET_CHOICE);
         return DUK_RET_TYPE_ERROR;
     }
 

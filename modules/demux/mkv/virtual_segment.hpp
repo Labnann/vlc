@@ -150,10 +150,23 @@ public:
 
     bool UpdateCurrentToChapter( demux_t & demux );
     bool Seek( demux_t & demuxer, vlc_tick_t i_mk_date, virtual_chapter_c *p_vchapter, bool b_precise = true );
+
+    void AddChoices( const chapter_codec_vm::choices & );
+    std::optional<chapter_codec_vm::choice_uid> GetChoice( const chapter_codec_vm::choice_group & ) const;
+
 private:
     void KeepTrackSelection( const matroska_segment_c & old, const matroska_segment_c & next );
 
     virtual_chapter_c               *p_current_vchapter = nullptr;
+
+    void UpdateChoices();
+    static void UpdateChoice(subpicture_t *,
+                const video_format_t *prev_src, const video_format_t *p_fmt_src,
+                const video_format_t *prev_dst, const video_format_t *p_fmt_dst,
+                vlc_tick_t);
+
+    chapter_codec_vm::choices       chapter_choices;
+    bool                            choices_changed = false;
 };
 
 } // namespace

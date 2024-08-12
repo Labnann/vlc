@@ -164,7 +164,6 @@ private:
     std::unique_ptr<dvd_command_interpretor_c> dvd_interpretor; // protected by lock_demuxer
     std::unique_ptr<matroska_script_interpretor_c> ms_interpreter;
     std::unique_ptr<matroska_js_interpreter_c> matroska_js_interpreter;
-    chapter_codec_vm::choices         chapter_choices;
 };
 
 } // namespace

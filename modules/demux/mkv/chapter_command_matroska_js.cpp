@@ -439,4 +439,27 @@ bool matroska_js_interpreter_c::Interpret( const binary * p_command, size_t i_si
     return true;
 }
 
+void matroska_js_interpreter_c::HandleKeyEvent(NavivationKey key)
+{
+    vlc_info(l, "Keyevent occured!");
+
+    switch (key) {
+        case LEFT:
+            vlc_info(l, "LEFT Keyevent occured!");
+        case RIGHT:
+            vlc_info(l, "RIGHT Keyevent occured!");
+        case UP:
+            vlc_info(l, "UP Keyevent occured!");
+        case DOWN:
+            vlc_info(l, "DOWN Keyevent occured!");
+        case OK:
+            vlc_info(l, "OK Keyevent occured!");
+        case MENU:
+            vlc_info(l, "MENU Keyevent occured!");
+        case POPUP:
+            vlc_info(l, "POPUP Keyevent occured!");
+    }
+
+}
+
 } // namespace

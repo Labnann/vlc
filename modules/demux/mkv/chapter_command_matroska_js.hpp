@@ -63,6 +63,8 @@ public:
 
     bool Interpret( const binary * p_command, size_t i_size ) override;
 
+    void HandleKeyEvent(NavivationKey key);
+
     // MatroskaJS commands
     static const char* CMD_MS_GOTO_AND_PLAY;
     static const char* CMD_MS_LOG_MSG;

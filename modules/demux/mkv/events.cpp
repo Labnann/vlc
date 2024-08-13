@@ -179,12 +179,21 @@ void event_thread_t::HandleKeyEvent( NavivationKey key )
 
     vlc_mutex_locker demux_lock ( &p_sys->lock_demuxer );
 
-    auto interpretor = p_sys->GetDVDInterpretor();
-    if (!interpretor)
+    printf("Handling Key Event\n");
+
+    auto dvd_interpretor = p_sys->GetDVDInterpretor();
+    if (!dvd_interpretor)
         return;
 
+    dvd_interpretor->HandleKeyEvent( key );
+
+    auto mjs_interpreter = p_sys->GetMatroskaJSInterpreter();
+    if (!mjs_interpreter)
+        return;
+
+    mjs_interpreter->HandleKeyEvent( key );
+
     // process the button action
-    interpretor->HandleKeyEvent( key );
 }
 
 void event_thread_t::HandleMouseEvent( EventInfo const& event )

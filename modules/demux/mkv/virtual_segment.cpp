@@ -24,7 +24,6 @@
 
 #include "virtual_segment.hpp"
 
-#include <vlc_subpicture.h>
 
 #include <new>
 
@@ -439,6 +438,7 @@ void virtual_segment_c::UpdateChoice(subpicture_t *p_subpic,
                 const video_format_t *prev_dst, const video_format_t *p_fmt_dst,
                 vlc_tick_t)
 {
+    printf("UpdateChoice is called\n");
     // TODO reposition and recolor the regions
     virtual_segment_c *me = static_cast<virtual_segment_c*>(p_subpic->updater.sys);
 
@@ -472,6 +472,9 @@ void virtual_segment_c::UpdateChoice(subpicture_t *p_subpic,
 
     // FIXME fake selected
     const unsigned selected = 1;
+    if (me->palette == nullptr)
+        me->palette = new choice_palette(p_subpic, button_height, button_width);
+/*
 
     video_palette_t button_bg_palette;
     button_bg_palette.palette[0][0] = 0x10; // R
@@ -489,14 +492,17 @@ void virtual_segment_c::UpdateChoice(subpicture_t *p_subpic,
     bg_fmt.i_sar_num        = 1;
     bg_fmt.i_sar_den        = 1;
     bg_fmt.p_palette        = &button_bg_palette;
-
+*/
     unsigned i = 0;
     for (auto & choice : me->chapter_choices)
     {
         if (choice.second.per_language_text.empty())
             continue;
-        const auto & txt = *choice.second.per_language_text.cbegin();
-
+        const auto txt = *choice.second.per_language_text.cbegin();
+        choice_button *btn = new choice_button(me->palette, txt.second.c_str() ,i);
+        me->choice_buttons.push_back(btn);
+        i++;
+        /*
         subpicture_region_t *button_bg = subpicture_region_New(&bg_fmt);
         memset(button_bg->p_picture->p[0].p_pixels, 0, button_bg->p_picture->p[0].i_pitch * button_bg->p_picture->p[0].i_visible_lines);
         button_bg->i_x = button_width * i;
@@ -522,11 +528,13 @@ void virtual_segment_c::UpdateChoice(subpicture_t *p_subpic,
         button_spu->i_align = SUBPICTURE_ALIGN_BOTTOM | SUBPICTURE_ALIGN_LEFT;
         vlc_spu_regions_push(&p_subpic->regions, button_spu);
         i++;
+    */
     }
 }
 
 void virtual_segment_c::UpdateChoices()
 {
+    printf("UpdateChoicessss is called\n");
     if (!choices_changed)
         return;
 
@@ -579,6 +587,9 @@ void virtual_segment_c::UpdateChoices()
     // FIXME fake selected
     const unsigned selected = 1;
 
+    if (palette == nullptr)
+        palette = new choice_palette(subpic, button_height, button_width);
+/*
     video_palette_t button_bg_palette;
     button_bg_palette.palette[0][0] = 0x10; // R
     button_bg_palette.palette[0][1] = 0x10; // G
@@ -595,13 +606,18 @@ void virtual_segment_c::UpdateChoices()
     bg_fmt.i_sar_num        = 1;
     bg_fmt.i_sar_den        = 1;
     bg_fmt.p_palette        = &button_bg_palette;
+    */
 
     unsigned i = 0;
     for (auto & choice : chapter_choices)
     {
         if (choice.second.per_language_text.empty())
             continue;
-        const auto & txt = *choice.second.per_language_text.cbegin();
+        const auto txt = *choice.second.per_language_text.cbegin();
+        choice_button *btn = new choice_button(palette, txt.second.c_str() ,i);
+        choice_buttons.push_back(btn);
+        i++;
+/*
 
         subpicture_region_t *button_bg = subpicture_region_New(&bg_fmt);
         memset(button_bg->p_picture->p[0].p_pixels, 0, button_bg->p_picture->p[0].i_pitch * button_bg->p_picture->p[0].i_visible_lines);
@@ -628,8 +644,9 @@ void virtual_segment_c::UpdateChoices()
         button_spu->i_align = SUBPICTURE_ALIGN_BOTTOM | SUBPICTURE_ALIGN_LEFT;
         vlc_spu_regions_push(&subpic->regions, button_spu);
         i++;
+  */
     }
-    size_t channel_id; // TODO keep for removal
+  size_t channel_id; // TODO keep for removal
 
     es_out_Control( seg->sys.demuxer.out, ES_OUT_VOUT_ADD_OVERLAY, video_track->p_es, subpic, &channel_id );
     // msg_Dbg( &seg->sys.demuxer, "Got Overlay channel %zu", channel_id );

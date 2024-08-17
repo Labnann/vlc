@@ -30,7 +30,116 @@
 #include "matroska_segment.hpp"
 #include "chapters.hpp"
 
+#include <vlc_subpicture.h>
+
 namespace mkv {
+
+class mouse_operation {
+public:
+    virtual void executeOperation(){};
+};
+
+
+class mouse_event_handler {
+    std::vector<mouse_operation> operations;
+
+    void addOnMousePressedOperation(mouse_operation op) {
+        operations.push_back(op);
+    }
+
+    void executeAll() {
+        for (mouse_operation op : operations) {
+            op.executeOperation();
+        }
+    }
+
+};
+
+
+class choice_palette
+{
+public:
+        video_palette_t button_bg_palette;
+        video_format_t bg_fmt;
+
+        int width;
+        int height;
+        int selected;
+
+        subpicture_t * subpic;
+
+
+
+        choice_palette(subpicture_t *subpicture ,unsigned button_height, unsigned button_width)
+        {
+            width = button_width;
+            height = button_height;
+            subpic = subpicture;
+
+
+            button_bg_palette.palette[0][0] = 0x10; // R
+            button_bg_palette.palette[0][1] = 0x10; // G
+            button_bg_palette.palette[0][2] = 0x10; // B
+            button_bg_palette.palette[0][3] = 0x00; // A
+            button_bg_palette.i_entries = 1;
+
+            video_format_Init(&bg_fmt, VLC_CODEC_RGBP);
+            bg_fmt.i_width          =
+                bg_fmt.i_visible_width  = button_width;
+            bg_fmt.i_height         =
+                bg_fmt.i_visible_height = button_height;
+            bg_fmt.i_sar_num        = 1;
+            bg_fmt.i_sar_den        = 1;
+            bg_fmt.p_palette        = &button_bg_palette;
+
+
+        }
+
+
+};
+
+class choice_button
+{
+
+    subpicture_region_t *button_bg;
+    int state_selected = 0;
+    
+public:
+    choice_button(choice_palette *palette, const char* txt, unsigned i)
+    {
+            button_bg = subpicture_region_New(&palette->bg_fmt);
+            memset(button_bg->p_picture->p[0].p_pixels, 0, button_bg->p_picture->p[0].i_pitch * button_bg->p_picture->p[0].i_visible_lines);
+
+            button_bg->i_x = palette->width* i;
+            button_bg->i_y = 0;
+            button_bg->i_align = SUBPICTURE_ALIGN_BOTTOM | SUBPICTURE_ALIGN_LEFT;
+
+            char show[200];
+            sprintf(show, "Just showing: %d %d", palette->width, i);
+            txt = show;
+
+            auto * button_spu = subpicture_region_NewText();
+            button_spu->p_text = text_segment_New(txt);
+            button_spu->p_text->style = text_style_Create( STYLE_NO_DEFAULTS );
+            button_spu->p_text->style->i_font_color = 0xFFFFFF;
+            button_spu->p_text->style->i_features |= STYLE_HAS_FONT_COLOR;
+            if (i==1)
+            {
+                button_spu->p_text->style->i_outline_color = 0xf48b00;
+                button_spu->p_text->style->i_outline_width = palette->width/ 30;
+                button_spu->p_text->style->i_features |= STYLE_HAS_OUTLINE_COLOR;
+            }
+            button_spu->i_max_width = palette->width;
+            button_spu->i_max_height = palette->height;
+            button_spu->i_x = palette->height* i;
+            button_spu->i_y = 0;
+            button_spu->i_align = SUBPICTURE_ALIGN_BOTTOM | SUBPICTURE_ALIGN_LEFT;
+            vlc_spu_regions_push(&palette->subpic->regions, button_spu);
+            i++;
+
+    }
+
+};
 
 /* virtual classes don't own anything but virtual elements so they shouldn't have to delete anything */
 
@@ -167,6 +276,8 @@ private:
 
     chapter_codec_vm::choices       chapter_choices;
     bool                            choices_changed = false;
+    std::vector<choice_button*> choice_buttons;
+    choice_palette *palette = nullptr;
 };
 
 } // namespace

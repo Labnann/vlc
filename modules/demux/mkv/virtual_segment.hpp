@@ -76,7 +76,6 @@ public:
             height = button_height;
             subpic = subpicture;
 
-
             button_bg_palette.palette[0][0] = 0x10; // R
             button_bg_palette.palette[0][1] = 0x10; // G
             button_bg_palette.palette[0][2] = 0x10; // B
@@ -85,25 +84,20 @@ public:
 
             video_format_Init(&bg_fmt, VLC_CODEC_RGBP);
             bg_fmt.i_width          =
-                bg_fmt.i_visible_width  = button_width;
+            bg_fmt.i_visible_width  = width;
             bg_fmt.i_height         =
-                bg_fmt.i_visible_height = button_height;
+            bg_fmt.i_visible_height = height;
             bg_fmt.i_sar_num        = 1;
             bg_fmt.i_sar_den        = 1;
             bg_fmt.p_palette        = &button_bg_palette;
-
-
         }
-
-
 };
 
 class choice_button
 {
-
     subpicture_region_t *button_bg;
     int state_selected = 0;
-    
+
 public:
     choice_button(choice_palette *palette, const char* txt, unsigned i)
     {
@@ -113,9 +107,10 @@ public:
             button_bg->i_x = palette->width* i;
             button_bg->i_y = 0;
             button_bg->i_align = SUBPICTURE_ALIGN_BOTTOM | SUBPICTURE_ALIGN_LEFT;
+            vlc_spu_regions_push(&palette->subpic->regions, button_bg);
 
             char show[200];
-            sprintf(show, "Just showing: %d %d", palette->width, i);
+            sprintf(show, "w: %d, h: %d:: %s", palette->width, i, txt);
             txt = show;
 
             auto * button_spu = subpicture_region_NewText();
@@ -131,12 +126,10 @@ public:
             }
             button_spu->i_max_width = palette->width;
             button_spu->i_max_height = palette->height;
-            button_spu->i_x = palette->height* i;
+            button_spu->i_x = palette->width* i;
             button_spu->i_y = 0;
             button_spu->i_align = SUBPICTURE_ALIGN_BOTTOM | SUBPICTURE_ALIGN_LEFT;
             vlc_spu_regions_push(&palette->subpic->regions, button_spu);
-            i++;
-
     }
 
 };
@@ -269,10 +262,6 @@ private:
     virtual_chapter_c               *p_current_vchapter = nullptr;
 
     void UpdateChoices();
-    static void UpdateChoice(subpicture_t *,
-                const video_format_t *prev_src, const video_format_t *p_fmt_src,
-                const video_format_t *prev_dst, const video_format_t *p_fmt_dst,
-                vlc_tick_t);
 
     chapter_codec_vm::choices       chapter_choices;
     bool                            choices_changed = false;

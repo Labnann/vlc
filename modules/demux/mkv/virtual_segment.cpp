@@ -433,104 +433,6 @@ std::optional<chapter_codec_vm::choice_uid> virtual_segment_c::GetChoice( const 
     return chapter_choices.GetSelected( group );
 }
 
-void virtual_segment_c::UpdateChoice(subpicture_t *p_subpic,
-                const video_format_t *prev_src, const video_format_t *p_fmt_src,
-                const video_format_t *prev_dst, const video_format_t *p_fmt_dst,
-                vlc_tick_t)
-{
-    printf("UpdateChoice is called\n");
-    // TODO reposition and recolor the regions
-    virtual_segment_c *me = static_cast<virtual_segment_c*>(p_subpic->updater.sys);
-
-    unsigned buttons = 0;
-    for (auto & choice : me->chapter_choices)
-    {
-        if (choice.second.per_language_text.empty())
-            continue;
-        buttons++;
-    }
-    assert(buttons != 0);
-
-    auto seg = me->CurrentSegment();
-    if (unlikely(!seg))
-        return;
-
-    mkv_track_t *video_track = nullptr;
-    for (const auto & it : seg->tracks)
-    {
-        const auto &track = it.second;
-        if( track->fmt.i_cat == VIDEO_ES && track->b_default && track->p_es )
-        {
-            video_track = &(*track);
-            break;
-        }
-    }
-    assert(video_track != nullptr);
-
-    const unsigned button_width = video_track->fmt.video.i_visible_width / buttons;
-    const unsigned button_height =video_track->fmt.video.i_visible_height / 10;
-
-    // FIXME fake selected
-    const unsigned selected = 1;
-    if (me->palette == nullptr)
-        me->palette = new choice_palette(p_subpic, button_height, button_width);
-/*
-
-    video_palette_t button_bg_palette;
-    button_bg_palette.palette[0][0] = 0x10; // R
-    button_bg_palette.palette[0][1] = 0x10; // G
-    button_bg_palette.palette[0][2] = 0x10; // B
-    button_bg_palette.palette[0][3] = 0x00; // A
-    button_bg_palette.i_entries = 1;
-
-    video_format_t bg_fmt;
-    video_format_Init(&bg_fmt, VLC_CODEC_RGBP);
-    bg_fmt.i_width          =
-    bg_fmt.i_visible_width  = button_width;
-    bg_fmt.i_height         =
-    bg_fmt.i_visible_height = button_height;
-    bg_fmt.i_sar_num        = 1;
-    bg_fmt.i_sar_den        = 1;
-    bg_fmt.p_palette        = &button_bg_palette;
-*/
-    unsigned i = 0;
-    for (auto & choice : me->chapter_choices)
-    {
-        if (choice.second.per_language_text.empty())
-            continue;
-        const auto txt = *choice.second.per_language_text.cbegin();
-        choice_button *btn = new choice_button(me->palette, txt.second.c_str() ,i);
-        me->choice_buttons.push_back(btn);
-        i++;
-        /*
-        subpicture_region_t *button_bg = subpicture_region_New(&bg_fmt);
-        memset(button_bg->p_picture->p[0].p_pixels, 0, button_bg->p_picture->p[0].i_pitch * button_bg->p_picture->p[0].i_visible_lines);
-        button_bg->i_x = button_width * i;
-        button_bg->i_y = 0;
-        button_bg->i_align = SUBPICTURE_ALIGN_BOTTOM | SUBPICTURE_ALIGN_LEFT;
-        vlc_spu_regions_push(&p_subpic->regions, button_bg);
-
-        auto * button_spu = subpicture_region_NewText();
-        button_spu->p_text = text_segment_New( txt.second.c_str() );
-        button_spu->p_text->style = text_style_Create( STYLE_NO_DEFAULTS );
-        button_spu->p_text->style->i_font_color = 0xFFFFFF;
-        button_spu->p_text->style->i_features |= STYLE_HAS_FONT_COLOR;
-        if (i == selected)
-        {
-            button_spu->p_text->style->i_outline_color = 0xf48b00;
-            button_spu->p_text->style->i_outline_width = button_width / 30;
-            button_spu->p_text->style->i_features |= STYLE_HAS_OUTLINE_COLOR;
-        }
-        button_spu->i_max_width = button_width;
-        button_spu->i_max_height = button_height;
-        button_spu->i_x = button_width * i;
-        button_spu->i_y = 0;
-        button_spu->i_align = SUBPICTURE_ALIGN_BOTTOM | SUBPICTURE_ALIGN_LEFT;
-        vlc_spu_regions_push(&p_subpic->regions, button_spu);
-        i++;
-    */
-    }
-}
 
 void virtual_segment_c::UpdateChoices()
 {
@@ -566,11 +468,6 @@ void virtual_segment_c::UpdateChoices()
     }
     if (!buttons)
         return;
-
-    static const struct vlc_spu_updater_ops spu_ops =
-    {
-        UpdateChoice, nullptr
-    };
 
     subpicture_updater_t updater = {
         .sys = this,
@@ -617,34 +514,6 @@ void virtual_segment_c::UpdateChoices()
         choice_button *btn = new choice_button(palette, txt.second.c_str() ,i);
         choice_buttons.push_back(btn);
         i++;
-/*
-
-        subpicture_region_t *button_bg = subpicture_region_New(&bg_fmt);
-        memset(button_bg->p_picture->p[0].p_pixels, 0, button_bg->p_picture->p[0].i_pitch * button_bg->p_picture->p[0].i_visible_lines);
-        button_bg->i_x = button_width * i;
-        button_bg->i_y = 0;
-        button_bg->i_align = SUBPICTURE_ALIGN_BOTTOM | SUBPICTURE_ALIGN_LEFT;
-        vlc_spu_regions_push(&subpic->regions, button_bg);
-
-        auto * button_spu = subpicture_region_NewText();
-        button_spu->p_text = text_segment_New( txt.second.c_str() );
-        button_spu->p_text->style = text_style_Create( STYLE_NO_DEFAULTS );
-        button_spu->p_text->style->i_font_color = 0xFFFFFF;
-        button_spu->p_text->style->i_features |= STYLE_HAS_FONT_COLOR;
-        if (i == selected)
-        {
-            button_spu->p_text->style->i_outline_color = 0xf48b00;
-            button_spu->p_text->style->i_outline_width = button_width / 30;
-            button_spu->p_text->style->i_features |= STYLE_HAS_OUTLINE_COLOR;
-        }
-        button_spu->i_max_width = button_width;
-        button_spu->i_max_height = button_height;
-        button_spu->i_x = button_width * i;
-        button_spu->i_y = 0;
-        button_spu->i_align = SUBPICTURE_ALIGN_BOTTOM | SUBPICTURE_ALIGN_LEFT;
-        vlc_spu_regions_push(&subpic->regions, button_spu);
-        i++;
-  */
     }
   size_t channel_id; // TODO keep for removal
 

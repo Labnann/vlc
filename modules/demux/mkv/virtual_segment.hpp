@@ -163,10 +163,12 @@ public:
     void do_on_mouse_over() override
     {
             printf("Overing over the button!\n");
+            //TODO: Actually change the color
     }
 
     choice_button(choice_palette *palette, const char* txt, unsigned i)
     {
+        //TODO: Move this into update_button function or something
             button_bg = subpicture_region_New(&palette->bg_fmt);
             memset(button_bg->p_picture->p[0].p_pixels, 0, button_bg->p_picture->p[0].i_pitch * button_bg->p_picture->p[0].i_visible_lines);
 

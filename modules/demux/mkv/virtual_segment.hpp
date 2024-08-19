@@ -47,37 +47,37 @@ public:
 
 
 class mouse_event_handler {
-    std::vector<mouse_operable> operations;
+    std::vector<mouse_operable*> operations;
 
-    bool check_inside(mouse_operable &op, unsigned x, unsigned y) {
-            if ( x < op.get_x_start() )
+    bool check_inside(mouse_operable *op, unsigned x, unsigned y) {
+            if ( x < op->get_x_start() )
                 return false;
-            if ( y < op.get_y_start() )
+            if ( y < op->get_y_start() )
                 return false;
-            if ( x > op.get_x_end() )
+            if ( x > op->get_x_end() )
                 return false;
-            if ( y > op.get_y_end() )
+            if ( y > op->get_y_end() )
                 return false;
 
             return true;
     }
 
 public:
-    void addOnMousePressedOperation(mouse_operable op) {
+    void addOnMousePressedOperation(mouse_operable *op) {
         operations.push_back(op);
     }
 
     void executeOnMousePressed(unsigned x, unsigned y) {
-        for ( mouse_operable &op : operations) {
+        for ( mouse_operable *op : operations) {
             if (check_inside(op, x, y))
-                op.do_on_mouse_pressed();
+                op->do_on_mouse_pressed();
         }
     }
 
     void executeOnMouseOver(unsigned x, unsigned y) {
-        for ( mouse_operable &op : operations) {
+        for ( mouse_operable *op : operations) {
             if (check_inside(op, x, y))
-                op.do_on_mouse_over();
+                op->do_on_mouse_over();
         }
      }
 };

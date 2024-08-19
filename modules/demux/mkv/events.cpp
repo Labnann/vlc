@@ -191,17 +191,14 @@ void event_thread_t::HandleMouseEvent( EventInfo const& event )
 {
     int x = event.mouse.state_new.i_x;
     int y = event.mouse.state_new.i_y;
-    printf("mouse (%d, %d)", x, y);
 
     if( vlc_mouse_HasPressed( &event.mouse.state_old, &event.mouse.state_new,
                               MOUSE_BUTTON_LEFT ) )
     {
-        printf("pressed \n");
         HandleMousePressed( (unsigned)x, (unsigned)y );
     }
     else if( vlc_mouse_HasMoved( &event.mouse.state_old, &event.mouse.state_new ) )
     {
-        printf("moved \n");
 //                dvdnav_mouse_select( NULL, pci, x, y );
     }
 }
@@ -232,11 +229,13 @@ void event_thread_t::HandleMousePressed( unsigned x, unsigned y )
 
     vlc_mutex_locker demux_lock ( &p_sys->lock_demuxer );
 
-    auto interpretor = p_sys->GetDVDInterpretor();
-    if (!interpretor)
-        return;
-
-    interpretor->HandleMousePressed( x, y );
+    auto dvd_interpretor = p_sys->GetDVDInterpretor();
+    if (dvd_interpretor)
+        dvd_interpretor->HandleMousePressed( x, y );
+    
+    auto mjs_interpretor = p_sys->GetMatroskaJSInterpreter();
+    if (mjs_interpretor)
+        mjs_interpretor->HandleMousePressed( x, y );
 }
 
 void event_thread_t::SetHighlight( vlc_spu_highlight_t & spu_hl )

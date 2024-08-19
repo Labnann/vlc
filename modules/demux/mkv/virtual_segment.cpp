@@ -428,6 +428,14 @@ void virtual_segment_c::AddChoices( const chapter_codec_vm::choices & choices )
     choices_changed = true; // handled indirectly as it may take some time and the JS call has limited time
 }
 
+void virtual_segment_c::HandleMouseClick (unsigned x, unsigned y)
+{
+    printf("-------------A--CLICKED----------------\n");
+    if (palette == NULL) 
+        return;
+    palette->try_mouse_click(x,y);
+}
+
 std::optional<chapter_codec_vm::choice_uid> virtual_segment_c::GetChoice( const chapter_codec_vm::choice_group & group ) const
 {
     return chapter_choices.GetSelected( group );
@@ -478,14 +486,14 @@ void virtual_segment_c::UpdateChoices()
     subpic->i_original_picture_height = video_track->fmt.video.i_visible_height;
     subpic->i_original_picture_width = video_track->fmt.video.i_visible_width;
 
-    const unsigned button_width = video_track->fmt.video.i_visible_width / buttons;
-    const unsigned button_height =video_track->fmt.video.i_visible_height / 10;
+    const unsigned video_width = video_track->fmt.video.i_visible_width;
+    const unsigned video_height =video_track->fmt.video.i_visible_height;
 
     // FIXME fake selected
     const unsigned selected = 1;
 
     if (palette == nullptr)
-        palette = new choice_palette(subpic, button_height, button_width);
+        palette = new choice_palette(subpic, video_height, video_width, buttons);
 /*
     video_palette_t button_bg_palette;
     button_bg_palette.palette[0][0] = 0x10; // R
@@ -506,16 +514,19 @@ void virtual_segment_c::UpdateChoices()
     */
 
     unsigned i = 0;
+
     for (auto & choice : chapter_choices)
     {
         if (choice.second.per_language_text.empty())
             continue;
         const auto txt = *choice.second.per_language_text.cbegin();
         choice_button *btn = new choice_button(palette, txt.second.c_str() ,i);
-        choice_buttons.push_back(btn);
+        btn->update();
+        palette->add_button(btn);
         i++;
     }
-  size_t channel_id; // TODO keep for removal
+
+    size_t channel_id; // TODO keep for removal
 
     es_out_Control( seg->sys.demuxer.out, ES_OUT_VOUT_ADD_OVERLAY, video_track->p_es, subpic, &channel_id );
     // msg_Dbg( &seg->sys.demuxer, "Got Overlay channel %zu", channel_id );

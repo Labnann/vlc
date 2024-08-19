@@ -47,41 +47,61 @@ public:
 
 
 class mouse_event_handler {
-    std::vector<mouse_operable*> operations;
+    std::vector<mouse_operable*> operables;
 
+    unsigned video_height, video_width;
     bool check_inside(mouse_operable *op, unsigned x, unsigned y) {
-            if ( x < op->get_x_start() )
+            unsigned b_x_start = op->get_x_start();
+            unsigned b_y_start = video_height - op->get_y_start();
+            unsigned b_x_end = op->get_x_end();
+            unsigned b_y_end =  video_height - op->get_y_end();
+            printf("-------------E--CLICKED--S:(%d, %d) E:(%d, %d)----\n", 
+                   b_x_start, 
+                   b_y_start,
+                   b_x_end,
+                   b_y_end
+                   );
+           printf ("----------At (%d, %d) ----------\n",x, y);
+            if ( x < b_x_start )
                 return false;
-            if ( y < op->get_y_start() )
+            if ( x > b_x_end )
                 return false;
-            if ( x > op->get_x_end() )
+            if ( y > b_y_start )
                 return false;
-            if ( y > op->get_y_end() )
+            if ( y < b_y_end )
                 return false;
 
             return true;
     }
 
 public:
-    void addOnMousePressedOperation(mouse_operable *op) {
-        operations.push_back(op);
+
+    mouse_event_handler(unsigned h, unsigned w)
+    {
+        video_height = h;
+        video_width = w;
+    }
+
+    void addOnMouseOperable(mouse_operable *op) {
+        operables.push_back(op);
     }
 
     void executeOnMousePressed(unsigned x, unsigned y) {
-        for ( mouse_operable *op : operations) {
+        for ( mouse_operable *op : operables) {
             if (check_inside(op, x, y))
                 op->do_on_mouse_pressed();
         }
     }
 
     void executeOnMouseOver(unsigned x, unsigned y) {
-        for ( mouse_operable *op : operations) {
+        for ( mouse_operable *op : operables) {
             if (check_inside(op, x, y))
                 op->do_on_mouse_over();
         }
      }
 };
 
+class choice_button;
 
 class choice_palette
 {
@@ -93,14 +113,18 @@ public:
         int height;
         int selected;
 
+        int btn_count = 0;
+
         subpicture_t * subpic;
 
 
+        mouse_event_handler evh;
 
-        choice_palette(subpicture_t *subpicture ,unsigned button_height, unsigned button_width)
+        choice_palette(subpicture_t *subpicture ,unsigned video_height, unsigned video_width, unsigned n_buttons)
+        :evh(video_height, video_width)
         {
-            width = button_width;
-            height = button_height;
+            width = video_width/n_buttons;
+            height = video_height/10;
             subpic = subpicture;
 
             button_bg_palette.palette[0][0] = 0x10; // R
@@ -118,20 +142,40 @@ public:
             bg_fmt.i_sar_den        = 1;
             bg_fmt.p_palette        = &button_bg_palette;
         }
+
+        void add_button (choice_button *btn)
+        {
+            evh.addOnMouseOperable( (mouse_operable*) btn);
+        }
+
+        void try_mouse_click(unsigned x, unsigned y)
+        {
+            evh.executeOnMousePressed(x, y);
+        }
+
+        void try_mouse_over(unsigned x, unsigned y)
+        {
+            evh.executeOnMouseOver(x, y);
+        }
 };
 
 class choice_button: mouse_operable
 {
     subpicture_region_t *button_bg;
+    subpicture_region_t *button_spu;
+    choice_palette *palette;
+    char* txt;
+    unsigned i;
+
     int state_selected = 0;
 
     unsigned start_x, start_y, end_x, end_y;
 
-    void update_dims(unsigned button_width_start, unsigned button_height) 
+    void update_dims(unsigned button_width, unsigned button_height, unsigned i) 
     {
-            start_x = button_width_start;
+            start_x = button_width*i;
             start_y = 0;
-            end_x = start_x * 2;
+            end_x = start_x + button_width;
             end_y = button_height;
     }
 public:
@@ -155,38 +199,37 @@ public:
             return end_y;
     }
 
-    void do_on_mouse_pressed() override
-    {
-            state_selected = !state_selected;
-    }
 
-    void do_on_mouse_over() override
-    {
-            printf("Overing over the button!\n");
-            //TODO: Actually change the color
-    }
+    
 
     choice_button(choice_palette *palette, const char* txt, unsigned i)
     {
-        //TODO: Move this into update_button function or something
             button_bg = subpicture_region_New(&palette->bg_fmt);
+            this->palette = palette;
+            this->txt = (char*) txt;
+            this->i = i;
+            update_dims(palette->width, palette->height, i);
             memset(button_bg->p_picture->p[0].p_pixels, 0, button_bg->p_picture->p[0].i_pitch * button_bg->p_picture->p[0].i_visible_lines);
 
-            button_bg->i_x = palette->width* i;
-            button_bg->i_y = 0;
+            button_bg->i_x = start_x;
+            button_bg->i_y = start_y;
             button_bg->i_align = SUBPICTURE_ALIGN_BOTTOM | SUBPICTURE_ALIGN_LEFT;
             vlc_spu_regions_push(&palette->subpic->regions, button_bg);
 
             char show[200];
             sprintf(show, "w: %d, h: %d:: %s", palette->width, i, txt);
             txt = show;
-
-            auto * button_spu = subpicture_region_NewText();
+            button_spu = subpicture_region_NewText();
             button_spu->p_text = text_segment_New(txt);
             button_spu->p_text->style = text_style_Create( STYLE_NO_DEFAULTS );
+    }
+
+    void update()
+    {
+        //TODO: Move this into update_button function or something
             button_spu->p_text->style->i_font_color = 0xFFFFFF;
             button_spu->p_text->style->i_features |= STYLE_HAS_FONT_COLOR;
-            if (i==1) //TODO: use proper statement checking
+            if (state_selected == true) //TODO: use proper statement checking
             {
                 button_spu->p_text->style->i_outline_color = 0xf48b00;
                 button_spu->p_text->style->i_outline_width = palette->width/ 30;
@@ -198,10 +241,21 @@ public:
             button_spu->i_y = 0;
             button_spu->i_align = SUBPICTURE_ALIGN_BOTTOM | SUBPICTURE_ALIGN_LEFT;
             vlc_spu_regions_push(&palette->subpic->regions, button_spu);
-
-            update_dims(palette->width*i, palette->height);
     }
 
+    void do_on_mouse_pressed() override
+    {
+            printf("-------------C--CLICKED----------------\n");
+            printf("-------------D--CLICKED----------------\n");
+            state_selected = !state_selected;
+//            update();
+    }
+
+    void do_on_mouse_over() override
+    {
+            printf("Overing over the button!\n");
+            //TODO: Actually change the color
+    }
 };
 
 /* virtual classes don't own anything but virtual elements so they shouldn't have to delete anything */
@@ -324,6 +378,7 @@ public:
     bool Seek( demux_t & demuxer, vlc_tick_t i_mk_date, virtual_chapter_c *p_vchapter, bool b_precise = true );
 
     void AddChoices( const chapter_codec_vm::choices & );
+    void HandleMouseClick(unsigned x, unsigned y);
     std::optional<chapter_codec_vm::choice_uid> GetChoice( const chapter_codec_vm::choice_group & ) const;
 
 private:

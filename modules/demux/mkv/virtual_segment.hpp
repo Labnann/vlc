@@ -34,25 +34,52 @@
 
 namespace mkv {
 
-class mouse_operation {
+class mouse_operable {
 public:
-    virtual void executeOperation(){};
+    virtual unsigned get_x_start() = 0;
+    virtual unsigned get_y_start() = 0;
+    virtual unsigned get_x_end() = 0;
+    virtual unsigned get_y_end() = 0;
+
+    virtual void do_on_mouse_pressed() = 0;
+    virtual void do_on_mouse_over() = 0;
 };
 
 
 class mouse_event_handler {
-    std::vector<mouse_operation> operations;
+    std::vector<mouse_operable> operations;
 
-    void addOnMousePressedOperation(mouse_operation op) {
+    bool check_inside(mouse_operable &op, unsigned x, unsigned y) {
+            if ( x < op.get_x_start() )
+                return false;
+            if ( y < op.get_y_start() )
+                return false;
+            if ( x > op.get_x_end() )
+                return false;
+            if ( y > op.get_y_end() )
+                return false;
+
+            return true;
+    }
+
+public:
+    void addOnMousePressedOperation(mouse_operable op) {
         operations.push_back(op);
     }
 
-    void executeAll() {
-        for (mouse_operation op : operations) {
-            op.executeOperation();
+    void executeOnMousePressed(unsigned x, unsigned y) {
+        for ( mouse_operable &op : operations) {
+            if (check_inside(op, x, y))
+                op.do_on_mouse_pressed();
         }
     }
 
+    void executeOnMouseOver(unsigned x, unsigned y) {
+        for ( mouse_operable &op : operations) {
+            if (check_inside(op, x, y))
+                op.do_on_mouse_over();
+        }
+     }
 };
 
 
@@ -93,12 +120,51 @@ public:
         }
 };
 
-class choice_button
+class choice_button: mouse_operable
 {
     subpicture_region_t *button_bg;
     int state_selected = 0;
 
+    unsigned start_x, start_y, end_x, end_y;
+
+    void update_dims(unsigned button_width_start, unsigned button_height) 
+    {
+            start_x = button_width_start;
+            start_y = 0;
+            end_x = start_x * 2;
+            end_y = button_height;
+    }
 public:
+    unsigned get_x_start() override
+    {
+            return start_x;
+    }
+
+    unsigned get_y_start() override
+    {
+            return start_y;
+    }
+
+    unsigned get_x_end() override
+    {
+            return end_x;
+    }
+
+    unsigned get_y_end() override
+    {
+            return end_y;
+    }
+
+    void do_on_mouse_pressed() override
+    {
+            state_selected = !state_selected;
+    }
+
+    void do_on_mouse_over() override
+    {
+            printf("Overing over the button!\n");
+    }
+
     choice_button(choice_palette *palette, const char* txt, unsigned i)
     {
             button_bg = subpicture_region_New(&palette->bg_fmt);
@@ -118,7 +184,7 @@ public:
             button_spu->p_text->style = text_style_Create( STYLE_NO_DEFAULTS );
             button_spu->p_text->style->i_font_color = 0xFFFFFF;
             button_spu->p_text->style->i_features |= STYLE_HAS_FONT_COLOR;
-            if (i==1)
+            if (i==1) //TODO: use proper statement checking
             {
                 button_spu->p_text->style->i_outline_color = 0xf48b00;
                 button_spu->p_text->style->i_outline_width = palette->width/ 30;
@@ -130,6 +196,8 @@ public:
             button_spu->i_y = 0;
             button_spu->i_align = SUBPICTURE_ALIGN_BOTTOM | SUBPICTURE_ALIGN_LEFT;
             vlc_spu_regions_push(&palette->subpic->regions, button_spu);
+
+            update_dims(palette->width*i, palette->height);
     }
 
 };

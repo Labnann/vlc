@@ -86,11 +86,15 @@ public:
         operables.push_back(op);
     }
 
-    void executeOnMousePressed(unsigned x, unsigned y) {
+    bool executeOnMousePressed(unsigned x, unsigned y) {
+        bool pressed = false;
         for ( mouse_operable *op : operables) {
-            if (check_inside(op, x, y))
+            if (check_inside(op, x, y)) {
                 op->do_on_mouse_pressed();
+                pressed = true;
+            }
         }
+        return pressed;
     }
 
     void executeOnMouseOver(unsigned x, unsigned y) {
@@ -150,7 +154,7 @@ public:
 
         void try_mouse_click(unsigned x, unsigned y)
         {
-            evh.executeOnMousePressed(x, y);
+            bool pressed = evh.executeOnMousePressed(x, y);
         }
 
         void try_mouse_over(unsigned x, unsigned y)
@@ -202,7 +206,7 @@ public:
 
     
 
-    choice_button(choice_palette *palette, const char* txt, unsigned i)
+    choice_button(choice_palette *palette, const char* choice_txt, unsigned i)
     {
             button_bg = subpicture_region_New(&palette->bg_fmt);
             this->palette = palette;
@@ -217,17 +221,20 @@ public:
             vlc_spu_regions_push(&palette->subpic->regions, button_bg);
 
             char show[200];
-            sprintf(show, "w: %d, h: %d:: %s", palette->width, i, txt);
+            sprintf(show, "w: %d, h: %d:: %s", palette->width, i, choice_txt);
             txt = show;
-            button_spu = subpicture_region_NewText();
-            button_spu->p_text = text_segment_New(txt);
-            button_spu->p_text->style = text_style_Create( STYLE_NO_DEFAULTS );
     }
 
     void update()
     {
-        //TODO: Move this into update_button function or something
+            button_spu = subpicture_region_NewText();
+            button_spu->p_text = text_segment_New(txt);
+            button_spu->p_text->style = text_style_Create( STYLE_NO_DEFAULTS );
+
+            int j = 0;
+            printf("dbg: update: %d\n", j++);
             button_spu->p_text->style->i_font_color = 0xFFFFFF;
+            printf("dbg: update: %d\n", j++);
             button_spu->p_text->style->i_features |= STYLE_HAS_FONT_COLOR;
             if (state_selected == true) //TODO: use proper statement checking
             {
@@ -235,11 +242,13 @@ public:
                 button_spu->p_text->style->i_outline_width = palette->width/ 30;
                 button_spu->p_text->style->i_features |= STYLE_HAS_OUTLINE_COLOR;
             }
+            printf("dbg: update: %d\n", j++);
             button_spu->i_max_width = palette->width;
             button_spu->i_max_height = palette->height;
             button_spu->i_x = palette->width* i;
             button_spu->i_y = 0;
             button_spu->i_align = SUBPICTURE_ALIGN_BOTTOM | SUBPICTURE_ALIGN_LEFT;
+            printf("dbg: update: %d\n", j++);
             vlc_spu_regions_push(&palette->subpic->regions, button_spu);
     }
 
@@ -248,7 +257,7 @@ public:
             printf("-------------C--CLICKED----------------\n");
             printf("-------------D--CLICKED----------------\n");
             state_selected = !state_selected;
-//            update();
+            update();
     }
 
     void do_on_mouse_over() override

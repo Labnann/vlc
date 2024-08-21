@@ -441,6 +441,19 @@ std::optional<chapter_codec_vm::choice_uid> virtual_segment_c::GetChoice( const 
     return chapter_choices.GetSelected( group );
 }
 
+void virtual_segment_c::UpdateChoice(subpicture_t *p_subpic,
+                const video_format_t *prev_src, const video_format_t *p_fmt_src,
+                const video_format_t *prev_dst, const video_format_t *p_fmt_dst,
+                vlc_tick_t)
+{
+    virtual_segment_c *me = static_cast<virtual_segment_c*>(p_subpic->updater.sys);
+
+    if (me->palette == nullptr)
+        return;
+    me->palette->update();
+
+}
+
 
 void virtual_segment_c::UpdateChoices()
 {
@@ -477,9 +490,16 @@ void virtual_segment_c::UpdateChoices()
     if (!buttons)
         return;
 
+    static const struct vlc_spu_updater_ops spu_ops =
+    {
+        UpdateChoice, nullptr
+    };
+
+
+
     subpicture_updater_t updater = {
         .sys = this,
-        .ops = nullptr, // TODO handle highlight dynamically &spu_ops,
+        .ops = &spu_ops, // TODO handle highlight dynamically &spu_ops,
     };
     subpicture_t *subpic = subpicture_New(&updater);
     // TODO: make it usable outside of the video ? May not work with mouse coordinates
@@ -520,7 +540,7 @@ void virtual_segment_c::UpdateChoices()
         if (choice.second.per_language_text.empty())
             continue;
         const auto txt = *choice.second.per_language_text.cbegin();
-        choice_button *btn = new choice_button(palette, txt.second.c_str() ,i);
+        choice_button *btn = new choice_button(palette, txt.second ,i);
         btn->update();
         palette->add_button(btn);
         i++;

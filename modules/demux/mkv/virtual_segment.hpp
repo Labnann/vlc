@@ -43,6 +43,8 @@ public:
 
     virtual void do_on_mouse_pressed() = 0;
     virtual void do_on_mouse_over() = 0;
+
+    virtual void update() = 0 ;
 };
 
 
@@ -103,6 +105,13 @@ public:
                 op->do_on_mouse_over();
         }
      }
+
+
+    void update() {
+        for ( mouse_operable *op : operables) {
+            op->update();
+        }
+    }
 };
 
 class choice_button;
@@ -152,6 +161,11 @@ public:
             evh.addOnMouseOperable( (mouse_operable*) btn);
         }
 
+        void update()
+        {
+            evh.update();
+        }
+
         void try_mouse_click(unsigned x, unsigned y)
         {
             bool pressed = evh.executeOnMousePressed(x, y);
@@ -168,10 +182,11 @@ class choice_button: mouse_operable
     subpicture_region_t *button_bg;
     subpicture_region_t *button_spu;
     choice_palette *palette;
-    char* txt;
+    const std::string txt;
     unsigned i;
 
     int state_selected = 0;
+    bool requires_update;
 
     unsigned start_x, start_y, end_x, end_y;
 
@@ -206,13 +221,23 @@ public:
 
     
 
-    choice_button(choice_palette *palette, const char* choice_txt, unsigned i)
+    choice_button(choice_palette *palette, const std::string & choice_txt, unsigned i)
+    :txt(choice_txt)
     {
-            button_bg = subpicture_region_New(&palette->bg_fmt);
             this->palette = palette;
-            this->txt = (char*) txt;
             this->i = i;
             update_dims(palette->width, palette->height, i);
+            requires_update = true;
+    }
+
+    void update() override
+    {
+            if (! requires_update) 
+                return;
+
+            requires_update = false;
+
+            button_bg = subpicture_region_New(&palette->bg_fmt);
             memset(button_bg->p_picture->p[0].p_pixels, 0, button_bg->p_picture->p[0].i_pitch * button_bg->p_picture->p[0].i_visible_lines);
 
             button_bg->i_x = start_x;
@@ -221,14 +246,12 @@ public:
             vlc_spu_regions_push(&palette->subpic->regions, button_bg);
 
             char show[200];
-            sprintf(show, "w: %d, h: %d:: %s", palette->width, i, choice_txt);
-            txt = show;
-    }
+            sprintf(show, "w: %d, h: %d:: ", palette->width, i);//, i, txt.c_str());
 
-    void update()
-    {
+
+
             button_spu = subpicture_region_NewText();
-            button_spu->p_text = text_segment_New(txt);
+            button_spu->p_text = text_segment_New(txt.c_str());
             button_spu->p_text->style = text_style_Create( STYLE_NO_DEFAULTS );
 
             int j = 0;
@@ -257,7 +280,7 @@ public:
             printf("-------------C--CLICKED----------------\n");
             printf("-------------D--CLICKED----------------\n");
             state_selected = !state_selected;
-            update();
+            requires_update = true;
     }
 
     void do_on_mouse_over() override
@@ -396,6 +419,11 @@ private:
     virtual_chapter_c               *p_current_vchapter = nullptr;
 
     void UpdateChoices();
+    static void UpdateChoice(subpicture_t *p_subpic,
+                const video_format_t *prev_src, const video_format_t *p_fmt_src,
+                const video_format_t *prev_dst, const video_format_t *p_fmt_dst,
+                vlc_tick_t);
+
 
     chapter_codec_vm::choices       chapter_choices;
     bool                            choices_changed = false;

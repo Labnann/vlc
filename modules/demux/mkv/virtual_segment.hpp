@@ -118,9 +118,11 @@ class choice_button;
 
 class choice_palette
 {
+        bool requires_update;
 public:
         video_palette_t button_bg_palette;
         video_format_t bg_fmt;
+        chapter_codec_vm::choices &choice_map;
 
         int width;
         int height;
@@ -133,8 +135,13 @@ public:
 
         mouse_event_handler evh;
 
-        choice_palette(subpicture_t *subpicture ,unsigned video_height, unsigned video_width, unsigned n_buttons)
-        :evh(video_height, video_width)
+        choice_palette(subpicture_t *subpicture,
+                       unsigned video_height, 
+                       unsigned video_width, 
+                       chapter_codec_vm::choices &choice,
+                       unsigned n_buttons)
+        :choice_map(choice),
+         evh(video_height, video_width)
         {
             width = video_width/n_buttons;
             height = video_height/10;
@@ -163,18 +170,36 @@ public:
 
         void update()
         {
+            if (!requires_update)
+                return;
+            requires_update = false;
             evh.update();
         }
 
         void try_mouse_click(unsigned x, unsigned y)
         {
-            bool pressed = evh.executeOnMousePressed(x, y);
+            requires_update = evh.executeOnMousePressed(x, y);
         }
 
         void try_mouse_over(unsigned x, unsigned y)
         {
             evh.executeOnMouseOver(x, y);
         }
+
+        void MarkGroupChoiceSelected(const chapter_codec_vm::choice_uid &uid, const chapter_codec_vm::choice_group &group)
+        {
+            choice_map.SetSelected(uid, group);
+        }
+
+
+        bool IsChoiceSelected(const chapter_codec_vm::choice_uid &uid, const chapter_codec_vm::choice_group &group)
+        {
+            bool selected = choice_map.GetSelected(group) == uid;
+            printf("selected :%d; uid: %s, group: %s\n", selected, uid.c_str(), group->c_str());
+            return selected;
+        }
+
+
 };
 
 class choice_button: mouse_operable
@@ -183,10 +208,12 @@ class choice_button: mouse_operable
     subpicture_region_t *button_spu;
     choice_palette *palette;
     const std::string txt;
+    chapter_codec_vm::chapter_choice &choice;
+    const chapter_codec_vm::choice_uid &uid;
+
     unsigned i;
 
     int state_selected = 0;
-    bool requires_update;
 
     unsigned start_x, start_y, end_x, end_y;
 
@@ -221,22 +248,21 @@ public:
 
     
 
-    choice_button(choice_palette *palette, const std::string & choice_txt, unsigned i)
-    :txt(choice_txt)
+    choice_button(choice_palette *palette, 
+                  const chapter_codec_vm::choice_uid &uid,
+                  chapter_codec_vm::chapter_choice &choice,
+                  unsigned i)
+    :txt(choice.per_language_text.cbegin()->second),
+     choice(choice),
+     uid(uid)
     {
             this->palette = palette;
             this->i = i;
             update_dims(palette->width, palette->height, i);
-            requires_update = true;
     }
 
     void update() override
     {
-            if (! requires_update) 
-                return;
-
-            requires_update = false;
-
             button_bg = subpicture_region_New(&palette->bg_fmt);
             memset(button_bg->p_picture->p[0].p_pixels, 0, button_bg->p_picture->p[0].i_pitch * button_bg->p_picture->p[0].i_visible_lines);
 
@@ -259,7 +285,7 @@ public:
             button_spu->p_text->style->i_font_color = 0xFFFFFF;
             printf("dbg: update: %d\n", j++);
             button_spu->p_text->style->i_features |= STYLE_HAS_FONT_COLOR;
-            if (state_selected == true) //TODO: use proper statement checking
+            if (palette->IsChoiceSelected(uid, choice.group))
             {
                 button_spu->p_text->style->i_outline_color = 0xf48b00;
                 button_spu->p_text->style->i_outline_width = palette->width/ 30;
@@ -279,8 +305,7 @@ public:
     {
             printf("-------------C--CLICKED----------------\n");
             printf("-------------D--CLICKED----------------\n");
-            state_selected = !state_selected;
-            requires_update = true;
+            palette->MarkGroupChoiceSelected(uid, choice.group);
     }
 
     void do_on_mouse_over() override
@@ -413,6 +438,7 @@ public:
     void HandleMouseClick(unsigned x, unsigned y);
     std::optional<chapter_codec_vm::choice_uid> GetChoice( const chapter_codec_vm::choice_group & ) const;
 
+    chapter_codec_vm::choices       chapter_choices;
 private:
     void KeepTrackSelection( const matroska_segment_c & old, const matroska_segment_c & next );
 
@@ -425,7 +451,6 @@ private:
                 vlc_tick_t);
 
 
-    chapter_codec_vm::choices       chapter_choices;
     bool                            choices_changed = false;
     std::vector<choice_button*> choice_buttons;
     choice_palette *palette = nullptr;

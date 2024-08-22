@@ -65,6 +65,7 @@ public:
         std::map<choice_group,choice_uid> selected;
     public:
         void SetDefault(const choice_uid &, const choice_group &);
+        void SetSelected(const choice_uid &, const choice_group &);
         std::optional<choice_uid> GetSelected(const choice_group &) const;
     };
 

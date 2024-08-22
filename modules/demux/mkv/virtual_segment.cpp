@@ -513,7 +513,7 @@ void virtual_segment_c::UpdateChoices()
     const unsigned selected = 1;
 
     if (palette == nullptr)
-        palette = new choice_palette(subpic, video_height, video_width, n_buttons);
+        palette = new choice_palette(subpic, video_height, video_width, chapter_choices, n_buttons);
 
     unsigned i = 0;
 
@@ -522,7 +522,7 @@ void virtual_segment_c::UpdateChoices()
         if (choice.second.per_language_text.empty())
             continue;
         const auto txt = *choice.second.per_language_text.cbegin();
-        choice_button *btn = new choice_button(palette, txt.second, i);
+        choice_button *btn = new choice_button(palette, choice.first, choice.second, i);
         btn->update();
         palette->add_button(btn);
         i++;

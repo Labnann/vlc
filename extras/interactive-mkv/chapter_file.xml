@@ -32,6 +32,7 @@
             AddChoice("c7");
             AddChoice("c8");
             LogMsg("Finished AddChoice");
+            SetChoiceText("c3g", "Hello Choice 3!", "en");
             SetChoiceText("c6", "Hello Choice 6!", "en");
             SetChoiceText("c2g", "Hello Choice 2!", "en");
             SetChoiceDefault("c2g", "group1");

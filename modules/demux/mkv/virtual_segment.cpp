@@ -480,14 +480,14 @@ void virtual_segment_c::UpdateChoices()
         return;
 
 
-    unsigned buttons = 0;
+    unsigned n_buttons = 0;
     for (auto & choice : chapter_choices)
     {
         if (choice.second.per_language_text.empty())
             continue;
-        buttons++;
+        n_buttons++;
     }
-    if (!buttons)
+    if (!n_buttons)
         return;
 
     static const struct vlc_spu_updater_ops spu_ops =
@@ -513,25 +513,7 @@ void virtual_segment_c::UpdateChoices()
     const unsigned selected = 1;
 
     if (palette == nullptr)
-        palette = new choice_palette(subpic, video_height, video_width, buttons);
-/*
-    video_palette_t button_bg_palette;
-    button_bg_palette.palette[0][0] = 0x10; // R
-    button_bg_palette.palette[0][1] = 0x10; // G
-    button_bg_palette.palette[0][2] = 0x10; // B
-    button_bg_palette.palette[0][3] = 0x00; // A
-    button_bg_palette.i_entries = 1;
-
-    video_format_t bg_fmt;
-    video_format_Init(&bg_fmt, VLC_CODEC_RGBP);
-    bg_fmt.i_width          =
-    bg_fmt.i_visible_width  = button_width;
-    bg_fmt.i_height         =
-    bg_fmt.i_visible_height = button_height;
-    bg_fmt.i_sar_num        = 1;
-    bg_fmt.i_sar_den        = 1;
-    bg_fmt.p_palette        = &button_bg_palette;
-    */
+        palette = new choice_palette(subpic, video_height, video_width, n_buttons);
 
     unsigned i = 0;
 
@@ -540,7 +522,7 @@ void virtual_segment_c::UpdateChoices()
         if (choice.second.per_language_text.empty())
             continue;
         const auto txt = *choice.second.per_language_text.cbegin();
-        choice_button *btn = new choice_button(palette, txt.second ,i);
+        choice_button *btn = new choice_button(palette, txt.second, i);
         btn->update();
         palette->add_button(btn);
         i++;

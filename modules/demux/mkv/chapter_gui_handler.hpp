@@ -60,6 +60,11 @@ class choice_palette
     std::vector<choice_button*> button_list;
     virtual_segment_c *sys;
 
+    es_out_id_t *es_out_id;
+    es_out_t *es_out;
+    size_t channel_id;
+
+
 
     static void UpdateChoice(subpicture_t *p_subpic,
                 const video_format_t *prev_src, const video_format_t *p_fmt_src,
@@ -69,6 +74,7 @@ class choice_palette
         choice_palette *me = static_cast<choice_palette*>(p_subpic->updater.sys);
         me->update();
     }
+
 
 public:
     video_palette_t button_bg_palette;
@@ -132,8 +138,16 @@ public:
     void display_overlay(es_out_t *out, es_out_id_t *id)
     {
         update();
-        size_t channel_id; // TODO keep for removal
+        this->es_out_id = id;
+        this->es_out = out;
+
         es_out_Control( out, ES_OUT_VOUT_ADD_OVERLAY, id, subpic, &channel_id );
+    }
+
+    void hide_overlay()
+    {
+        clear_buttons();
+        es_out_Control( es_out, ES_OUT_VOUT_DEL_OVERLAY, es_out_id, channel_id );
     }
 
     void create_button (const chapter_codec_vm::choice_uid &uid, const chapter_codec_vm::chapter_choice &choice);
@@ -149,8 +163,7 @@ public:
 
     ~choice_palette()
     {
-        subpicture_Delete(subpic);
-        clear_buttons();
+        hide_overlay();
     }
 
 };

@@ -428,6 +428,16 @@ void virtual_segment_c::AddChoices( const chapter_codec_vm::choices & choices )
     choices_changed = true; // handled indirectly as it may take some time and the JS call has limited time
 }
 
+void virtual_segment_c::ClearChoices()
+{
+    chapter_choices.clear();
+    if (palette == nullptr) 
+        return;
+
+    delete palette;
+    palette = nullptr;
+}
+
 void virtual_segment_c::HandleMouseClick (unsigned x, unsigned y)
 {
     if (palette == NULL)
@@ -447,9 +457,11 @@ void virtual_segment_c::UpdateChoices()
     if (!choices_changed)
         return;
 
+
     auto seg = CurrentSegment();
     if (unlikely(!seg))
         return;
+
 
     mkv_track_t *video_track = nullptr;
     for (const auto & it : seg->tracks)
@@ -465,7 +477,6 @@ void virtual_segment_c::UpdateChoices()
     if (unlikely(!video_track))
         return;
 
-
     unsigned n_buttons = 0;
     for (auto & choice : chapter_choices)
     {
@@ -478,7 +489,6 @@ void virtual_segment_c::UpdateChoices()
 
     const unsigned video_width = video_track->fmt.video.i_visible_width;
     const unsigned video_height =video_track->fmt.video.i_visible_height;
-
 
     if (palette == nullptr)
         palette = new choice_palette(video_height, video_width, chapter_choices, n_buttons);

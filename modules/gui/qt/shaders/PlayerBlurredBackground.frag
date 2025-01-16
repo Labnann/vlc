@@ -57,7 +57,9 @@
 **
 ****************************************************************************/
 
-//blending formulas are taken from Qt's Blend.qml implementation
+#extension GL_GOOGLE_include_directive : enable
+
+#include "Common.glsl"
 
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
@@ -68,48 +70,6 @@ layout(std140, binding = 0) uniform buf {
     vec4 overlayColor;
 };
 layout(binding = 1) uniform sampler2D backgroundSource;
-
-lowp vec4 fromPremult(lowp vec4 color) {
-    lowp vec4 result = vec4(0.0);
-    result.rgb = color.rgb / max(1.0/256.0, color.a);
-    result.a = color.a;
-    return result;
-}
-
-lowp vec4 toPremult(lowp vec4 color) {
-    lowp vec4 result = vec4(0.0);
-    result.rbg = color.rbg * color.a;
-    result.a = color.a;
-    return result;
-}
-
-lowp vec4 screen(lowp vec4 color1, lowp vec4 color2) {
-    lowp vec4 result = vec4(0.0);
-    highp float a = max(color1.a, color1.a * color2.a);
-
-    result.rgb = 1.0 - (vec3(1.0) - color1.rgb) * (vec3(1.0) - color2.rgb);
-
-    result.rgb = mix(color1.rgb, result.rgb, color2.a);
-    result.a = max(color1.a, color1.a * color2.a);
-    return result;
-}
-
-lowp vec4 multiply(lowp vec4 color1, lowp vec4 color2) {
-    lowp vec4 result = vec4(0.0);
-
-    result.rgb = color1.rgb * color2.rgb;
-
-    result.rgb = mix(color1.rgb, result.rgb, color2.a);
-    result.a = max(color1.a, color1.a * color2.a);
-    return result;
-}
-
-lowp vec4 normal(lowp vec4 color1, lowp vec4 color2) {
-    lowp vec4 result = vec4(0.0);
-    result.rgb = mix(color1.rgb, color2.rgb, color2.a);
-    result.a = max(color1.a, color2.a);
-    return result;
-}
 
 void main() {
     lowp vec4 result = vec4(0.0);

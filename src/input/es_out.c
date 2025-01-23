@@ -160,6 +160,9 @@ struct es_out_id_t
     vlc_mouse_event mouse_event_cb;
     void* mouse_event_userdata;
     vlc_mouse_t oldmouse;
+    vlc_tick_t clicktick;
+    bool released_on_time;
+    bool double_clicked;
 };
 
 typedef struct
@@ -330,6 +333,23 @@ default_val:
     for( int fetes_i=0; fetes_i<2; fetes_i++ ) \
         vlc_list_foreach( pos, (!fetes_i ? &p_sys->es : &p_sys->es_slaves), node )
 
+
+void fireTogglePauseEventTimer (void *p) {
+    es_out_id_t *id = p;
+    struct vlc_input_es_out *out = id->out;
+    es_out_sys_t *p_sys = PRIV(&out->out);
+
+    if (id->released_on_time && ! id->double_clicked) {
+        input_SendEvent(p_sys->p_input, &(struct vlc_input_event) {
+            .type = INPUT_EVENT_MOUSE,
+        });
+    }
+
+    id->clicktick = 0;
+    id->double_clicked = false;
+    id->released_on_time = false;
+}
+
 static void MouseEventCb(const vlc_mouse_t *newmouse, void *userdata)
 {
     es_out_id_t *id = userdata;
@@ -346,15 +366,29 @@ static void MouseEventCb(const vlc_mouse_t *newmouse, void *userdata)
         return;
     }
 
-    struct vlc_input_event_mouse event = {
-        .oldmouse = id->oldmouse,
-        .newmouse = *newmouse
-    };
+    vlc_timer_t timer;
+    assert(vlc_timer_create(&timer, fireTogglePauseEventTimer, id) == 0);
 
-    input_SendEvent(p_sys->p_input, &(struct vlc_input_event) {
-        .type = INPUT_EVENT_MOUSE,
-        .mouse_data = event,
-    });
+    int MOUSEEVENT_DECISION_TIME = 200000;
+
+
+    if (vlc_mouse_HasPressed(&id->oldmouse, newmouse, MOUSE_BUTTON_LEFT)) {
+        if (id->clicktick == 0) {
+            id->clicktick = vlc_tick_now();
+            //Wait for doubleclick, if doubleclicked, do not fire event
+            vlc_timer_schedule(timer, false, MOUSEEVENT_DECISION_TIME, VLC_TIMER_FIRE_ONCE);
+        }
+        else {
+            id->double_clicked = true;
+        }
+    }
+
+
+
+    //Do not handle click and hold event
+    if (vlc_mouse_HasReleased(&id->oldmouse, newmouse, MOUSE_BUTTON_LEFT)) {
+            id->released_on_time = (vlc_tick_now() < id->clicktick + MOUSEEVENT_DECISION_TIME);
+    }
 
     id->oldmouse = *newmouse;
 }

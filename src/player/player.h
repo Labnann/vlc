@@ -126,6 +126,8 @@ struct vlc_player_input
         bool has_video_tracks;
         bool has_audio_tracks;
     } ml;
+
+    vlc_tick_t clicktick;
 };
 
 struct vlc_player_listener_id

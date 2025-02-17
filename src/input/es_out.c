@@ -345,9 +345,11 @@ void fireTogglePauseEventTimer (void *p) {
         });
     }
 
+    vlc_mutex_lock( &p_sys->lock );
     id->clicktick = 0;
     id->double_clicked = false;
     id->released_on_time = false;
+    vlc_mutex_unlock(&p_sys->lock);
 }
 
 static void MouseEventCb(const vlc_mouse_t *newmouse, void *userdata)
@@ -367,9 +369,12 @@ static void MouseEventCb(const vlc_mouse_t *newmouse, void *userdata)
     }
 
     vlc_timer_t timer;
-    assert(vlc_timer_create(&timer, fireTogglePauseEventTimer, id) == 0);
+    // discard event if timer creation fails
+    if (vlc_timer_create(&timer, fireTogglePauseEventTimer, id)) {
+        return;
+    }
 
-    int MOUSEEVENT_DECISION_TIME = 200000;
+    int MOUSEEVENT_DECISION_TIME = 300000;
 
 
     if (vlc_mouse_HasPressed(&id->oldmouse, newmouse, MOUSE_BUTTON_LEFT)) {

@@ -122,7 +122,7 @@ QTBASE_NATIVE_CONFIG := $(QTBASE_COMMON_CONFIG) -DQT_BUILD_TESTS=FALSE \
 	$(CMAKEINSTALL)
 	touch $@
 
-.qt: qt toolchain.cmake
+.qt: qt toolchain.cmake .qt-tools
 	$(CMAKECLEAN)
 	$(HOSTVARS_CMAKE) $(CMAKE) $(QTBASE_CONFIG)
 	+PATH="$(PATH):$(PREFIX)/bin" $(CMAKEBUILD)

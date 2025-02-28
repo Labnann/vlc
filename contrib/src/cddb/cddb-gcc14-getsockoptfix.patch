@@ -1,0 +1,40 @@
+*size_t cannot be passed into getsockopt since gcc14
+
+--- b/lib/cddb_net.c	2025-02-28 13:13:17.680209272 +0000
++++ a/lib/cddb_net.c	2025-02-28 13:15:19.318977753 +0000
+@@ -268,7 +268,7 @@
+             int rv;
+             fd_set wfds;
+             struct timeval tv;
+-            size_t l;
++            socklen_t l;
+
+             /* set up select time out */
+             tv.tv_sec = timeout;
+--- a/configure.ac.orig	2025-03-06 10:32:40.974509646 +0000
++++ b/configure.ac	2025-03-09 10:13:07.446501285 +0000
+@@ -133,6 +133,24 @@
+ fi
+ AC_SUBST(with_iconv)
+
++dnl check for socklen_t
++AH_TEMPLATE(socklen_t, [Define to `int' if <sys/socket.h> does not define.])
++AC_CACHE_CHECK([for socklen_t in sys/socket.h],
++ac_cv_type_socklen_t,
++[AC_COMPILE_IFELSE([AC_LANG_PROGRAM([
++[#if HAVE_SYS_TYPES_H
++# include <sys/types.h>
++#endif
++#if HAVE_SYS_SOCKET_H
++# include <sys/socket.h>
++#elif HAVE_WINSOCK2_H
++# include <winsock2.h>
++#endif]], [[socklen_t len; len = 0;]])],
++ac_cv_type_socklen_t=yes,
++ac_cv_type_socklen_t=no)])
++AS_IF([test "$ac_cv_type_socklen_t" = no],
++ [AC_DEFINE(socklen_t, int)])
++
+ dnl Check and add some GCC specific warning flags
+ dnl - we do this as the last thing so that a possible -Werror flag
+ dnl - does not cause a failure in one of the other tests above

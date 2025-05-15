@@ -105,6 +105,12 @@ void main()
     vec2 compensatedOffset = vec2(blurRadius, blurRadius) * compensationFactor;
     vec2 denormalCoord = size * qt_TexCoord0;
 
+#ifdef HOLLOW
+    if (denormalCoord.x >= compensatedOffset.x && denormalCoord.x <= (size.x - compensatedOffset.x) &&
+        denormalCoord.y >= compensatedOffset.y && denormalCoord.y <= (size.y - compensatedOffset.y))
+      discard;
+#endif
+
     float shadow = roundedBoxShadow(compensatedOffset,
                                     size - compensatedOffset,
                                     denormalCoord,

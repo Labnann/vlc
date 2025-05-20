@@ -1,0 +1,57 @@
+From 44b2918ba79cd3c68ff550338ae73846a4035baa Mon Sep 17 00:00:00 2001
+From: Khalid Masum <khalid.masum.92@gmail.com>
+Date: Wed, 21 May 2025 05:02:19 +0000
+Subject: [PATCH] contrib: libplacebo: generate pkgconfig with necessary
+ linkables
+
+---
+ ...meson-add-linkables-for-static-build.patch | 24 +++++++++++++++++++
+ contrib/src/libplacebo/rules.mak              |  1 +
+ 2 files changed, 25 insertions(+)
+ create mode 100644 contrib/src/libplacebo/0002-meson-add-linkables-for-static-build.patch
+
+diff --git a/contrib/src/libplacebo/0002-meson-add-linkables-for-static-build.patch b/contrib/src/libplacebo/0002-meson-add-linkables-for-static-build.patch
+new file mode 100644
+index 0000000000..2128423b3b
+--- /dev/null
++++ b/contrib/src/libplacebo/0002-meson-add-linkables-for-static-build.patch
+@@ -0,0 +1,24 @@
++--- b/src/meson.build.orig	2025-05-21 10:50:00.851509337 +0600
+++++ a/src/meson.build	2025-05-21 12:01:08.416934808 +0600
++@@ -210,11 +210,20 @@
++   install_headers('include' / proj_name / h, subdir: path)
++ endforeach
++ 
+++glslang_deps = [
+++  cxx.find_library('MachineIndependent', required: true),
+++  cxx.find_library('OSDependent', required: true),
+++  cxx.find_library('OGLCompiler', required: true),
+++  cxx.find_library('GenericCodeGen', required: true),
+++  cxx.find_library('SPIRV', required: true),
+++]
+++
+++
++ pkg = import('pkgconfig')
++ pkg.generate(
++   name: proj_name,
++   description: 'Reusable library for GPU-accelerated video/image rendering',
++-  libraries: lib,
+++  libraries: [lib] + glslang_deps,
++   version: version,
++   variables: pc_vars,
++ )
+diff --git a/contrib/src/libplacebo/rules.mak b/contrib/src/libplacebo/rules.mak
+index ed0b376f37..7d79b45a4e 100644
+--- a/contrib/src/libplacebo/rules.mak
++++ b/contrib/src/libplacebo/rules.mak
+@@ -40,6 +40,7 @@ libplacebo: $(PLACEBO_ARCHIVE) .sum-libplacebo
+ 	$(APPLY) $(SRC)/libplacebo/0001-vulkan-meson-add-the-clang-gcc-C-runtime.patch
+ 	$(APPLY) $(SRC)/libplacebo/0001-meson-allow-overriding-python3-path.patch
+ 	$(APPLY) $(SRC)/libplacebo/0001-meson-allow-forcing-the-path-to-look-for-libraries.patch
++	$(APPLY) $(SRC)/libplacebo/0002-meson-add-linkables-for-static-build.patch
+ 	$(MOVE)
+ 
+ .libplacebo: libplacebo crossfile.meson .python-venv
+-- 
+2.49.0
+

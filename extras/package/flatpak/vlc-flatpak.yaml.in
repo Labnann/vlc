@@ -22,3 +22,10 @@ modules:
       - type: git
         url: "file://${VLC_PATH}"
         branch: ${BRANCH_NAME}
+
+finish-args:
+  - --share=network
+  - --socket=x11
+  - --socket=wayland
+  - --device=dri
+  - --filesystem=home

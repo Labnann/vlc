@@ -42,10 +42,10 @@ mkdir bin
 
 #bin  include  lib  libexec  share
 
-ln -s $FLATPAK_DEST/usr/local/bin/* $FLATPAK_DEST/bin/
-ln -s $FLATPAK_DEST/usr/local/include
-ln -s $FLATPAK_DEST/usr/local/lib
-ln -s $FLATPAK_DEST/usr/local/libexec
-ln -s $FLATPAK_DEST/usr/local/share
+ln -s ./usr/local/bin/* ./bin/
+ln -s ./usr/local/include
+ln -s ./usr/local/lib
+ln -s ./usr/local/libexec
+ln -s ./usr/local/share
 
 echo flatpak-process.sh: Complete

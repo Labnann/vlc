@@ -38,11 +38,10 @@ make install -j6 && echo flatpak-process.sh: vlc installation complete
 
 echo flatpak-process.sh: fixing links
 cd $FLATPAK_DEST
-mkdir bin
 
 #bin  include  lib  libexec  share
 
-ln -s ./usr/local/bin/* ./bin/
+ln -s ./usr/local/bin
 ln -s ./usr/local/include
 ln -s ./usr/local/lib
 ln -s ./usr/local/libexec

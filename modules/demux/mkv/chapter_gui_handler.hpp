@@ -69,9 +69,8 @@ class choice_palette
 
 
     static void UpdateChoice(subpicture_t *p_subpic,
-                const video_format_t *prev_src, const video_format_t *p_fmt_src,
-                const video_format_t *prev_dst, const video_format_t *p_fmt_dst,
-                vlc_tick_t)
+                             const struct vlc_spu_updater_configuration *conf
+                             )
     {
         choice_palette *me = static_cast<choice_palette*>(p_subpic->updater.sys);
         me->update();

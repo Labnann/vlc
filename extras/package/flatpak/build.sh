@@ -13,13 +13,16 @@ export BRANCH_NAME="$VLC_BRANCH"
 echo VLC SRC at $(realpath $VLC_SRC)
 echo BRANCH: $VLC_BRANCH
 
-envsubst < "$VLC_SRC/extras/package/flatpak/vlc-flatpak.yaml.in" > "$VLC_SRC/extras/package/flatpak/vlc-flatpak.yaml"
 
 # Run Flatpak build
 #flatpak-builder --user --install-deps-from=flathub --install "$VLC_SRC/flatpak-build-dir" "$VLC_SRC/extras/package/flatpak/vlc-flatpak.yaml"
 
-BUILD_DIR=$VLC_SRC/flatpak-build
-mkdir -p $BUILD_DIR
+export BUILD_DIR=$VLC_SRC/flatpak-build
+mkdir -p $BUILD_DIR/build $BUILD_DIR/contrib
+
+
+echo TESTING > $BUILD_DIR/contrib/testing
+envsubst < "$VLC_SRC/extras/package/flatpak/vlc-flatpak.yaml.in" > "$VLC_SRC/extras/package/flatpak/vlc-flatpak.yaml"
 
 flatpak-builder --user \
   --state-dir="$BUILD_DIR/flatpak-state-dir" \

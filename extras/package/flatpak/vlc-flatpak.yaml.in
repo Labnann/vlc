@@ -12,7 +12,10 @@ modules:
     build-options:
       build-args:
         - "--share=network"
+        - "--filesystem=${BUILD_DIR}/build"
+        - "--filesystem=${BUILD_DIR}/contrib"
       env:
+        FLATPAK_BUILD_DIR: ${BUILD_DIR}
         PATH: /app/bin:/usr/bin:/usr/lib/sdk/openjdk17/bin
         JAVA_HOME: /usr/lib/sdk/openjdk17/jvm/openjdk-17
     build-commands:

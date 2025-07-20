@@ -6,8 +6,8 @@ export PATH="$PATH:$FLATPAK_DEST/usr/bin"
 export BUILDCC=gcc
 
 
-BUILD_DIR=$FLATPAK_BUILD_DIR/build
-CONTRIB_BUILD_DIR=$FLATPAK_BUILD_DIR/contrib
+BUILD_DIR=$VLC_SRCPATH/flatpak-build/build
+CONTRIB_BUILD_DIR=$VLC_SRCPATH/flatpak-build/contrib/contr
 PREFIX=$BUILD_DIR/usr/local
 
 cat $CONTRIB_BUILD_DIR/testing
@@ -23,13 +23,11 @@ done
 
 mkdir -p $BUILD_DIR
 mkdir -p $PREFIX
-
+mkdir -p $CONTRIB_BUILD_DIR
 
 #Build Contribs
 echo flatpak-process.sh: Building Contribs
-cd "$VLC_SRCPATH/contrib" && \
-mkdir -p "$CONTRIB_BUILD_DIR/contr" && \
-cd "$CONTRIB_BUILD_DIR/contr" && \
+cd "$CONTRIB_BUILD_DIR" && \
 [ -f contrib-built ] || { \
     "$VLC_SRCPATH/contrib/bootstrap" --prefix="$PREFIX" && \
     make -j6 && \

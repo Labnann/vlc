@@ -12,18 +12,13 @@ modules:
     build-options:
       build-args:
         - "--share=network"
-        - "--filesystem=${BUILD_DIR}/build"
-        - "--filesystem=${BUILD_DIR}/contrib"
+        - "--filesystem=${VLC_SRC}"
       env:
-        FLATPAK_BUILD_DIR: ${BUILD_DIR}
         PATH: /app/bin:/usr/bin:/usr/lib/sdk/openjdk17/bin
         JAVA_HOME: /usr/lib/sdk/openjdk17/jvm/openjdk-17
     build-commands:
-      - sh ./extras/package/flatpak/flatpak-process.sh
-    sources:
-      - type: git
-        url: "file://${VLC_PATH}"
-        branch: ${BRANCH_NAME}
+      - sh ${VLC_SRC}/extras/package/flatpak/flatpak-process.sh
+    sources: []
 
 finish-args:
   - --share=network

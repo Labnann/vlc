@@ -18,7 +18,9 @@ modules:
         JAVA_HOME: /usr/lib/sdk/openjdk17/jvm/openjdk-17
     build-commands:
       - sh ${VLC_SRC}/extras/package/flatpak/flatpak-process.sh
-    sources: []
+    sources:
+      - type: file
+        path: timestamp
 
 finish-args:
   - --share=network

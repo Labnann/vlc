@@ -31,6 +31,9 @@ mkdir -p $BUILD_DIR/build $BUILD_DIR/contrib
 echo TESTING > $BUILD_DIR/contrib/testing
 envsubst < "$VLC_SRC/extras/package/flatpak/vlc-flatpak.yaml.in" > "$VLC_SRC/extras/package/flatpak/vlc-flatpak.yaml"
 
+
+date > $THIS_SCRIPT_DIR/timestamp
+
 flatpak-builder --user \
   --state-dir="$BUILD_DIR/flatpak-state-dir" \
   --keep-build-dirs \

@@ -2,6 +2,15 @@
 
 set -e
 
+## TODO: Add more usability args
+for arg in "$@"; do
+  if [ "$arg" = "-f" ]; then
+    FORCE_CLEAN="--force-clean"
+    break
+  fi
+done
+
+
 THIS_SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 export VLC_SRC="$(realpath "$THIS_SCRIPT_DIR/../../../")"
 
@@ -27,6 +36,7 @@ flatpak-builder --user \
   --keep-build-dirs \
   --install-deps-from=flathub \
   --install \
+  $FORCE_CLEAN \
   "$BUILD_DIR/flatpak-build-dir" \
   "$VLC_SRC/extras/package/flatpak/vlc-flatpak.yaml"
 

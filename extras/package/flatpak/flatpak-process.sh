@@ -17,6 +17,8 @@ ls -al
 echo flatpak-process.sh: PATH is $PATH
 echo flatpak-process.sh: current dir is $PWD
 
+
+echo apply patches in $THIS_SCRIPT_DIR
 for patch in $THIS_SCRIPT_DIR/*.patch; do
   patch -p1 < "$patch"
 done
@@ -53,6 +55,14 @@ make -j6 && echo "flatpak-process.sh: VLC build successful" && touch built-befor
 
 echo flatpak-process.sh: Installing to $FLATPAK_DEST
 make install -j6 && echo flatpak-process.sh: vlc installation complete
+
+# Cleanup patches
+echo cleanup applied patches
+cd $VLC_SRCPATH
+for patch in $THIS_SCRIPT_DIR/*.patch; do
+  patch -R -p1 < "$patch"
+done
+
 
 echo flatpak-process.sh: fixing links
 cd $FLATPAK_DEST

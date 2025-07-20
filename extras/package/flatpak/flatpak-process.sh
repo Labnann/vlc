@@ -1,4 +1,12 @@
 echo script start
+
+# Must be run inside flatpak
+if [ -z "$FLATPAK_ID" ] && [ -z "$FLATPAK_SANDBOX_DIR" ]; then
+  echo "This script must be run inside a flatpak dev environment"
+  exit 1
+fi
+
+
 THIS_SCRIPT_DIR="$(realpath "$(dirname "$0")")"
 VLC_SRCPATH="$(realpath "$THIS_SCRIPT_DIR/../../../")"
 

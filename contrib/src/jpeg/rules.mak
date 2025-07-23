@@ -12,6 +12,8 @@ jpeg: jpegsrc.v$(JPEG_VERSION).tar.gz .sum-jpeg
 	$(UNPACK)
 	mv jpeg-$(JPEG_VERSION) jpegsrc.v$(JPEG_VERSION)
 	$(APPLY) $(SRC)/jpeg/no_executables.patch
+	$(APPLY) $(SRC)/jpeg/add-pkgconfig.patch
+	$(call pkg_static,"libjpeg.pc.in")
 	$(UPDATE_AUTOCONFIG)
 	$(MOVE)
 

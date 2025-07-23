@@ -1,0 +1,40 @@
+diff -Naur jpeg-9b.orig/configure.ac jpeg-9b/configure.ac
+--- jpeg-9b.orig/configure.ac	2015-07-24 18:42:22.000000000 +0600
++++ jpeg-9b/configure.ac	2025-07-23 11:57:25.130902141 +0600
+@@ -361,5 +361,5 @@
+          [`expr $major + $minor`:0:$minor])
+ AC_MSG_RESULT([$JPEG_LIB_VERSION])
+
+-AC_CONFIG_FILES([Makefile])
++AC_CONFIG_FILES([Makefile libjpeg.pc])
+ AC_OUTPUT
+diff -Naur jpeg-9b.orig/libjpeg.pc.in jpeg-9b/libjpeg.pc.in
+--- jpeg-9b.orig/libjpeg.pc.in	1970-01-01 06:00:00.000000000 +0600
++++ jpeg-9b/libjpeg.pc.in	2025-07-23 11:56:07.064946593 +0600
+@@ -0,0 +1,12 @@
++prefix=@prefix@
++exec_prefix=@exec_prefix@
++libdir=@libdir@
++includedir=@includedir@
++
++Name: libjpeg
++Description: JPEG image codec library
++Version: @VERSION@
++Cflags: -I${includedir}
++
++Libs:   -L${libdir} -ljpeg  @LIBS@
++Requires:
+diff -Naur jpeg-9b.orig/Makefile.am jpeg-9b/Makefile.am
+--- jpeg-9b.orig/Makefile.am	2015-07-29 18:58:48.000000000 +0600
++++ jpeg-9b/Makefile.am	2025-07-23 12:01:23.828300535 +0600
+@@ -99,6 +99,10 @@
+ # Other distributed headers
+ noinst_HEADERS = $(OTHERINCLUDES)
+
++# Install libjpeg.pc for pkg-config
++pkgconfigdir = $(libdir)/pkgconfig
++pkgconfig_DATA = libjpeg.pc
++
+ # Other distributed files
+ EXTRA_DIST =  $(DOCS) $(DISTMANS) $(MKFILES) $(CONFIGFILES) $(SYSDEPSOURCES) \
+         $(OTHERFILES) $(TESTFILES)

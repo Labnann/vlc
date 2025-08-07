@@ -33,6 +33,8 @@
 #include <iterator>
 #include <limits>
 
+#include <vlc_iso_lang.h>
+
 namespace mkv {
 
 matroska_segment_c::matroska_segment_c( demux_sys_t & demuxer, matroska_iostream_c & estream, KaxSegment *p_seg )
@@ -920,6 +922,77 @@ mkv_track_t * matroska_segment_c::FindTrackByBlock(
     return track_it->second.get();
 }
 
+
+// TODO: Find some other way to deal with casting in c++
+// Or maybe expose these function from their original locaiton somehow and call
+// from there.
+// Apart from the use of CAST the next four functions are copied from es_out.c
+
+/* Get a 3 char code */
+static char *LanguageGetCode( const char *psz_lang )
+{
+    const iso639_lang_t *pl;
+    if( psz_lang != NULL )
+    {
+        pl = vlc_find_iso639( psz_lang, true );
+        if( pl != NULL )
+            return strdup( pl->psz_iso639_2B );
+    }
+    return strdup("???");
+}
+
+static char **LanguageSplit( const char *psz_langs )
+{
+    char *psz_dup;
+    char *psz_parser;
+    char **ppsz = NULL;
+    int i_psz = 0;
+
+    if( psz_langs == NULL ) return NULL;
+
+    psz_parser = psz_dup = strdup(psz_langs);
+
+    while( psz_parser && *psz_parser )
+    {
+        char *psz;
+        char *psz_code;
+
+        psz = strchr(psz_parser, ',' );
+        if( psz ) *psz++ = '\0';
+
+        if( !strcmp( psz_parser, "any" ) )
+        {
+            TAB_APPEND_CAST( (char**), i_psz, ppsz, strdup("any") );
+        }
+        else if( !strcmp( psz_parser, "none" ) )
+        {
+            TAB_APPEND_CAST( (char**), i_psz, ppsz, strdup("none") );
+        }
+        else
+        {
+            psz_code = LanguageGetCode( psz_parser );
+            if( strcmp( psz_code, "???" ) )
+            {
+                TAB_APPEND_CAST( (char**), i_psz, ppsz, psz_code );
+            }
+            else
+            {
+                free( psz_code );
+            }
+        }
+
+        psz_parser = psz;
+    }
+
+    if( i_psz )
+    {
+        TAB_APPEND_CAST( (char**), i_psz, ppsz, NULL );
+    }
+
+    free( psz_dup );
+    return ppsz;
+}
+
 void matroska_segment_c::ComputeTrackPriority()
 {
     bool b_has_default_video = false;
@@ -1111,6 +1184,20 @@ bool matroska_segment_c::ESCreate()
 {
     /* add all es */
     msg_Dbg( &sys.demuxer, "found %d es", static_cast<int>( tracks.size() ) );
+    uint8_t spu_select_pref_i = UINT8_MAX;
+    bool pref_spu_found = false;
+
+    char* sub_lang_str = var_InheritString(&sys.demuxer , "sub-language");
+    char** sub_lang_splits = LanguageSplit(sub_lang_str);
+    free(sub_lang_str);
+
+    //debug print
+    if (sub_lang_splits){
+        for (int i = 0; sub_lang_splits[i]; i++) {
+            msg_Dbg(&sys.demuxer, "mkv: language: selectable %s\n", sub_lang_splits[i]);
+        }
+    }
+
 
     mkv_track_t *default_tracks[ES_CATEGORY_COUNT] = {};
     for( tracks_map_t::iterator it = tracks.begin(); it != tracks.end(); ++it )
@@ -1142,11 +1229,27 @@ bool matroska_segment_c::ESCreate()
          * either by an earlier 'default track' (??) or by default
          * language choice behaviour.
          */
+
         if( track.b_default || track.b_forced )
         {
             mkv_track_t *&default_track = default_tracks[track.fmt.i_cat];
-            if( !default_track || track.b_default )
-                default_track = &track;
+            if( !default_track || track.b_default ){
+                if (track.fmt.i_cat != SPU_ES) {
+                    default_track = &track;
+                } else {
+                    if (spu_select_pref_i == UINT8_MAX)
+                        default_track = &track; // If there is no default selected yet, just select it.
+
+                    uint8_t this_pref_i = LanguageArrayIndex(sub_lang_splits,
+                                                             LanguageGetCode(track.fmt.psz_language));
+
+                    if (this_pref_i < spu_select_pref_i) {
+                        spu_select_pref_i = this_pref_i;
+                        default_track = &track; // If user has a track preference, select the track.
+                    }
+
+                }
+            }
         }
     }
 
@@ -1155,6 +1258,8 @@ bool matroska_segment_c::ESCreate()
         if( track )
             es_out_Control( sys.demuxer.out, ES_OUT_SET_ES_DEFAULT, track->p_es );
     }
+
+    free(sub_lang_splits);
 
     return true;
 }

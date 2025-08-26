@@ -560,13 +560,16 @@ static void EsOutPropsInit( es_out_es_props_t *p_props,
     {
         char *psz_string = var_GetString( p_input, psz_langvar );
         p_props->ppsz_language = LanguageSplit( psz_string );
+        free( psz_string );
+
+#ifndef NDEBUG
         if( p_props->ppsz_language )
         {
             for( int i = 0; p_props->ppsz_language[i]; i++ )
                 msg_Dbg( p_input, "selected %s language[%d] %s",
                          psz_debug, i, p_props->ppsz_language[i] );
         }
-        free( psz_string );
+#endif //NDEBUG
     }
 }
 

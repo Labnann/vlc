@@ -326,7 +326,7 @@ CLEAN_FILE += .buildant
 bison-$(BISON_VERSION).tar.xz:
 	$(call download_pkg,$(BISON_URL),bison)
 
-bison: bison-$(BISON_VERSION).tar.xz .xz .tar
+bison: bison-$(BISON_VERSION).tar.xz .tar
 	$(UNPACK)
 	$(MOVE)
 
